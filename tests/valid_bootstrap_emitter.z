@@ -1,0 +1,15 @@
+import "../bootstrap/io.z"
+import "../bootstrap/emitter.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(8)
+    count: i64 = read_prefix("tests/file_io_input.txt", source)
+    output: i64 = file_create("tests/bin/emitted-span.txt")
+    wrote: bool = write_prefix(output, source, count)
+    file_close(output)
+    span_output: i64 = file_create("tests/bin/emitted-span-only.txt")
+    span_wrote: bool = write_span(span_output, source, 2, 3)
+    file_close(span_output)
+    print(wrote and span_wrote)
+    free_slice(source)
+    return 0

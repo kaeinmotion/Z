@@ -1,0 +1,6 @@
+def main() -> i64:
+    handle: i64 = file_create("tests/bin/file_output.txt")
+    print(file_write_str(handle, "z"))
+    print(file_write_byte(handle, 10))
+    file_close(handle)
+    return 0

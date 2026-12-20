@@ -28,10 +28,34 @@ static inline int64_t z_file_open(const char *path) {
     return -1;
 }
 
+static inline int64_t z_file_create(const char *path) {
+    FILE *file = fopen(path, "wb");
+    if (!file) return -1;
+    for (int64_t i = 0; i < Z_FILE_SLOTS; i++) {
+        if (!z_file_slots[i]) {
+            z_file_slots[i] = file;
+            return i;
+        }
+    }
+    fclose(file);
+    return -1;
+}
+
 static inline int64_t z_file_read_byte(int64_t handle) {
     if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle]) return -1;
     int byte = fgetc(z_file_slots[handle]);
     return byte == EOF ? -1 : byte;
+}
+
+static inline bool z_file_write_byte(int64_t handle, int64_t byte) {
+    if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle] || byte < 0 || byte > 255) return false;
+    return fputc((unsigned char)byte, z_file_slots[handle]) != EOF;
+}
+
+static inline bool z_file_write_str(int64_t handle, const char *text) {
+    if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle] || !text) return false;
+    size_t length = strlen(text);
+    return fwrite(text, 1, length, z_file_slots[handle]) == length;
 }
 
 static inline void z_file_close(int64_t handle) {

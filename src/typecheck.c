@@ -318,22 +318,31 @@ static Type *tc_expr(TC *tc, Expr *e) {
                 e->type = &ty_f64;
                 return &ty_f64;
             }
-            if (strcmp(name, "file_open") == 0 || strcmp(name, "file_read_byte") == 0 || strcmp(name, "file_close") == 0) {
+            if (strcmp(name, "file_open") == 0 || strcmp(name, "file_create") == 0 ||
+                strcmp(name, "file_read_byte") == 0 || strcmp(name, "file_write_byte") == 0 ||
+                strcmp(name, "file_write_str") == 0 || strcmp(name, "file_close") == 0) {
                 if (tc->cur_func->is_pure) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_PURE", "@pure function cannot perform file I/O", NULL);
                     return NULL;
                 }
-                if (e->u.call.arg_count != 1) {
-                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "File I/O function takes exactly 1 argument", name);
+                int expected_args = strcmp(name, "file_write_byte") == 0 || strcmp(name, "file_write_str") == 0 ? 2 : 1;
+                if (e->u.call.arg_count != expected_args) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "File I/O function has the wrong number of arguments", name);
                     return NULL;
                 }
                 Type *arg_type = tc_expr(tc, e->u.call.args[0]);
-                bool valid = strcmp(name, "file_open") == 0 ? arg_type && arg_type->kind == TY_STR : arg_type && arg_type->kind == TY_I64;
+                bool path_arg = strcmp(name, "file_open") == 0 || strcmp(name, "file_create") == 0;
+                bool valid = path_arg ? arg_type && arg_type->kind == TY_STR : arg_type && arg_type->kind == TY_I64;
+                if (valid && expected_args == 2) {
+                    Type *value_type = tc_expr(tc, e->u.call.args[1]);
+                    valid = value_type && (strcmp(name, "file_write_byte") == 0 ? value_type->kind == TY_I64 : value_type->kind == TY_STR);
+                }
                 if (!valid) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "File I/O argument has the wrong type", name);
                     return NULL;
                 }
-                e->type = strcmp(name, "file_close") == 0 ? &ty_void : &ty_i64;
+                e->type = strcmp(name, "file_close") == 0 ? &ty_void :
+                    (strcmp(name, "file_write_byte") == 0 || strcmp(name, "file_write_str") == 0 ? &ty_bool : &ty_i64);
                 return e->type;
             }
             StructDecl *sd = lookup_struct(tc, name);

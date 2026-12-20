@@ -1,0 +1,15 @@
+def write_prefix(handle: i64, source: slice[i64], byte_count: i64) -> bool:
+    requires byte_count >= 0 and byte_count <= len(source)
+    for cursor in range(0, byte_count):
+        if not file_write_byte(handle, source[cursor]):
+            return False
+    return True
+
+def write_span(handle: i64, source: slice[i64], start: i64, byte_count: i64) -> bool:
+    requires start >= 0 and start <= len(source)
+    requires byte_count >= 0 and byte_count <= len(source) - start
+    for cursor in range(0, len(source)):
+        if cursor >= start and cursor - start < byte_count:
+            if not file_write_byte(handle, source[cursor]):
+                return False
+    return True

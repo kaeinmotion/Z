@@ -792,36 +792,10 @@ static bool prove_expr(Prover *pr, DBMState *s, const Expr *e) {
                 }
             }
             if (callee->req_count > 0) {
-                /* Bind callee params in temporary check or substitute; simple direct check for matching/interval */
                 for (int r = 0; r < callee->req_count; r++) {
                     pr->stats->total_obligations++;
-                    /* Map callee param names to arg intervals in a scratch state */
-                    DBMState cs = *s;
-                    VarTable saved_vt = pr->vt;
-                    for (int p = 0; p < callee->param_count; p++) {
-                        if (callee->params[p].type->kind == TY_I64 || callee->params[p].type->kind == TY_U64) {
-                            Interval aiv = eval_interval(pr, s, e->u.call.args[p]);
-                            int pid = vt_get_or_add(pr, &cs, callee->params[p].name, callee->params[p].type);
-                            if (pid >= 0) {
-                                dbm_havoc(&cs, pid);
-                                dbm_add_constraint(&cs, 0, pid, -aiv.lo);
-                                dbm_add_constraint(&cs, pid, 0, aiv.hi);
-                            }
-                        } else if (callee->params[p].type->kind == TY_SLICE || callee->params[p].type->kind == TY_MUT_SLICE) {
-                            if (e->u.call.args[p]->kind == EXPR_VAR) {
-                                int alen = vt_len_var(pr, s, e->u.call.args[p]->u.var.name);
-                                Interval liv = dbm_get_interval(s, alen);
-                                int plen = vt_len_var(pr, &cs, callee->params[p].name);
-                                if (plen >= 0) {
-                                    dbm_havoc(&cs, plen);
-                                    dbm_add_constraint(&cs, 0, plen, -liv.lo);
-                                    dbm_add_constraint(&cs, plen, 0, liv.hi);
-                                }
-                            }
-                        }
-                    }
-                    bool ok = check_cond_proven(pr, &cs, callee->requires_clauses[r]);
-                    pr->vt = saved_vt;
+                    Expr *required = substitute_call_args(pr, callee, e, callee->requires_clauses[r]);
+                    bool ok = check_cond_proven(pr, s, required);
                     if (!ok) {
                         diag_push(pr->diags, DIAG_PROOF_FAILED, e->loc, "E_PROOF_PRECOND",
                                   "Call does not satisfy callee 'requires' precondition", callee->name);

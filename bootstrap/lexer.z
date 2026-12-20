@@ -25,8 +25,12 @@ def lex_bytes(source: slice[i64], byte_count: i64, tokens: mut slice[i64]) -> i6
             starts_token = False
         if starts_token:
             tokens[i] = kind
-        else:
+        elif kind == 0:
             tokens[i] = 0
+        elif kind == 1:
+            tokens[i] = -1
+        else:
+            tokens[i] = -2
         previous_kind = kind
     return byte_count
 
@@ -53,11 +57,12 @@ def token_length(source: slice[i64], byte_count: i64, start: i64) -> i64:
 def next_token_start(tokens: slice[i64], byte_count: i64, cursor: i64) -> i64:
     requires byte_count >= 0 and byte_count <= len(tokens)
     requires cursor >= 0 and cursor <= byte_count
+    ensures result == -1 or (result >= cursor and result < byte_count)
     i: i64 = cursor
     while i < byte_count:
         invariant i >= cursor and i <= byte_count
         decreases byte_count - i
-        if tokens[i] != 0:
+        if tokens[i] > 0:
             return i
         i += 1
     return -1

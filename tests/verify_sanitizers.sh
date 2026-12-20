@@ -5,9 +5,10 @@ mkdir -p tests/bin
 echo "=== Differential Sanitizer & Determinism Verification ==="
 for src in tests/valid_binary_search.z tests/valid_dot_product.z tests/valid_structs.z \
           tests/valid_struct_return.z tests/valid_recursive_termination.z \
-          tests/valid_mutual_recursion.z tests/valid_file_io.z \
+          tests/valid_mutual_recursion.z tests/valid_file_io.z tests/valid_file_output.z \
           tests/valid_bootstrap_io.z tests/valid_bootstrap_lexer.z \
-          tests/valid_bootstrap_parser.z; do
+          tests/valid_bootstrap_parser.z tests/valid_bootstrap_emitter.z \
+          tests/valid_relational_precond.z; do
     base=$(basename "$src" .z)
     c_out="tests/bin/${base}.c"
     smt_out="tests/bin/${base}.smt2"

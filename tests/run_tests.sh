@@ -74,6 +74,18 @@ if [ "$OUT" != "90 122 52 50 32 55 10 -1 -1 " ]; then
 fi
 echo "PASS: valid_file_io (output=$OUT)"
 
+./zc tests/valid_file_output.z -o tests/bin/file_output --json > tests/bin/file_output.json
+OUT=$(./tests/bin/file_output | tr '\n' ' ')
+if [ "$OUT" != "true true " ]; then
+    echo "FAIL: valid_file_output output was '$OUT', expected 'true true '"
+    exit 1
+fi
+if [ "$(cat tests/bin/file_output.txt)" != "z" ]; then
+    echo "FAIL: valid_file_output did not write expected bytes"
+    exit 1
+fi
+echo "PASS: valid_file_output (output=$OUT)"
+
 ./zc tests/valid_bootstrap_io.z -o tests/bin/bootstrap_io --json > tests/bin/bootstrap_io.json
 OUT=$(./tests/bin/bootstrap_io | tr '\n' ' ')
 if [ "$OUT" != "7 90 122 " ]; then
@@ -84,19 +96,39 @@ echo "PASS: valid_bootstrap_io (output=$OUT)"
 
 ./zc tests/valid_bootstrap_lexer.z -o tests/bin/bootstrap_lexer --json > tests/bin/bootstrap_lexer.json
 OUT=$(./tests/bin/bootstrap_lexer | tr '\n' ' ')
-if [ "$OUT" != "7 1 0 0 0 0 2 4 1 5 -1 " ]; then
-    echo "FAIL: valid_bootstrap_lexer output was '$OUT', expected '7 1 0 0 0 0 2 4 1 5 -1 '"
+if [ "$OUT" != "7 1 -1 -1 -1 0 2 4 1 5 -1 " ]; then
+    echo "FAIL: valid_bootstrap_lexer output was '$OUT', expected '7 1 -1 -1 -1 0 2 4 1 5 -1 '"
     exit 1
 fi
 echo "PASS: valid_bootstrap_lexer (output=$OUT)"
 
 ./zc tests/valid_bootstrap_parser.z -o tests/bin/bootstrap_parser --json > tests/bin/bootstrap_parser.json
-OUT=$(./tests/bin/bootstrap_parser)
-if [ "$OUT" != "0" ]; then
-    echo "FAIL: valid_bootstrap_parser output was '$OUT', expected '0'"
+OUT=$(./tests/bin/bootstrap_parser | tr '\n' ' ')
+if [ "$OUT" != "11 true 15 3 2 45 3 19 4 25 3 30 5 37 3 " ]; then
+    echo "FAIL: valid_bootstrap_parser output was '$OUT', expected '11 true 15 3 2 45 3 19 4 25 3 30 5 37 3 '"
     exit 1
 fi
 echo "PASS: valid_bootstrap_parser (output=$OUT)"
+
+./zc tests/valid_bootstrap_emitter.z -o tests/bin/bootstrap_emitter --json > tests/bin/bootstrap_emitter.json
+OUT=$(./tests/bin/bootstrap_emitter)
+if [ "$OUT" != "true" ]; then
+    echo "FAIL: valid_bootstrap_emitter output was '$OUT', expected 'true'"
+    exit 1
+fi
+if [ "$(cat tests/bin/emitted-span-only.txt)" != "42 " ]; then
+    echo "FAIL: valid_bootstrap_emitter did not write the requested source span"
+    exit 1
+fi
+echo "PASS: valid_bootstrap_emitter (output=$OUT)"
+
+./zc tests/valid_relational_precond.z -o tests/bin/relational_precond --json > tests/bin/relational_precond.json
+OUT=$(./tests/bin/relational_precond)
+if [ "$OUT" != "1" ]; then
+    echo "FAIL: valid_relational_precond output was '$OUT', expected '1'"
+    exit 1
+fi
+echo "PASS: valid_relational_precond (output=$OUT)"
 
 echo "=== Running Negative Proof Rejection Tests ==="
 for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
@@ -115,4 +147,4 @@ for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
     fi
 done
 
-echo "All 32 tests passed!"
+echo "All 34 tests passed!"
