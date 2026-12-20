@@ -1,0 +1,2 @@
+def bad_free(a: mut slice[i64]):
+    free_slice(a)

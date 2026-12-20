@@ -1,0 +1,4 @@
+@pure
+def impure(x: i64) -> i64:
+    print(x)
+    return x

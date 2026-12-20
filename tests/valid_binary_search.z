@@ -1,0 +1,30 @@
+@pure
+def binary_search(arr: slice[i64], target: i64) -> i64:
+    requires len(arr) >= 0
+    requires len(arr) <= 1000000000
+    ensures result >= -1 and result < len(arr)
+    lo: i64 = 0
+    hi: i64 = len(arr)
+    while lo < hi:
+        invariant 0 <= lo and lo <= hi and hi <= len(arr)
+        decreases hi - lo
+        mid: i64 = (lo + hi) // 2
+        val: i64 = arr[mid]
+        if val == target:
+            return mid
+        elif val < target:
+            lo = mid + 1
+        else:
+            hi = mid
+    return -1
+
+def main() -> i64:
+    n: i64 = 100
+    a: mut slice[i64] = alloc_i64(n)
+    for i in range(n):
+        a[i] = i * 2
+    idx: i64 = binary_search(a, 84)
+    assert idx >= -1 and idx < n
+    print(idx)
+    free_slice(a)
+    return 0

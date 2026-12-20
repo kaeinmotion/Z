@@ -1,0 +1,5 @@
+def main() -> i64:
+    a: mut slice[i64] = alloc_i64(4)
+    free_slice(a)
+    free_slice(a)
+    return 0

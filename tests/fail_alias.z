@@ -1,0 +1,10 @@
+def copy_slice(dst: mut slice[i64], src: slice[i64]):
+    requires len(dst) == len(src)
+    for i in range(len(src)):
+        dst[i] = src[i]
+
+def main() -> i64:
+    a: mut slice[i64] = alloc_i64(4)
+    copy_slice(a, a)
+    free_slice(a)
+    return 0

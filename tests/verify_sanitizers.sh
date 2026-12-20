@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p tests/bin
+
+echo "=== Differential Sanitizer & Determinism Verification ==="
+for src in tests/valid_binary_search.z tests/valid_dot_product.z tests/valid_structs.z; do
+    base=$(basename "$src" .z)
+    c_out="tests/bin/${base}.c"
+    smt_out="tests/bin/${base}.smt2"
+    bin_opt="tests/bin/${base}_opt"
+    bin_san="tests/bin/${base}_san"
+
+    # 1. Compile with zc (optimized + emit C + emit SMT-LIB2)
+    ./zc "$src" --emit-c "$c_out" --emit-smt2 "$smt_out" -o "$bin_opt" --json > "tests/bin/${base}_cert.json"
+
+    # 2. Recompile emitted C with AddressSanitizer + UndefinedBehaviorSanitizer
+    clang -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
+        -Wno-parentheses-equality -Iruntime "$c_out" -o "$bin_san"
+
+    # 3. Run both and assert identical output & zero sanitizer errors
+    out_opt=$("$bin_opt")
+    out_san=$("$bin_san")
+    if [ "$out_opt" != "$out_san" ]; then
+        echo "FAIL: output mismatch on $base (opt='$out_opt' vs san='$out_san')"
+        exit 1
+    fi
+
+    # 4. Verify SMT-LIB2 export was created and non-empty
+    if [ ! -s "$smt_out" ]; then
+        echo "FAIL: SMT-LIB2 export missing or empty for $base"
+        exit 1
+    fi
+
+    # 5. Determinism check: running twice produces identical bytes
+    out_opt2=$("$bin_opt")
+    if [ "$out_opt" != "$out_opt2" ]; then
+        echo "FAIL: non-deterministic output on $base"
+        exit 1
+    fi
+
+    echo "PASS: $base (output=$out_opt, ASan/UBSan clean, SMT2 exported, deterministic)"
+done
+
+echo "All differential sanitizer & determinism checks passed!"

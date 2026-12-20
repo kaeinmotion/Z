@@ -1,0 +1,23 @@
+def axpy_kernel(a: slice[f64], b: slice[f64], c: mut slice[f64]):
+    requires len(a) == len(b)
+    requires len(a) == len(c)
+    requires len(a) >= 0
+    for i in range(len(a)):
+        c[i] += a[i] * b[i] + 0.000001
+
+def main() -> i64:
+    n: i64 = 1024
+    a: mut slice[f64] = alloc_f64(n)
+    b: mut slice[f64] = alloc_f64(n)
+    c: mut slice[f64] = alloc_f64(n)
+    for i in range(n):
+        a[i] = 1.0001
+        b[i] = 0.9999
+        c[i] = 0.0
+    for it in range(1000000):
+        axpy_kernel(a, b, c)
+    print(c[0])
+    free_slice(a)
+    free_slice(b)
+    free_slice(c)
+    return 0

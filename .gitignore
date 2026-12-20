@@ -1,0 +1,8 @@
+# Build artifacts
+/zc
+src/*.o
+tests/bin/
+benchmarks/bin/
+*.dSYM/
+*.out
+.DS_Store

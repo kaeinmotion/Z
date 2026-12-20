@@ -1,0 +1,8 @@
+def no_term(n: i64) -> i64:
+    requires n >= 0 and n <= 100
+    i: i64 = 0
+    while i < n:
+        invariant 0 <= i and i <= n
+        decreases n - i
+        i = i + 0
+    return i

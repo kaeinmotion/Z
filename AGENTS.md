@@ -1,0 +1,55 @@
+# AGENTS.md — Writing Verified **z** Code
+
+This repository hosts **z** (`zc`), an AI-agent-native, deterministic, formally verified programming language with Python-like syntax that compiles to `restrict`-qualified C11 + `clang -O3 -march=native -flto`.
+
+## Core Workflow for AI Agents
+
+Always compile and verify with `--json` so you get machine-readable proof certificates, exact counterexample ranges, and actionable `hint` fields:
+
+```bash
+./zc path/to/program.z --verify-only --json
+./zc path/to/program.z -o out_bin --json
+```
+
+Useful inspection flags:
+- `--ast-json`: Emit the canonical typed AST as JSON (structs, functions, params, purity, contract counts).
+- `--emit-c <out.c>`: Inspect the generated `restrict` + `Z_ASSUME` C11 code.
+- `--emit-smt2 <out.smt2>`: Export verification conditions in SMT-LIB2 format for external solvers (`z3`, `cvc5`).
+
+## Hard Rules (Enforced at Compile Time)
+
+1. **Indentation**: Spaces only. Tabs are rejected (`E_LEX_TAB`).
+2. **Explicit Types on Signatures**: Every parameter and return type must be annotated (`i64`, `u64`, `f64`, `bool`, `void`, `slice[T]`, `mut slice[T]`, or a `struct`).
+3. **Contracts & Proofs**:
+   - Use `requires <cond>` for preconditions on parameters and slice lengths.
+   - Use `ensures <cond>` (with `result` referring to the return value) for postconditions.
+   - Use `invariant <cond>` inside `while` / `for` loops to help the DBM + 128-bit interval prover establish bounds and preservation.
+   - Use `decreases <expr>` on `while` loops to prove termination.
+   - Use `assert <cond>` for statically proven intermediate facts.
+4. **Memory Safety & Aliasing (Linear Ownership)**:
+   - Slices allocated via `alloc_i64(n)` / `alloc_f64(n)` are `OWN_ALIVE` and **must** be freed exactly once with `free_slice(s)` on every path before returning (`E_PROOF_LEAK`, `E_PROOF_DOUBLE_FREE`).
+   - Do not index, take `len()`, or pass a slice after freeing it (`E_PROOF_UAF`).
+   - Do not free a borrowed slice parameter (`E_PROOF_FREE_BORROWED`).
+   - Never pass the same slice to a `mut slice[T]` parameter alongside another slice argument (`E_PROOF_ALIAS` — guarantees soundness of `Z_RESTRICT`).
+5. **Purity (`@pure`)**:
+   - `@pure` functions cannot call `print()`, allocate, mutate slices, or call non-`@pure` functions (`E_PURE`).
+6. **Control Flow**:
+   - Every reachable path in a non-`void` function must end in `return` (`E_PROOF_MISSING_RETURN`).
+
+## Self-Correction Loop
+
+When `zc --json` returns `"status": "rejected"`, inspect each diagnostic:
+- `code`: e.g. `E_PROOF_BOUNDS`, `E_PROOF_OVERFLOW`, `E_PROOF_DIVZERO`, `E_PROOF_TERM`, `E_PROOF_UAF`, `E_PROOF_LEAK`, `E_PROOF_ALIAS`, `E_PROOF_PRECOND`, `E_PROOF_POSTCOND`
+- `counterexample`: exact proven interval witness showing why the proof failed
+- `hint`: concrete edit to fix the contract, invariant, or ownership bug
+
+Fix the reported obligation and re-run until `"status": "proven"`.
+
+## Build & Verify Commands
+
+```bash
+make              # Build ./zc
+make test         # Run all positive & negative proof tests
+make verify-san   # Differential ASan/UBSan + determinism + SMT-LIB2 export check
+make bench        # Run z vs C vs Rust benchmarks
+```

@@ -1,0 +1,21 @@
+@pure
+def dot_f64(a: slice[f64], b: slice[f64]) -> f64:
+    requires len(a) == len(b)
+    requires len(a) >= 0
+    acc: f64 = 0.0
+    for i in range(len(a)):
+        acc += a[i] * b[i]
+    return acc
+
+def main() -> i64:
+    n: i64 = 10
+    x: mut slice[f64] = alloc_f64(n)
+    y: mut slice[f64] = alloc_f64(n)
+    for i in range(n):
+        x[i] = to_f64(i)
+        y[i] = 2.0
+    res: f64 = dot_f64(x, y)
+    print(res)
+    free_slice(x)
+    free_slice(y)
+    return 0

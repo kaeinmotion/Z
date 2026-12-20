@@ -1,0 +1,4 @@
+def bad_div(a: i64, b: i64) -> i64:
+    requires a >= 0 and a <= 100
+    requires b >= 0 and b <= 100
+    return a // b

@@ -1,0 +1,28 @@
+CC = clang
+CFLAGS = -std=c11 -O2 -Wall -Wextra -Werror -Wno-unused-parameter -Isrc
+TARGET = zc
+
+SRCS = src/main.c src/lexer.c src/parser.c src/typecheck.c src/prover.c src/codegen.c src/smt2.c
+OBJS = $(SRCS:.c=.o)
+
+all: $(TARGET)
+
+$(TARGET): $(OBJS)
+	$(CC) $(CFLAGS) -o $@ $^
+
+%.o: %.c src/common.h src/lexer.h src/ast.h src/types.h src/prover.h src/codegen.h src/smt2.h
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+test: $(TARGET)
+	./tests/run_tests.sh
+
+verify-san: $(TARGET)
+	./tests/verify_sanitizers.sh
+
+bench: $(TARGET)
+	./benchmarks/run_bench.sh
+
+clean:
+	rm -f $(OBJS) $(TARGET) benchmarks/bin/* tests/bin/*
+
+.PHONY: all test verify-san bench clean
