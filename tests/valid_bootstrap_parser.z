@@ -1,0 +1,13 @@
+import "../bootstrap/io.z"
+import "../bootstrap/lexer.z"
+import "../bootstrap/parser.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(256)
+    count: i64 = read_prefix("tests/bootstrap_source.z", source)
+    tokens: mut slice[i64] = alloc_i64(256)
+    lex_bytes(source, count, tokens)
+    print(last_def_prefix(source, tokens, count))
+    free_slice(tokens)
+    free_slice(source)
+    return 0

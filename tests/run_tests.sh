@@ -90,6 +90,14 @@ if [ "$OUT" != "7 1 0 0 0 0 2 4 1 5 -1 " ]; then
 fi
 echo "PASS: valid_bootstrap_lexer (output=$OUT)"
 
+./zc tests/valid_bootstrap_parser.z -o tests/bin/bootstrap_parser --json > tests/bin/bootstrap_parser.json
+OUT=$(./tests/bin/bootstrap_parser)
+if [ "$OUT" != "0" ]; then
+    echo "FAIL: valid_bootstrap_parser output was '$OUT', expected '0'"
+    exit 1
+fi
+echo "PASS: valid_bootstrap_parser (output=$OUT)"
+
 echo "=== Running Negative Proof Rejection Tests ==="
 for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
          tests/fail_uaf.z tests/fail_double_free.z tests/fail_leak.z \
@@ -107,4 +115,4 @@ for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
     fi
 done
 
-echo "All 31 tests passed!"
+echo "All 32 tests passed!"
