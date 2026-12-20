@@ -10,6 +10,13 @@ def main() -> i64:
     print(tokens[0])
     print(tokens[1])
     print(tokens[2])
+    print(tokens[3])
+    print(tokens[4])
+    print(tokens[5])
+    print(token_length(source, 7, 0))
+    print(token_length(source, 7, 5))
+    print(next_token_start(tokens, 7, 1))
+    print(next_token_start(tokens, 7, 6))
     free_slice(tokens)
     free_slice(source)
     return 0

@@ -68,24 +68,24 @@ echo "PASS: valid_stdlib_and_str (imports + stdlib/math.z + str)"
 
 ./zc tests/valid_file_io.z -o tests/bin/file_io --json > tests/bin/file_io.json
 OUT=$(./tests/bin/file_io | tr '\n' ' ')
-if [ "$OUT" != "90 122 10 -1 -1 " ]; then
-    echo "FAIL: valid_file_io output was '$OUT', expected '90 122 10 -1 -1 '"
+if [ "$OUT" != "90 122 52 50 32 55 10 -1 -1 " ]; then
+    echo "FAIL: valid_file_io output was '$OUT', expected '90 122 52 50 32 55 10 -1 -1 '"
     exit 1
 fi
 echo "PASS: valid_file_io (output=$OUT)"
 
 ./zc tests/valid_bootstrap_io.z -o tests/bin/bootstrap_io --json > tests/bin/bootstrap_io.json
 OUT=$(./tests/bin/bootstrap_io | tr '\n' ' ')
-if [ "$OUT" != "3 90 122 " ]; then
-    echo "FAIL: valid_bootstrap_io output was '$OUT', expected '3 90 122 '"
+if [ "$OUT" != "7 90 122 " ]; then
+    echo "FAIL: valid_bootstrap_io output was '$OUT', expected '7 90 122 '"
     exit 1
 fi
 echo "PASS: valid_bootstrap_io (output=$OUT)"
 
 ./zc tests/valid_bootstrap_lexer.z -o tests/bin/bootstrap_lexer --json > tests/bin/bootstrap_lexer.json
 OUT=$(./tests/bin/bootstrap_lexer | tr '\n' ' ')
-if [ "$OUT" != "3 1 1 0 " ]; then
-    echo "FAIL: valid_bootstrap_lexer output was '$OUT', expected '3 1 1 0 '"
+if [ "$OUT" != "7 1 0 0 0 0 2 4 1 5 -1 " ]; then
+    echo "FAIL: valid_bootstrap_lexer output was '$OUT', expected '7 1 0 0 0 0 2 4 1 5 -1 '"
     exit 1
 fi
 echo "PASS: valid_bootstrap_lexer (output=$OUT)"
