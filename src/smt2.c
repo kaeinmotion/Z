@@ -41,6 +41,9 @@ static void smt2_emit_expr(FILE *f, const Expr *e) {
         case EXPR_BOOL:
             fprintf(f, "%s", e->u.bool_val ? "true" : "false");
             break;
+        case EXPR_STRING:
+            fprintf(f, "\"%s\"", e->u.str_val ? e->u.str_val : "");
+            break;
         case EXPR_VAR:
             fprintf(f, "%s", e->u.var.name);
             break;

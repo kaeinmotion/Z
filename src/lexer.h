@@ -12,10 +12,12 @@ typedef enum {
     TOK_IDENT,
     TOK_INT,
     TOK_FLOAT,
+    TOK_STRING,
 
     /* Keywords */
     TOK_DEF,
     TOK_STRUCT,
+    TOK_IMPORT,
     TOK_RETURN,
     TOK_IF,
     TOK_ELIF,
@@ -45,6 +47,7 @@ typedef enum {
     TOK_U64,
     TOK_F64,
     TOK_BOOL,
+    TOK_STR,
     TOK_VOID,
 
     /* Punctuation & Operators */

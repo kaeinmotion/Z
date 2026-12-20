@@ -1,0 +1,11 @@
+import "stdlib/math.z"
+
+def main() -> i64:
+    label: str = "z-stdlib-ok"
+    c: i64 = clamp_i64(150, 0, 100)
+    a: i64 = abs_i64(-42)
+    m: i64 = min_i64(c, a)
+    assert c >= 0 and c <= 100 and a >= 0
+    print(label)
+    print(m)
+    return 0

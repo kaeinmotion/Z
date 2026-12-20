@@ -1,0 +1,4 @@
+import "tests/fail_import_cycle.z"
+
+def main() -> i64:
+    return 0

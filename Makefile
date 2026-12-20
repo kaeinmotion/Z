@@ -19,10 +19,13 @@ test: $(TARGET)
 verify-san: $(TARGET)
 	./tests/verify_sanitizers.sh
 
+verify-smt: $(TARGET)
+	./tests/verify_smt.sh
+
 bench: $(TARGET)
 	./benchmarks/run_bench.sh
 
 clean:
 	rm -f $(OBJS) $(TARGET) benchmarks/bin/* tests/bin/*
 
-.PHONY: all test verify-san bench clean
+.PHONY: all test verify-san verify-smt bench clean

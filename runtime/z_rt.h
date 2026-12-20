@@ -67,4 +67,8 @@ static inline void z_print_bool(bool v) {
     printf("%s\n", v ? "true" : "false");
 }
 
+static inline void z_print_str(const char *s) {
+    printf("%s\n", s ? s : "");
+}
+
 #endif

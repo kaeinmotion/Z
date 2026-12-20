@@ -8,6 +8,7 @@ static void emit_type(FILE *f, const Type *t) {
         case TY_U64:  fprintf(f, "uint64_t"); break;
         case TY_F64:  fprintf(f, "double"); break;
         case TY_BOOL: fprintf(f, "bool"); break;
+        case TY_STR:  fprintf(f, "const char *"); break;
         case TY_SLICE:
         case TY_MUT_SLICE:
             /* Handled specially at decl/param sites */
@@ -34,6 +35,9 @@ static void emit_expr(FILE *f, const Expr *e) {
             break;
         case EXPR_BOOL:
             fprintf(f, "%s", e->u.bool_val ? "true" : "false");
+            break;
+        case EXPR_STRING:
+            fprintf(f, "\"%s\"", e->u.str_val ? e->u.str_val : "");
             break;
         case EXPR_VAR:
             fprintf(f, "%s", e->u.var.name);
@@ -92,6 +96,7 @@ static void emit_expr(FILE *f, const Expr *e) {
                 if (at->kind == TY_F64) fprintf(f, "z_print_f64(");
                 else if (at->kind == TY_U64) fprintf(f, "z_print_u64(");
                 else if (at->kind == TY_BOOL) fprintf(f, "z_print_bool(");
+                else if (at->kind == TY_STR) fprintf(f, "z_print_str(");
                 else fprintf(f, "z_print_i64(");
                 emit_expr(f, e->u.call.args[0]);
                 fprintf(f, ")");

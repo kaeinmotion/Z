@@ -126,6 +126,100 @@ static void print_ast_json(const Program *prog) {
     printf("%s]\n}\n", prog->func_count > 0 ? "\n  " : "");
 }
 
+typedef struct {
+    const char *loaded[128];
+    int loaded_count;
+    const char *active[64];
+    int active_count;
+    char *buffers[128];
+    int buf_count;
+} ImportCtx;
+
+static void resolve_import_path(const char *importer, const char *imp, char *out, size_t out_sz) {
+    /* First try relative to importer's directory */
+    const char *slash = strrchr(importer, '/');
+    if (slash && imp[0] != '/') {
+        size_t dlen = (size_t)(slash - importer);
+        snprintf(out, out_sz, "%.*s/%s", (int)dlen, importer, imp);
+        FILE *f = fopen(out, "rb");
+        if (f) { fclose(f); return; }
+    }
+    /* Fallback to direct path (relative to cwd) */
+    snprintf(out, out_sz, "%s", imp);
+}
+
+static bool load_imports_into(Arena *arena, Program *root, const char *cur_file, Program *cur_prog, ImportCtx *ictx, DiagList *diags) {
+    for (int i = 0; i < cur_prog->import_count; i++) {
+        const char *imp = cur_prog->imports[i];
+        char path_buf[1024];
+        resolve_import_path(cur_file, imp, path_buf, sizeof(path_buf));
+
+        /* Cycle check */
+        for (int a = 0; a < ictx->active_count; a++) {
+            if (strcmp(ictx->active[a], path_buf) == 0) {
+                diag_push_hint(diags, DIAG_ERROR, (SrcLoc){cur_file, 1, 1}, "E_IMPORT_CYCLE",
+                               "Circular module import detected", path_buf,
+                               "Break the circular dependency between modules");
+                return false;
+            }
+        }
+        /* Deduplication check */
+        bool seen = false;
+        for (int l = 0; l < ictx->loaded_count; l++) {
+            if (strcmp(ictx->loaded[l], path_buf) == 0) { seen = true; break; }
+        }
+        if (seen) continue;
+        if (ictx->loaded_count >= 128 || ictx->active_count >= 64) {
+            diag_push(diags, DIAG_ERROR, (SrcLoc){cur_file, 1, 1}, "E_IMPORT_LIMIT", "Maximum import limit reached", path_buf);
+            return false;
+        }
+
+        char *isrc = read_entire_file(path_buf);
+        if (!isrc) {
+            diag_push_hint(diags, DIAG_ERROR, (SrcLoc){cur_file, 1, 1}, "E_IMPORT_NOT_FOUND",
+                           "Failed to open imported module", path_buf,
+                           "Check the import path relative to the source file or repo root");
+            return false;
+        }
+        ictx->buffers[ictx->buf_count++] = isrc;
+        char *path_copy = arena_strdup(arena, path_buf, strlen(path_buf));
+        ictx->loaded[ictx->loaded_count++] = path_copy;
+        ictx->active[ictx->active_count++] = path_copy;
+
+        TokenList itoks = {0};
+        if (!lex_source(arena, path_copy, isrc, &itoks, diags)) {
+            free(itoks.items);
+            return false;
+        }
+        Program *iprog = parse_program(arena, &itoks, diags);
+        free(itoks.items);
+        if (!iprog || diags->has_error) return false;
+
+        if (!load_imports_into(arena, root, path_copy, iprog, ictx, diags)) return false;
+        ictx->active_count--;
+
+        /* Merge structs */
+        if (iprog->struct_count > 0) {
+            int total = root->struct_count + iprog->struct_count;
+            StructDecl **ns = (StructDecl **)arena_alloc(arena, (size_t)total * sizeof(StructDecl *));
+            memcpy(ns, iprog->structs, (size_t)iprog->struct_count * sizeof(StructDecl *));
+            if (root->structs) memcpy(ns + iprog->struct_count, root->structs, (size_t)root->struct_count * sizeof(StructDecl *));
+            root->structs = ns;
+            root->struct_count = total;
+        }
+        /* Merge funcs */
+        if (iprog->func_count > 0) {
+            int total = root->func_count + iprog->func_count;
+            FuncDecl **nf = (FuncDecl **)arena_alloc(arena, (size_t)total * sizeof(FuncDecl *));
+            memcpy(nf, iprog->funcs, (size_t)iprog->func_count * sizeof(FuncDecl *));
+            if (root->funcs) memcpy(nf + iprog->func_count, root->funcs, (size_t)root->func_count * sizeof(FuncDecl *));
+            root->funcs = nf;
+            root->func_count = total;
+        }
+    }
+    return true;
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr, "Usage: zc <input.z> [-o <out_bin>] [--emit-c <out.c>] [--emit-smt2 <out.smt2>] [--verify-only] [--json] [--ast-json]\n");
@@ -176,12 +270,17 @@ int main(int argc, char **argv) {
     TokenList tokens = {0};
     DiagList diags = {0};
     ProofStats stats = {0};
+    ImportCtx ictx = {0};
     bool ok = false;
 
     if (lex_source(&arena, input_path, src, &tokens, &diags)) {
         Program *prog = parse_program(&arena, &tokens, &diags);
         if (prog && !diags.has_error) {
-            if (typecheck_program(&arena, prog, &diags)) {
+            char *root_copy = arena_strdup(&arena, input_path, strlen(input_path));
+            ictx.loaded[ictx.loaded_count++] = root_copy;
+            ictx.active[ictx.active_count++] = root_copy;
+            if (load_imports_into(&arena, prog, root_copy, prog, &ictx, &diags) &&
+                typecheck_program(&arena, prog, &diags)) {
                 if (ast_json_mode) {
                     print_ast_json(prog);
                     free(tokens.items);
@@ -242,6 +341,7 @@ int main(int argc, char **argv) {
         print_diagnostics_human(&diags, &stats, ok);
     }
 
+    for (int bi = 0; bi < ictx.buf_count; bi++) free(ictx.buffers[bi]);
     free(tokens.items);
     free(diags.items);
     free(src);

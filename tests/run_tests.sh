@@ -34,12 +34,20 @@ if ! grep -q '"Vec2"' tests/bin/structs_ast.json; then
 fi
 echo "PASS: --ast-json canonical AST dump"
 
+./zc tests/valid_stdlib_and_str.z -o tests/bin/stdlib_str --json > tests/bin/stdlib_str.json
+OUT=$(./tests/bin/stdlib_str | tr '\n' ' ')
+if [ "$OUT" != "z-stdlib-ok 42 " ]; then
+    echo "FAIL: valid_stdlib_and_str output was '$OUT', expected 'z-stdlib-ok 42 '"
+    exit 1
+fi
+echo "PASS: valid_stdlib_and_str (imports + stdlib/math.z + str)"
+
 echo "=== Running Negative Proof Rejection Tests ==="
 for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
          tests/fail_uaf.z tests/fail_double_free.z tests/fail_leak.z \
          tests/fail_alias.z tests/fail_missing_return.z \
          tests/fail_free_borrowed.z tests/fail_precond.z tests/fail_postcond.z \
-         tests/fail_pure.z tests/fail_tab.z tests/fail_term.z; do
+         tests/fail_pure.z tests/fail_tab.z tests/fail_term.z tests/fail_import_cycle.z; do
     if ./zc "$f" --verify-only --json > /dev/null 2>&1; then
         echo "FAIL: $f should have been rejected by the prover!"
         exit 1
@@ -48,4 +56,4 @@ for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
     fi
 done
 
-echo "All 18 tests passed!"
+echo "All 20 tests passed!"

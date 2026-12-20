@@ -417,6 +417,7 @@ static bool prove_expr(Prover *pr, DBMState *s, const Expr *e) {
         case EXPR_INT:
         case EXPR_FLOAT:
         case EXPR_BOOL:
+        case EXPR_STRING:
         case EXPR_VAR:
             return true;
         case EXPR_FIELD:
@@ -665,6 +666,14 @@ static void assume_callee_ensures(Prover *pr, DBMState *s, const Expr *call_e, i
                     dbm_havoc(s, plen);
                     dbm_add_constraint(s, plen, alen, 0);
                     dbm_add_constraint(s, alen, plen, 0);
+                }
+            } else if (callee->params[p].type->kind == TY_I64 || callee->params[p].type->kind == TY_U64) {
+                Interval aiv = eval_interval(pr, s, call_e->u.call.args[p]);
+                int pid = vt_get_or_add(pr, s, callee->params[p].name, callee->params[p].type);
+                if (pid > 0) {
+                    dbm_havoc(s, pid);
+                    dbm_add_constraint(s, 0, pid, -aiv.lo);
+                    dbm_add_constraint(s, pid, 0, aiv.hi);
                 }
             }
         }

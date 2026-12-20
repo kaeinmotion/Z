@@ -14,6 +14,7 @@ static TokenKind keyword_or_ident(const char *s, int len) {
     struct { const char *kw; TokenKind kind; } table[] = {
         {"def", TOK_DEF},
         {"struct", TOK_STRUCT},
+        {"import", TOK_IMPORT},
         {"return", TOK_RETURN},
         {"if", TOK_IF},
         {"elif", TOK_ELIF},
@@ -41,6 +42,7 @@ static TokenKind keyword_or_ident(const char *s, int len) {
         {"u64", TOK_U64},
         {"f64", TOK_F64},
         {"bool", TOK_BOOL},
+        {"str", TOK_STR},
         {"void", TOK_VOID},
     };
     for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++) {
@@ -131,6 +133,25 @@ bool lex_source(Arena *arena, const char *filename, const char *src, TokenList *
 
         SrcLoc loc = {filename, line, 1};
         char c = *p;
+
+        /* String literals */
+        if (c == '"') {
+            p++; /* skip opening quote */
+            const char *start = p;
+            while (*p != '\0' && *p != '"' && *p != '\n') {
+                if (*p == '\\' && p[1] != '\0') p++;
+                p++;
+            }
+            if (*p != '"') {
+                diag_push(diags, DIAG_ERROR, loc, "E_LEX_STR", "Unterminated string literal", NULL);
+                return false;
+            }
+            int len = (int)(p - start);
+            char *txt = arena_strdup(arena, start, (size_t)len);
+            p++; /* skip closing quote */
+            tok_push(out, (Token){TOK_STRING, loc, txt, len, 0, 0.0});
+            continue;
+        }
 
         /* Numbers */
         if (isdigit((unsigned char)c)) {

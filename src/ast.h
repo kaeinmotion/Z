@@ -9,6 +9,7 @@ typedef enum {
     TY_U64,
     TY_F64,
     TY_BOOL,
+    TY_STR,
     TY_SLICE,      /* immutable borrowed slice[T] */
     TY_MUT_SLICE,  /* exclusive mutable mut slice[T] */
     TY_STRUCT
@@ -27,6 +28,7 @@ typedef enum {
     EXPR_INT,
     EXPR_FLOAT,
     EXPR_BOOL,
+    EXPR_STRING,
     EXPR_VAR,
     EXPR_UNARY,
     EXPR_BINARY,
@@ -56,6 +58,7 @@ struct Expr {
         int64_t int_val;
         double float_val;
         bool bool_val;
+        const char *str_val;
         struct { const char *name; } var;
         struct { UnaryOp op; Expr *operand; } unary;
         struct { BinaryOp op; Expr *left; Expr *right; } binary;
@@ -189,6 +192,8 @@ struct StructDecl {
 };
 
 typedef struct {
+    const char **imports;
+    int import_count;
     StructDecl **structs;
     int struct_count;
     FuncDecl **funcs;

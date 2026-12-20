@@ -20,6 +20,7 @@ static Type ty_void = {TY_VOID, NULL, NULL, NULL};
 static Type ty_i64  = {TY_I64, NULL, NULL, NULL};
 static Type ty_f64  = {TY_F64, NULL, NULL, NULL};
 static Type ty_bool = {TY_BOOL, NULL, NULL, NULL};
+static Type ty_str  = {TY_STR, NULL, NULL, NULL};
 static Type ty_mut_slice_i64 = {TY_MUT_SLICE, &ty_i64, NULL, NULL};
 static Type ty_mut_slice_f64 = {TY_MUT_SLICE, &ty_f64, NULL, NULL};
 
@@ -43,6 +44,7 @@ const char *type_name(const Type *t) {
         case TY_U64: return "u64";
         case TY_F64: return "f64";
         case TY_BOOL: return "bool";
+        case TY_STR: return "str";
         case TY_SLICE: return "slice";
         case TY_MUT_SLICE: return "mut slice";
         case TY_STRUCT: return t->struct_name ? t->struct_name : "struct";
@@ -114,6 +116,9 @@ static Type *tc_expr(TC *tc, Expr *e) {
             return e->type;
         case EXPR_BOOL:
             e->type = &ty_bool;
+            return e->type;
+        case EXPR_STRING:
+            e->type = &ty_str;
             return e->type;
         case EXPR_VAR: {
             if (tc->allow_result && strcmp(e->u.var.name, "result") == 0) {

@@ -52,6 +52,7 @@ static Type *parse_type(Parser *p) {
     if (match(p, TOK_U64)) return make_type(p, TY_U64, NULL);
     if (match(p, TOK_F64)) return make_type(p, TY_F64, NULL);
     if (match(p, TOK_BOOL)) return make_type(p, TY_BOOL, NULL);
+    if (match(p, TOK_STR)) return make_type(p, TY_STR, NULL);
     if (match(p, TOK_VOID)) return make_type(p, TY_VOID, NULL);
     if (match(p, TOK_MUT)) {
         if (!expect(p, TOK_SLICE, "Expected 'slice' after 'mut'")) return NULL;
@@ -104,6 +105,11 @@ static Expr *parse_primary(Parser *p) {
     if (match(p, TOK_FALSE)) {
         Expr *e = new_expr(p, EXPR_BOOL, t.loc);
         e->u.bool_val = false;
+        return e;
+    }
+    if (match(p, TOK_STRING)) {
+        Expr *e = new_expr(p, EXPR_STRING, t.loc);
+        e->u.str_val = t.text;
         return e;
     }
     if (match(p, TOK_LPAREN)) {
@@ -694,11 +700,24 @@ static StructDecl *parse_struct(Parser *p) {
 Program *parse_program(Arena *arena, const TokenList *tokens, DiagList *diags) {
     Parser p = {arena, tokens, 0, diags};
     Program *prog = (Program *)arena_alloc(arena, sizeof(Program));
-    int cap = 0, scap = 0;
+    int cap = 0, scap = 0, icap = 0;
 
     while (peek(&p).kind != TOK_EOF) {
         skip_newlines(&p);
         if (peek(&p).kind == TOK_EOF) break;
+        if (match(&p, TOK_IMPORT)) {
+            Token path_tok = peek(&p);
+            if (!expect(&p, TOK_STRING, "Expected string path after 'import'")) return NULL;
+            if (!expect(&p, TOK_NEWLINE, "Expected newline after import")) return NULL;
+            if (prog->import_count >= icap) {
+                icap = icap ? icap * 2 : 8;
+                const char **ni = (const char **)arena_alloc(arena, (size_t)icap * sizeof(const char *));
+                if (prog->imports) memcpy(ni, prog->imports, (size_t)prog->import_count * sizeof(const char *));
+                prog->imports = ni;
+            }
+            prog->imports[prog->import_count++] = path_tok.text;
+            continue;
+        }
         if (peek(&p).kind == TOK_STRUCT) {
             StructDecl *sd = parse_struct(&p);
             if (!sd) return NULL;
