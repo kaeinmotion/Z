@@ -1,0 +1,5 @@
+import "../bootstrap/driver.z"
+
+def main() -> i64:
+    print(inspect_source("tests/bootstrap_entry.z", "tests/bin/driver-output.txt"))
+    return 0

@@ -7,7 +7,12 @@ for src in tests/valid_binary_search.z tests/valid_dot_product.z tests/valid_str
           tests/valid_struct_return.z tests/valid_recursive_termination.z \
           tests/valid_mutual_recursion.z tests/valid_file_io.z tests/valid_file_output.z \
           tests/valid_bootstrap_io.z tests/valid_bootstrap_lexer.z \
+          tests/valid_bootstrap_lexer_comments.z \
           tests/valid_bootstrap_parser.z tests/valid_bootstrap_emitter.z \
+          tests/valid_bootstrap_return.z \
+          tests/valid_bootstrap_program_index.z \
+          tests/valid_bootstrap_codegen.z \
+          tests/valid_bootstrap_driver.z \
           tests/valid_relational_precond.z; do
     base=$(basename "$src" .z)
     c_out="tests/bin/${base}.c"

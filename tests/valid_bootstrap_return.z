@@ -1,0 +1,37 @@
+import "../bootstrap/io.z"
+import "../bootstrap/lexer.z"
+import "../bootstrap/parser.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(128)
+    count: i64 = read_prefix("tests/bootstrap_return_source.z", source)
+    tokens: mut slice[i64] = alloc_i64(128)
+    expression: mut slice[i64] = alloc_i64(2)
+    lex_bytes(source, count, tokens)
+    print(parse_return_literal(source, tokens, count, expression))
+    print(expression[0])
+    print(expression[1])
+    free_slice(expression)
+    free_slice(tokens)
+    free_slice(source)
+    invalid_source: mut slice[i64] = alloc_i64(128)
+    invalid_count: i64 = read_prefix("tests/bootstrap_return_reject.z", invalid_source)
+    invalid_tokens: mut slice[i64] = alloc_i64(128)
+    invalid_expression: mut slice[i64] = alloc_i64(2)
+    lex_bytes(invalid_source, invalid_count, invalid_tokens)
+    print(parse_return_literal(invalid_source, invalid_tokens, invalid_count, invalid_expression))
+    free_slice(invalid_expression)
+    free_slice(invalid_tokens)
+    free_slice(invalid_source)
+    negative_source: mut slice[i64] = alloc_i64(128)
+    negative_count: i64 = read_prefix("tests/bootstrap_return_negative.z", negative_source)
+    negative_tokens: mut slice[i64] = alloc_i64(128)
+    negative_expression: mut slice[i64] = alloc_i64(2)
+    lex_bytes(negative_source, negative_count, negative_tokens)
+    print(parse_return_literal(negative_source, negative_tokens, negative_count, negative_expression))
+    print(negative_expression[0])
+    print(negative_expression[1])
+    free_slice(negative_expression)
+    free_slice(negative_tokens)
+    free_slice(negative_source)
+    return 0

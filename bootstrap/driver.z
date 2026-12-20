@@ -1,0 +1,44 @@
+import "io.z"
+import "lexer.z"
+import "parser.z"
+import "emitter.z"
+
+def inspect_source(source_path: str, output_path: str) -> bool:
+    source: mut slice[i64] = alloc_i64(65536)
+    count: i64 = read_prefix(source_path, source)
+    tokens: mut slice[i64] = alloc_i64(65536)
+    header: mut slice[i64] = alloc_i64(9)
+    body: mut slice[i64] = alloc_i64(2)
+    lex_bytes(source, count, tokens)
+    parsed: bool = parse_function_header(source, tokens, count, header)
+    has_return: bool = parse_return_literal(source, tokens, count, body)
+    valid: bool = parsed and has_return and header[2] == 0
+    if valid:
+        if header[0] >= 0 and header[0] <= header[1] and header[1] <= count and body[0] >= 0 and body[0] <= body[1] and body[1] <= count:
+            output: i64 = file_create(output_path)
+            if output >= 0:
+                valid = file_write_str(output, "#include <stdint.h>\nint64_t ")
+                if valid:
+                    for cursor in range(0, count):
+                        if cursor >= header[0] and cursor < header[1]:
+                            if not file_write_byte(output, source[cursor]):
+                                valid = False
+                if valid:
+                    valid = file_write_str(output, "(void) { return ")
+                if valid:
+                    for cursor in range(0, count):
+                        if cursor >= body[0] and cursor < body[1]:
+                            if not file_write_byte(output, source[cursor]):
+                                valid = False
+                if valid:
+                    valid = file_write_str(output, "; }\n")
+                file_close(output)
+            else:
+                valid = False
+        else:
+            valid = False
+    free_slice(header)
+    free_slice(body)
+    free_slice(tokens)
+    free_slice(source)
+    return valid

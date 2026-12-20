@@ -1,0 +1,84 @@
+import "lexer.z"
+
+@pure
+def next_def_start(source: slice[i64], tokens: slice[i64], byte_count: i64, from: i64) -> i64:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires byte_count <= len(tokens)
+    requires from >= 0 and from <= byte_count
+    ensures result == -1 or (result >= from and result < byte_count)
+    for i in range(from, byte_count - 2):
+        if tokens[i] == 1 and token_length(source, byte_count, i) == 3:
+            if source[i] == 100 and source[i + 1] == 101 and source[i + 2] == 102:
+                return i
+    return -1
+
+@pure
+def next_def_name_start(source: slice[i64], tokens: slice[i64], byte_count: i64, from: i64) -> i64:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires byte_count <= len(tokens)
+    requires from >= 0 and from <= byte_count
+    ensures result == -1 or (result >= from and result < byte_count)
+    state: i64 = 0
+    for cursor in range(from, byte_count):
+        if state == 0:
+            if cursor <= byte_count - 3 and tokens[cursor] == 1 and token_length(source, byte_count, cursor) == 3:
+                if source[cursor] == 100 and source[cursor + 1] == 101 and source[cursor + 2] == 102:
+                    state = 1
+        elif state == 1:
+            if tokens[cursor] > 0:
+                return cursor
+    return -1
+
+def collect_function_name_starts(source: slice[i64], tokens: slice[i64], byte_count: i64, output: mut slice[i64]) -> i64:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires byte_count <= 1000000
+    requires byte_count <= len(tokens)
+    requires len(output) >= byte_count
+    found: i64 = 0
+    state: i64 = 0
+    for cursor in range(0, byte_count):
+        output[cursor] = 0
+        if state == 0:
+            if tokens[cursor] == 1 and source[cursor] == 100:
+                state = 1
+        elif state == 1:
+            if source[cursor] == 101:
+                state = 2
+            else:
+                state = 0
+        elif state == 2:
+            if source[cursor] == 102:
+                state = 3
+            else:
+                state = 0
+        elif state == 3:
+            if tokens[cursor] == 0:
+                state = 3
+            elif tokens[cursor] > 0:
+                output[cursor] = 1
+                if found >= 0 and found < byte_count:
+                    found += 1
+                else:
+                    return -1
+                state = 0
+            else:
+                state = 0
+    return found
+
+def collect_function_def_starts(source: slice[i64], tokens: slice[i64], byte_count: i64, output: mut slice[i64]) -> i64:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires byte_count <= len(tokens)
+    requires byte_count <= 1000000
+    requires len(output) >= byte_count
+    found: i64 = 0
+    for i in range(0, byte_count):
+        output[i] = 0
+    for i in range(0, byte_count - 2):
+        if tokens[i] == 1 and token_length(source, byte_count, i) == 3:
+            if source[i] == 100 and source[i + 1] == 101 and source[i + 2] == 102:
+                output[i] = 1
+                if found >= 0 and found < byte_count:
+                    found += 1
+                else:
+                    return -1
+    return found

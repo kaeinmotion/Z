@@ -1,0 +1,19 @@
+import "../bootstrap/io.z"
+import "../bootstrap/lexer.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(32)
+    count: i64 = read_prefix("tests/bootstrap_comment_input.txt", source)
+    tokens: mut slice[i64] = alloc_i64(32)
+    lex_bytes(source, count, tokens)
+    print(tokens[0])
+    print(tokens[1])
+    print(tokens[2])
+    print(tokens[3])
+    print(tokens[4])
+    print(tokens[8])
+    print(tokens[13])
+    print(tokens[16])
+    free_slice(tokens)
+    free_slice(source)
+    return 0

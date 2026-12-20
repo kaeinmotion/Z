@@ -1,0 +1,33 @@
+import "../bootstrap/io.z"
+import "../bootstrap/lexer.z"
+import "../bootstrap/parser.z"
+import "../bootstrap/program.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(128)
+    count: i64 = read_prefix("tests/bootstrap_two_functions.z", source)
+    tokens: mut slice[i64] = alloc_i64(128)
+    names: mut slice[i64] = alloc_i64(128)
+    definitions: mut slice[i64] = alloc_i64(128)
+    header: mut slice[i64] = alloc_i64(9)
+    lex_bytes(source, count, tokens)
+    print(next_def_start(source, tokens, count, 0))
+    if count > 1:
+        print(next_def_start(source, tokens, count, 1))
+    if count <= len(names):
+        print(collect_function_name_starts(source, tokens, count, names))
+    print(names[4])
+    print(names[38])
+    print(collect_function_def_starts(source, tokens, count, definitions))
+    print(definitions[0])
+    print(definitions[34])
+    if count > 0:
+        print(parse_function_header_at(source, tokens, count, 0, header))
+        print(header[0])
+        print(header[1])
+    free_slice(header)
+    free_slice(definitions)
+    free_slice(names)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

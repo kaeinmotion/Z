@@ -102,13 +102,37 @@ if [ "$OUT" != "7 1 -1 -1 -1 0 2 4 1 5 -1 " ]; then
 fi
 echo "PASS: valid_bootstrap_lexer (output=$OUT)"
 
+./zc tests/valid_bootstrap_lexer_comments.z -o tests/bin/bootstrap_lexer_comments --json > tests/bin/bootstrap_lexer_comments.json
+OUT=$(./tests/bin/bootstrap_lexer_comments | tr '\n' ' ')
+if [ "$OUT" != "1 0 0 0 1 0 0 1 " ]; then
+    echo "FAIL: valid_bootstrap_lexer_comments output was '$OUT', expected '1 0 0 0 1 0 0 1 '"
+    exit 1
+fi
+echo "PASS: valid_bootstrap_lexer_comments (output=$OUT)"
+
 ./zc tests/valid_bootstrap_parser.z -o tests/bin/bootstrap_parser --json > tests/bin/bootstrap_parser.json
 OUT=$(./tests/bin/bootstrap_parser | tr '\n' ' ')
-if [ "$OUT" != "11 true 15 3 2 45 3 19 4 25 3 30 5 37 3 " ]; then
-    echo "FAIL: valid_bootstrap_parser output was '$OUT', expected '11 true 15 3 2 45 3 19 4 25 3 30 5 37 3 '"
+if [ "$OUT" != "11 true 15 18 2 45 48 19 23 25 28 30 35 37 40 " ]; then
+    echo "FAIL: valid_bootstrap_parser output was '$OUT', expected '11 true 15 18 2 45 48 19 23 25 28 30 35 37 40 '"
     exit 1
 fi
 echo "PASS: valid_bootstrap_parser (output=$OUT)"
+
+./zc tests/valid_bootstrap_program_index.z -o tests/bin/bootstrap_program_index --json > tests/bin/bootstrap_program_index.json
+OUT=$(./tests/bin/bootstrap_program_index | tr '\n' ' ')
+if [ "$OUT" != "0 34 2 1 1 2 1 1 true 4 9 " ]; then
+    echo "FAIL: valid_bootstrap_program_index output was '$OUT', expected '0 34 2 1 1 2 1 1 true 4 9 '"
+    exit 1
+fi
+echo "PASS: valid_bootstrap_program_index (functions=$OUT)"
+
+./zc tests/valid_bootstrap_return.z -o tests/bin/bootstrap_return --json > tests/bin/bootstrap_return.json
+OUT=$(./tests/bin/bootstrap_return | tr '\n' ' ')
+if [ "$OUT" != "true 63 65 false true 31 33 " ]; then
+    echo "FAIL: valid_bootstrap_return output was '$OUT', expected 'true 63 65 false true 31 33 '"
+    exit 1
+fi
+echo "PASS: valid_bootstrap_return (literal span=$OUT)"
 
 ./zc tests/valid_bootstrap_emitter.z -o tests/bin/bootstrap_emitter --json > tests/bin/bootstrap_emitter.json
 OUT=$(./tests/bin/bootstrap_emitter)
@@ -121,6 +145,36 @@ if [ "$(cat tests/bin/emitted-span-only.txt)" != "42 " ]; then
     exit 1
 fi
 echo "PASS: valid_bootstrap_emitter (output=$OUT)"
+
+./zc tests/valid_bootstrap_codegen.z -o tests/bin/bootstrap_codegen --json > tests/bin/bootstrap_codegen.json
+OUT=$(./tests/bin/bootstrap_codegen)
+if [ "$OUT" != "true" ]; then
+    echo "FAIL: valid_bootstrap_codegen output was '$OUT', expected 'true'"
+    exit 1
+fi
+clang -fsyntax-only tests/bin/bootstrap-generated.c
+cat > tests/bin/bootstrap-generated-main.c <<'EOF'
+#include "bootstrap-literal.c"
+int main(void) { return entry() == 42 ? 0 : 1; }
+EOF
+clang -o tests/bin/bootstrap-literal-exe tests/bin/bootstrap-generated-main.c
+./tests/bin/bootstrap-literal-exe
+echo "PASS: valid_bootstrap_codegen (emitted C passes clang syntax check)"
+
+./zc tests/valid_bootstrap_driver.z -o tests/bin/bootstrap_driver --json > tests/bin/bootstrap_driver.json
+OUT=$(./tests/bin/bootstrap_driver)
+if [ "$OUT" != "true" ]; then
+    echo "FAIL: valid_bootstrap_driver output was '$OUT', expected 'true'"
+    exit 1
+fi
+clang -x c -fsyntax-only tests/bin/driver-output.txt
+cat > tests/bin/driver-main.c <<'EOF'
+#include "driver-output.txt"
+int main(void) { return entry() == 42 ? 0 : 1; }
+EOF
+clang -x c -o tests/bin/driver-main tests/bin/driver-main.c
+./tests/bin/driver-main
+echo "PASS: valid_bootstrap_driver (parsed source emits valid C)"
 
 ./zc tests/valid_relational_precond.z -o tests/bin/relational_precond --json > tests/bin/relational_precond.json
 OUT=$(./tests/bin/relational_precond)
@@ -147,4 +201,4 @@ for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
     fi
 done
 
-echo "All 34 tests passed!"
+echo "All positive and negative tests passed!"

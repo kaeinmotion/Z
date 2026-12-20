@@ -1,0 +1,5 @@
+def first() -> i64:
+    return 1
+
+def second() -> i64:
+    return 2

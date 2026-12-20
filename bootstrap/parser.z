@@ -10,11 +10,11 @@ def last_def_start(source: slice[i64], tokens: slice[i64], byte_count: i64) -> i
                 last = i
     return last
 
-def parse_function_header(source: slice[i64], tokens: slice[i64], byte_count: i64, output: mut slice[i64]) -> bool:
+def parse_function_header_at(source: slice[i64], tokens: slice[i64], byte_count: i64, def_start: i64, output: mut slice[i64]) -> bool:
     requires byte_count >= 0 and byte_count <= len(source)
     requires byte_count <= len(tokens)
+    requires def_start >= 0 and def_start < byte_count
     requires len(output) >= 9
-    def_start: i64 = last_def_start(source, tokens, byte_count)
     output[0] = -1
     output[1] = 0
     output[2] = 0
@@ -41,7 +41,7 @@ def parse_function_header(source: slice[i64], tokens: slice[i64], byte_count: i6
                 if tokens[token_start] != 1:
                     return False
                 output[0] = token_start
-                output[1] = size
+                output[1] = token_end(source, byte_count, token_start)
                 state = 1
             elif state == 1:
                 if tokens[token_start] != 3 or source[token_start] != 40:
@@ -54,7 +54,7 @@ def parse_function_header(source: slice[i64], tokens: slice[i64], byte_count: i6
                     if parameter_slot > len(output) - 4:
                         return False
                     output[parameter_slot] = token_start
-                    output[parameter_slot + 1] = size
+                    output[parameter_slot + 1] = token_end(source, byte_count, token_start)
                     output[2] += 1
                     state = 3
                 else:
@@ -67,7 +67,7 @@ def parse_function_header(source: slice[i64], tokens: slice[i64], byte_count: i6
                 if tokens[token_start] != 1:
                     return False
                 output[parameter_slot + 2] = token_start
-                output[parameter_slot + 3] = size
+                output[parameter_slot + 3] = token_end(source, byte_count, token_start)
                 state = 5
             elif state == 5:
                 if tokens[token_start] != 3:
@@ -93,11 +93,87 @@ def parse_function_header(source: slice[i64], tokens: slice[i64], byte_count: i6
                 if tokens[token_start] != 1:
                     return False
                 output[3] = token_start
-                output[4] = size
+                output[4] = token_end(source, byte_count, token_start)
                 state = 9
             elif state == 9:
                 if tokens[token_start] != 3 or source[token_start] != 58:
                     return False
                 return True
             cursor += 1
+    return False
+
+def parse_function_header(source: slice[i64], tokens: slice[i64], byte_count: i64, output: mut slice[i64]) -> bool:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires byte_count <= len(tokens)
+    requires len(output) >= 9
+    def_start: i64 = last_def_start(source, tokens, byte_count)
+    if def_start >= 0 and def_start < byte_count:
+        return parse_function_header_at(source, tokens, byte_count, def_start, output)
+    output[0] = -1
+    output[1] = 0
+    output[2] = 0
+    output[3] = -1
+    output[4] = 0
+    return False
+
+def parse_return_literal(source: slice[i64], tokens: slice[i64], byte_count: i64, output: mut slice[i64]) -> bool:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires byte_count <= len(tokens)
+    requires len(output) >= 2
+    output[0] = -1
+    output[1] = -1
+    state: i64 = 0
+    sign_start: i64 = -1
+    for cursor in range(0, byte_count):
+        if state == 0:
+            if tokens[cursor] == 1 and source[cursor] == 114:
+                state = 1
+        elif state == 1:
+            if source[cursor] == 101:
+                state = 2
+            elif source[cursor] == 114 and tokens[cursor] == 1:
+                state = 1
+            else:
+                state = 0
+        elif state == 2:
+            if source[cursor] == 116:
+                state = 3
+            else:
+                state = 0
+        elif state == 3:
+            if source[cursor] == 117:
+                state = 4
+            else:
+                state = 0
+        elif state == 4:
+            if source[cursor] == 114:
+                state = 5
+            else:
+                state = 0
+        elif state == 5:
+            if source[cursor] == 110:
+                state = 6
+            else:
+                state = 0
+        elif state == 6:
+            if tokens[cursor] == 0:
+                state = 6
+            elif tokens[cursor] == 2:
+                output[0] = cursor
+                output[1] = token_end(source, byte_count, cursor)
+                return True
+            elif tokens[cursor] == 3 and source[cursor] == 45:
+                sign_start = cursor
+                state = 7
+            else:
+                state = 0
+        elif state == 7:
+            if tokens[cursor] == 0:
+                state = 7
+            elif tokens[cursor] == 2:
+                output[0] = sign_start
+                output[1] = token_end(source, byte_count, cursor)
+                return True
+            else:
+                state = 0
     return False

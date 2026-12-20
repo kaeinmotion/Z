@@ -1,0 +1,3 @@
+def entry() -> i64:
+    note = "return 9 # ignored"
+    return 42

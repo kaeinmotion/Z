@@ -1,0 +1,20 @@
+import "../bootstrap/codegen.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(7)
+    source[0] = 101
+    source[1] = 110
+    source[2] = 116
+    source[3] = 114
+    source[4] = 121
+    source[5] = 52
+    source[6] = 50
+    output: i64 = file_create("tests/bin/bootstrap-generated.c")
+    wrote: bool = emit_i64_zero_function(output, source, 0, 5)
+    file_close(output)
+    literal_output: i64 = file_create("tests/bin/bootstrap-literal.c")
+    literal_wrote: bool = emit_i64_return_function(literal_output, source, 0, 5, 5, 7)
+    file_close(literal_output)
+    print(wrote and literal_wrote)
+    free_slice(source)
+    return 0

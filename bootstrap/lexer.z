@@ -16,22 +16,47 @@ def lex_bytes(source: slice[i64], byte_count: i64, tokens: mut slice[i64]) -> i6
     requires byte_count >= 0 and byte_count <= len(source)
     requires len(tokens) >= byte_count
     previous_kind: i64 = 0
+    in_comment: bool = False
+    in_string: bool = False
+    escaped: bool = False
     for i in range(0, byte_count):
         kind: i64 = classify_byte(source[i])
-        if kind == 2 and previous_kind == 1:
-            kind = 1
-        starts_token: bool = kind != 0
-        if kind != 3 and kind != 0 and kind == previous_kind:
-            starts_token = False
-        if starts_token:
-            tokens[i] = kind
-        elif kind == 0:
+        if source[i] == 35 and not in_string:
+            in_comment = True
+        if in_comment:
+            if source[i] == 10:
+                in_comment = False
+                tokens[i] = 0
+                previous_kind = 0
+            else:
+                tokens[i] = 0
+                previous_kind = 0
+        elif in_string:
             tokens[i] = 0
-        elif kind == 1:
-            tokens[i] = -1
+            previous_kind = 0
+            if source[i] == 34 and not escaped:
+                in_string = False
+            if source[i] == 92 and not escaped:
+                escaped = True
+            else:
+                escaped = False
         else:
-            tokens[i] = -2
-        previous_kind = kind
+            if kind == 2 and previous_kind == 1:
+                kind = 1
+            starts_token: bool = kind != 0
+            if kind != 3 and kind != 0 and kind == previous_kind:
+                starts_token = False
+            if starts_token:
+                tokens[i] = kind
+            elif kind == 0:
+                tokens[i] = 0
+            elif kind == 1:
+                tokens[i] = -1
+            else:
+                tokens[i] = -2
+            previous_kind = kind
+            if source[i] == 34 and not escaped:
+                in_string = True
     return byte_count
 
 @pure
@@ -52,6 +77,26 @@ def token_length(source: slice[i64], byte_count: i64, start: i64) -> i64:
             break
         i += 1
     return i - start
+
+@pure
+def token_end(source: slice[i64], byte_count: i64, start: i64) -> i64:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires start >= 0 and start < byte_count
+    ensures result > start and result <= byte_count
+    kind: i64 = classify_byte(source[start])
+    if kind == 3:
+        return start + 1
+    i: i64 = start + 1
+    while i < byte_count:
+        invariant i > start and i <= byte_count
+        decreases byte_count - i
+        next_kind: i64 = classify_byte(source[i])
+        if kind == 1 and next_kind == 2:
+            next_kind = 1
+        if next_kind != kind:
+            break
+        i += 1
+    return i
 
 @pure
 def next_token_start(tokens: slice[i64], byte_count: i64, cursor: i64) -> i64:

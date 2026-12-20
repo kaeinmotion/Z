@@ -1,0 +1,37 @@
+import "emitter.z"
+
+def emit_i64_zero_function(output: i64, source: slice[i64], name_start: i64, name_end: i64) -> bool:
+    requires name_start >= 0 and name_start <= name_end
+    requires name_end <= len(source)
+    wrote: bool = file_write_str(output, "#include <stdint.h>\nint64_t ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= name_start and cursor < name_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, "(void) { return 0; }\n")
+    return wrote
+
+def emit_i64_return_function(output: i64, source: slice[i64], name_start: i64, name_end: i64, expr_start: i64, expr_end: i64) -> bool:
+    requires name_start >= 0 and name_start <= name_end
+    requires name_end <= len(source)
+    requires expr_start >= 0 and expr_start <= expr_end
+    requires expr_end <= len(source)
+    wrote: bool = file_write_str(output, "#include <stdint.h>\nint64_t ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= name_start and cursor < name_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, "(void) { return ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= expr_start and cursor < expr_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, "; }\n")
+    return wrote
+
