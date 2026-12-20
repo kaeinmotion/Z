@@ -6,12 +6,12 @@
 - **Built for AI Agents, Not Humans**:
   - Deterministic semantics (no undefined behavior, no implicit allocations, no GC, no tabs).
   - Machine-readable JSON proof certificates & counterexamples (`--json`).
-- **100% Compile-Time Correctness Proof**:
+- **Compile-Time Safety and Contract Proofs**:
   - Built-in **Difference-Bound Matrix (DBM) + 128-bit Interval Formal Prover** (`src/prover.c`).
-  - Statically proves **array/slice bounds**, **integer overflow**, **division by zero**, **`requires`/`ensures` contracts**, **loop `invariant`s**, **`decreases` termination metrics**, and **`assert`ions** before emitting any code.
-  - Rejects any unprovable program at compile time with exact counterexample ranges.
+  - Proves supported **array/slice bounds**, **integer overflow**, **division by zero**, **`requires`/`ensures` contracts**, **loop `invariant`s**, **loop and recursive-function `decreases` metrics**, and **`assert`ions** before emitting code.
+  - Rejects unprovable programs with structured diagnostics and counterexample ranges when the prover can derive them.
 - **Zero-Overhead Native Performance**:
-  - Because all safety & contract obligations are proven at compile time, **z** emits `restrict`-qualified C11 with `__builtin_assume(...)` hints from proven invariants and compiles with `clang -O3 -march=native -flto`—eliminating all runtime bounds checks, overflow checks, and aliasing ambiguity.
+  - Once its supported safety and contract obligations are proven, **z** emits `restrict`-qualified C11 with `__builtin_assume(...)` hints from proven invariants and compiles with `clang -O3 -march=native -flto`.
 
 ## Quick Start
 

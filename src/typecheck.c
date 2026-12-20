@@ -56,6 +56,25 @@ static bool is_int_type(const Type *t) {
     return t && (t->kind == TY_I64 || t->kind == TY_U64);
 }
 
+static bool is_termination_metric(const Expr *expr) {
+    if (!expr) return false;
+    switch (expr->kind) {
+        case EXPR_INT:
+        case EXPR_VAR:
+            return true;
+        case EXPR_UNARY:
+            return expr->u.unary.op == UN_NEG && is_termination_metric(expr->u.unary.operand);
+        case EXPR_BINARY:
+            return expr->u.binary.op <= BIN_MOD &&
+                   is_termination_metric(expr->u.binary.left) &&
+                   is_termination_metric(expr->u.binary.right);
+        case EXPR_LEN:
+            return expr->u.len.target && expr->u.len.target->kind == EXPR_VAR;
+        default:
+            return false;
+    }
+}
+
 static bool is_num_type(const Type *t) {
     return t && (t->kind == TY_I64 || t->kind == TY_U64 || t->kind == TY_F64);
 }
@@ -298,6 +317,24 @@ static Type *tc_expr(TC *tc, Expr *e) {
                 }
                 e->type = &ty_f64;
                 return &ty_f64;
+            }
+            if (strcmp(name, "file_open") == 0 || strcmp(name, "file_read_byte") == 0 || strcmp(name, "file_close") == 0) {
+                if (tc->cur_func->is_pure) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_PURE", "@pure function cannot perform file I/O", NULL);
+                    return NULL;
+                }
+                if (e->u.call.arg_count != 1) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "File I/O function takes exactly 1 argument", name);
+                    return NULL;
+                }
+                Type *arg_type = tc_expr(tc, e->u.call.args[0]);
+                bool valid = strcmp(name, "file_open") == 0 ? arg_type && arg_type->kind == TY_STR : arg_type && arg_type->kind == TY_I64;
+                if (!valid) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "File I/O argument has the wrong type", name);
+                    return NULL;
+                }
+                e->type = strcmp(name, "file_close") == 0 ? &ty_void : &ty_i64;
+                return e->type;
             }
             StructDecl *sd = lookup_struct(tc, name);
             if (sd) {
@@ -550,6 +587,13 @@ bool typecheck_program(Arena *arena, Program *prog, DiagList *diags) {
             Type *rt = tc_expr(&tc, fn->requires_clauses[r]);
             if (!rt || rt->kind != TY_BOOL) {
                 diag_push(diags, DIAG_ERROR, fn->requires_clauses[r]->loc, "E_TYPE_REQ", "requires clause must be bool", NULL);
+                return false;
+            }
+        }
+        if (fn->decreases) {
+            Type *dt = tc_expr(&tc, fn->decreases);
+            if (!dt || !is_int_type(dt) || !is_termination_metric(fn->decreases)) {
+                diag_push(diags, DIAG_ERROR, fn->decreases->loc, "E_TYPE_DEC", "Function decreases metric must be an integer expression over parameters", NULL);
                 return false;
             }
         }

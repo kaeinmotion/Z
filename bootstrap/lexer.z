@@ -1,0 +1,19 @@
+def classify_byte(byte: i64) -> i64:
+    if byte == 9 or byte == 10 or byte == 13 or byte == 32:
+        return 0
+    if byte >= 48 and byte <= 57:
+        return 2
+    if byte >= 65 and byte <= 90:
+        return 1
+    if byte >= 97 and byte <= 122:
+        return 1
+    if byte == 95:
+        return 1
+    return 3
+
+def lex_bytes(source: slice[i64], byte_count: i64, tokens: mut slice[i64]) -> i64:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires len(tokens) >= byte_count
+    for i in range(0, byte_count):
+        tokens[i] = classify_byte(source[i])
+    return byte_count

@@ -1,0 +1,8 @@
+@pure
+def invariant_cycle(n: i64) -> i64:
+    requires n >= 0
+    decreases n
+    while False:
+        invariant invariant_cycle(n) >= 0
+        pass
+    return 0

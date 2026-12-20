@@ -1,0 +1,19 @@
+@pure
+def is_even(n: i64) -> bool:
+    requires n >= 0 and n <= 10
+    decreases n
+    if n <= 0:
+        return True
+    return is_odd(n - 1)
+
+@pure
+def is_odd(n: i64) -> bool:
+    requires n >= 0 and n <= 10
+    decreases n
+    if n <= 0:
+        return False
+    return is_even(n - 1)
+
+def main() -> i64:
+    print(is_even(4))
+    return 0

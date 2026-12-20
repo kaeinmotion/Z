@@ -1,0 +1,10 @@
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    bytes: mut slice[i64] = alloc_i64(8)
+    count: i64 = read_prefix("tests/file_io_input.txt", bytes)
+    print(count)
+    print(bytes[0])
+    print(bytes[1])
+    free_slice(bytes)
+    return 0

@@ -1,0 +1,15 @@
+import "../bootstrap/io.z"
+import "../bootstrap/lexer.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(8)
+    count: i64 = read_prefix("tests/file_io_input.txt", source)
+    tokens: mut slice[i64] = alloc_i64(8)
+    token_count: i64 = lex_bytes(source, count, tokens)
+    print(token_count)
+    print(tokens[0])
+    print(tokens[1])
+    print(tokens[2])
+    free_slice(tokens)
+    free_slice(source)
+    return 0

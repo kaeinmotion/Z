@@ -1,0 +1,4 @@
+def forever(n: i64) -> i64:
+    requires n >= 0
+    decreases n
+    return forever(n)

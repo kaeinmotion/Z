@@ -1,0 +1,9 @@
+@pure
+def requirement_cycle(n: i64) -> i64:
+    requires helper(n) == True
+    decreases n
+    return n
+
+@pure
+def helper(n: i64) -> bool:
+    return requirement_cycle(n) >= 0

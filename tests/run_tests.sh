@@ -27,6 +27,30 @@ if [ "$OUT" != "23" ]; then
 fi
 echo "PASS: valid_structs (output=$OUT)"
 
+./zc tests/valid_recursive_termination.z -o tests/bin/recursive_term --json > tests/bin/recursive_term.json
+OUT=$(./tests/bin/recursive_term)
+if [ "$OUT" != "0" ]; then
+    echo "FAIL: valid_recursive_termination output was '$OUT', expected '0'"
+    exit 1
+fi
+echo "PASS: valid_recursive_termination (output=$OUT)"
+
+./zc tests/valid_mutual_recursion.z -o tests/bin/mutual_recursion --json > tests/bin/mutual_recursion.json
+OUT=$(./tests/bin/mutual_recursion)
+if [ "$OUT" != "true" ]; then
+    echo "FAIL: valid_mutual_recursion output was '$OUT', expected 'true'"
+    exit 1
+fi
+echo "PASS: valid_mutual_recursion (output=$OUT)"
+
+./zc tests/valid_struct_return.z -o tests/bin/struct_return --json > tests/bin/struct_return.json
+OUT=$(./tests/bin/struct_return)
+if [ "$OUT" != "20" ]; then
+    echo "FAIL: valid_struct_return output was '$OUT', expected '20'"
+    exit 1
+fi
+echo "PASS: valid_struct_return (output=$OUT)"
+
 ./zc tests/valid_structs.z --ast-json > tests/bin/structs_ast.json
 if ! grep -q '"Vec2"' tests/bin/structs_ast.json; then
     echo "FAIL: --ast-json missing Vec2"
@@ -42,12 +66,39 @@ if [ "$OUT" != "z-stdlib-ok 42 " ]; then
 fi
 echo "PASS: valid_stdlib_and_str (imports + stdlib/math.z + str)"
 
+./zc tests/valid_file_io.z -o tests/bin/file_io --json > tests/bin/file_io.json
+OUT=$(./tests/bin/file_io | tr '\n' ' ')
+if [ "$OUT" != "90 122 10 -1 -1 " ]; then
+    echo "FAIL: valid_file_io output was '$OUT', expected '90 122 10 -1 -1 '"
+    exit 1
+fi
+echo "PASS: valid_file_io (output=$OUT)"
+
+./zc tests/valid_bootstrap_io.z -o tests/bin/bootstrap_io --json > tests/bin/bootstrap_io.json
+OUT=$(./tests/bin/bootstrap_io | tr '\n' ' ')
+if [ "$OUT" != "3 90 122 " ]; then
+    echo "FAIL: valid_bootstrap_io output was '$OUT', expected '3 90 122 '"
+    exit 1
+fi
+echo "PASS: valid_bootstrap_io (output=$OUT)"
+
+./zc tests/valid_bootstrap_lexer.z -o tests/bin/bootstrap_lexer --json > tests/bin/bootstrap_lexer.json
+OUT=$(./tests/bin/bootstrap_lexer | tr '\n' ' ')
+if [ "$OUT" != "3 1 1 0 " ]; then
+    echo "FAIL: valid_bootstrap_lexer output was '$OUT', expected '3 1 1 0 '"
+    exit 1
+fi
+echo "PASS: valid_bootstrap_lexer (output=$OUT)"
+
 echo "=== Running Negative Proof Rejection Tests ==="
 for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
          tests/fail_uaf.z tests/fail_double_free.z tests/fail_leak.z \
          tests/fail_alias.z tests/fail_missing_return.z \
          tests/fail_free_borrowed.z tests/fail_precond.z tests/fail_postcond.z \
-         tests/fail_pure.z tests/fail_tab.z tests/fail_term.z tests/fail_import_cycle.z; do
+         tests/fail_pure.z tests/fail_tab.z tests/fail_term.z tests/fail_import_cycle.z \
+         tests/fail_recursive_no_decreases.z tests/fail_recursive_no_progress.z \
+         tests/fail_recursive_requires.z tests/fail_recursive_while_condition.z \
+         tests/fail_recursive_while_invariant.z; do
     if ./zc "$f" --verify-only --json > /dev/null 2>&1; then
         echo "FAIL: $f should have been rejected by the prover!"
         exit 1
@@ -56,4 +107,4 @@ for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
     fi
 done
 
-echo "All 20 tests passed!"
+echo "All 31 tests passed!"

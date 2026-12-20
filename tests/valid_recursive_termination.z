@@ -1,0 +1,11 @@
+@pure
+def countdown(n: i64) -> i64:
+    requires n >= 0 and n <= 10
+    decreases n
+    if n <= 0:
+        return 0
+    return countdown(n - 1)
+
+def main() -> i64:
+    print(countdown(3))
+    return 0

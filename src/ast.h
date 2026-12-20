@@ -174,6 +174,7 @@ typedef struct {
     int req_count;
     Expr **ensures_clauses;
     int ens_count;
+    Expr *decreases; /* Optional termination metric for recursive functions */
     Stmt **body;
     int body_count;
 } FuncDecl;

@@ -202,6 +202,205 @@ static FuncDecl *find_func(Program *prog, const char *name) {
     return NULL;
 }
 
+static bool as_linear(Prover *pr, DBMState *s, const Expr *e, int *out_var, i128 *out_off);
+static Interval eval_interval(Prover *pr, const DBMState *s, const Expr *e);
+static bool prove_expr(Prover *pr, DBMState *s, const Expr *e);
+
+static bool expr_calls_name(const Expr *expr, const char *name) {
+    if (!expr) return false;
+    switch (expr->kind) {
+        case EXPR_CALL:
+            if (strcmp(expr->u.call.name, name) == 0) return true;
+            for (int i = 0; i < expr->u.call.arg_count; i++) {
+                if (expr_calls_name(expr->u.call.args[i], name)) return true;
+            }
+            return false;
+        case EXPR_UNARY:
+            return expr_calls_name(expr->u.unary.operand, name);
+        case EXPR_BINARY:
+            return expr_calls_name(expr->u.binary.left, name) ||
+                   expr_calls_name(expr->u.binary.right, name);
+        case EXPR_INDEX:
+            return expr_calls_name(expr->u.index.target, name) ||
+                   expr_calls_name(expr->u.index.index, name);
+        case EXPR_LEN:
+            return expr_calls_name(expr->u.len.target, name);
+        case EXPR_FIELD:
+            return expr_calls_name(expr->u.field.target, name);
+        default:
+            return false;
+    }
+}
+
+static bool block_calls_name(Stmt **stmts, int count, const char *name);
+
+static bool stmt_calls_name(const Stmt *stmt, const char *name) {
+    switch (stmt->kind) {
+        case STMT_LET:
+            return expr_calls_name(stmt->u.let_s.init, name);
+        case STMT_ASSIGN:
+            return expr_calls_name(stmt->u.assign_s.target, name) ||
+                   expr_calls_name(stmt->u.assign_s.value, name);
+        case STMT_EXPR:
+            return expr_calls_name(stmt->u.expr_s.expr, name);
+        case STMT_RETURN:
+            return expr_calls_name(stmt->u.return_s.value, name);
+        case STMT_IF:
+            if (expr_calls_name(stmt->u.if_s.cond, name) ||
+                block_calls_name(stmt->u.if_s.then_stmts, stmt->u.if_s.then_count, name) ||
+                block_calls_name(stmt->u.if_s.else_stmts, stmt->u.if_s.else_count, name)) return true;
+            for (int i = 0; i < stmt->u.if_s.elif_count; i++) {
+                if (expr_calls_name(stmt->u.if_s.elifs[i].cond, name) ||
+                    block_calls_name(stmt->u.if_s.elifs[i].stmts, stmt->u.if_s.elifs[i].stmt_count, name)) return true;
+            }
+            return false;
+        case STMT_WHILE:
+            if (expr_calls_name(stmt->u.while_s.cond, name) ||
+                block_calls_name(stmt->u.while_s.body, stmt->u.while_s.body_count, name)) return true;
+            for (int i = 0; i < stmt->u.while_s.inv_count; i++) {
+                if (expr_calls_name(stmt->u.while_s.invariants[i], name)) return true;
+            }
+            return false;
+        case STMT_FOR_RANGE:
+            if (expr_calls_name(stmt->u.for_s.start, name) ||
+                expr_calls_name(stmt->u.for_s.end, name) ||
+                block_calls_name(stmt->u.for_s.body, stmt->u.for_s.body_count, name)) return true;
+            return false;
+        case STMT_ASSERT:
+            return expr_calls_name(stmt->u.assert_s.cond, name);
+        default:
+            return false;
+    }
+}
+
+static bool block_calls_name(Stmt **stmts, int count, const char *name) {
+    for (int i = 0; i < count; i++) {
+        if (stmt_calls_name(stmts[i], name)) return true;
+    }
+    return false;
+}
+
+static bool func_calls_name(const FuncDecl *fn, const char *name) {
+    for (int i = 0; i < fn->req_count; i++) {
+        if (expr_calls_name(fn->requires_clauses[i], name)) return true;
+    }
+    return block_calls_name(fn->body, fn->body_count, name);
+}
+
+static bool func_reaches(Program *prog, FuncDecl *from, FuncDecl *target, bool *visited) {
+    int index = -1;
+    for (int i = 0; i < prog->func_count; i++) {
+        if (prog->funcs[i] == from) { index = i; break; }
+    }
+    if (index < 0 || visited[index]) return false;
+    visited[index] = true;
+    for (int i = 0; i < prog->func_count; i++) {
+        FuncDecl *callee = prog->funcs[i];
+        if (!func_calls_name(from, callee->name)) continue;
+        if (callee == target || func_reaches(prog, callee, target, visited)) return true;
+    }
+    return false;
+}
+
+static bool is_recursive_func(Program *prog, FuncDecl *fn) {
+    bool visited[prog->func_count ? prog->func_count : 1];
+    memset(visited, 0, sizeof(visited));
+    return func_reaches(prog, fn, fn, visited);
+}
+
+static bool is_recursive_call(Program *prog, FuncDecl *caller, FuncDecl *callee) {
+    if (caller == callee) return true;
+    bool visited[prog->func_count ? prog->func_count : 1];
+    memset(visited, 0, sizeof(visited));
+    return func_reaches(prog, callee, caller, visited);
+}
+
+static Expr *substitute_call_args(Prover *pr, const FuncDecl *callee, const Expr *call, const Expr *expr) {
+    if (!expr) return NULL;
+    if (expr->kind == EXPR_VAR) {
+        for (int i = 0; i < callee->param_count; i++) {
+            if (strcmp(expr->u.var.name, callee->params[i].name) == 0) return call->u.call.args[i];
+        }
+        return (Expr *)expr;
+    }
+    Expr *copy = (Expr *)arena_alloc(pr->arena, sizeof(Expr));
+    *copy = *expr;
+    switch (expr->kind) {
+        case EXPR_UNARY:
+            copy->u.unary.operand = substitute_call_args(pr, callee, call, expr->u.unary.operand);
+            break;
+        case EXPR_BINARY:
+            copy->u.binary.left = substitute_call_args(pr, callee, call, expr->u.binary.left);
+            copy->u.binary.right = substitute_call_args(pr, callee, call, expr->u.binary.right);
+            break;
+        case EXPR_CALL:
+            if (expr->u.call.arg_count > 0) {
+                Expr **args = (Expr **)arena_alloc(pr->arena, (size_t)expr->u.call.arg_count * sizeof(Expr *));
+                for (int i = 0; i < expr->u.call.arg_count; i++) {
+                    args[i] = substitute_call_args(pr, callee, call, expr->u.call.args[i]);
+                }
+                copy->u.call.args = args;
+            }
+            break;
+        case EXPR_INDEX:
+            copy->u.index.target = substitute_call_args(pr, callee, call, expr->u.index.target);
+            copy->u.index.index = substitute_call_args(pr, callee, call, expr->u.index.index);
+            break;
+        case EXPR_LEN:
+            copy->u.len.target = substitute_call_args(pr, callee, call, expr->u.len.target);
+            break;
+        case EXPR_FIELD:
+            copy->u.field.target = substitute_call_args(pr, callee, call, expr->u.field.target);
+            break;
+        default:
+            break;
+    }
+    return copy;
+}
+
+static bool metric_is_strictly_smaller(Prover *pr, const DBMState *s, const Expr *after, const Expr *before) {
+    int after_var, before_var;
+    i128 after_offset, before_offset;
+    if (as_linear(pr, (DBMState *)s, after, &after_var, &after_offset) &&
+        as_linear(pr, (DBMState *)s, before, &before_var, &before_offset)) {
+        return s->m[after_var][before_var] <= before_offset - after_offset - 1;
+    }
+    Interval after_iv = eval_interval(pr, s, after);
+    Interval before_iv = eval_interval(pr, s, before);
+    return after_iv.hi < before_iv.lo;
+}
+
+static bool prove_recursive_call_termination(Prover *pr, DBMState *s, const Expr *call, FuncDecl *callee) {
+    FuncDecl *caller = pr->cur_func;
+    if (!caller->decreases || !callee->decreases) {
+        diag_push_hint(pr->diags, DIAG_PROOF_FAILED, call->loc, "E_PROOF_TERM",
+                       "Recursive call is missing a function decreases metric", callee->name,
+                       "Add an integer decreases expression to every function in the recursive call cycle");
+        return false;
+    }
+
+    Expr *after = substitute_call_args(pr, callee, call, callee->decreases);
+    if (!prove_expr(pr, s, caller->decreases)) return false;
+
+    Interval before_iv = eval_interval(pr, s, caller->decreases);
+    Interval after_iv = eval_interval(pr, s, after);
+    pr->stats->total_obligations++;
+    if (before_iv.lo < 0 || after_iv.lo < 0) {
+        diag_push_hint(pr->diags, DIAG_PROOF_FAILED, call->loc, "E_PROOF_TERM",
+                       "Recursive call termination metric may be negative", callee->name,
+                       "Prove both the current and recursive decreases expressions are nonnegative");
+        return false;
+    }
+    if (!metric_is_strictly_smaller(pr, s, after, caller->decreases)) {
+        diag_push_hint(pr->diags, DIAG_PROOF_FAILED, call->loc, "E_PROOF_TERM",
+                       "Recursive call termination metric is not proven to decrease", callee->name,
+                       "Pass arguments that make the callee's decreases expression strictly smaller");
+        return false;
+    }
+    pr->stats->proven_termination++;
+    return true;
+}
+
 /* Extract linear form: var_id + offset (var_id == 0 means pure constant) */
 static bool as_linear(Prover *pr, DBMState *s, const Expr *e, int *out_var, i128 *out_off) {
     if (e->kind == EXPR_INT) {
@@ -631,6 +830,8 @@ static bool prove_expr(Prover *pr, DBMState *s, const Expr *e) {
                     pr->stats->proven_contracts++;
                 }
             }
+            if (is_recursive_call(pr->prog, pr->cur_func, callee) &&
+                !prove_recursive_call_termination(pr, s, e, callee)) return false;
             return true;
         }
     }
@@ -1069,6 +1270,11 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 break;
             }
             case STMT_WHILE: {
+                for (int k = 0; k < st->u.while_s.inv_count; k++) {
+                    if (!prove_expr(pr, s, st->u.while_s.invariants[k])) return false;
+                }
+                if (!prove_expr(pr, s, st->u.while_s.cond)) return false;
+
                 /* Base case: invariants hold on entry */
                 for (int k = 0; k < st->u.while_s.inv_count; k++) {
                     pr->stats->total_obligations++;
@@ -1090,6 +1296,10 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 for (int k = 0; k < st->u.while_s.inv_count; k++) {
                     assume_cond(pr, &body_s, st->u.while_s.invariants[k], true);
                 }
+                for (int k = 0; k < st->u.while_s.inv_count; k++) {
+                    if (!prove_expr(pr, &body_s, st->u.while_s.invariants[k])) return false;
+                }
+                if (!prove_expr(pr, &body_s, st->u.while_s.cond)) return false;
                 assume_cond(pr, &body_s, st->u.while_s.cond, true);
 
                 /* Track termination metric before body */
@@ -1134,6 +1344,16 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 }
 
                 if (!body_s.infeasible) {
+                    if (!prove_expr(pr, &body_s, st->u.while_s.cond)) {
+                        pr->dec_v1 = saved_dv1; pr->dec_v2 = saved_dv2; pr->dec_var = saved_dvar;
+                        return false;
+                    }
+                    for (int k = 0; k < st->u.while_s.inv_count; k++) {
+                        if (!prove_expr(pr, &body_s, st->u.while_s.invariants[k])) {
+                            pr->dec_v1 = saved_dv1; pr->dec_v2 = saved_dv2; pr->dec_var = saved_dvar;
+                            return false;
+                        }
+                    }
                     for (int k = 0; k < st->u.while_s.inv_count; k++) {
                         pr->stats->total_obligations++;
                         if (!check_cond_proven(pr, &body_s, st->u.while_s.invariants[k])) {
@@ -1203,8 +1423,33 @@ bool prove_program(Arena *arena, Program *prog, DiagList *diags, ProofStats *sta
             }
         }
 
+        bool requires_ok = true;
         for (int r = 0; r < fn->req_count; r++) {
+            if (!prove_expr(&pr, &s, fn->requires_clauses[r])) {
+                requires_ok = false;
+                break;
+            }
             assume_cond(&pr, &s, fn->requires_clauses[r], true);
+        }
+        if (!requires_ok) continue;
+
+        if (is_recursive_func(prog, fn)) {
+            if (!fn->decreases) {
+                diag_push_hint(diags, DIAG_PROOF_FAILED, fn->loc, "E_PROOF_TERM",
+                               "Recursive function is missing a decreases metric", fn->name,
+                               "Add an integer decreases expression over the function parameters");
+                continue;
+            }
+            if (!prove_expr(&pr, &s, fn->decreases)) continue;
+            Interval metric = eval_interval(&pr, &s, fn->decreases);
+            stats->total_obligations++;
+            if (metric.lo < 0) {
+                diag_push_hint(diags, DIAG_PROOF_FAILED, fn->decreases->loc, "E_PROOF_TERM",
+                               "Recursive function decreases metric may be negative", fn->name,
+                               "Add or strengthen a requires clause to prove the decreases metric is nonnegative");
+                continue;
+            }
+            stats->proven_termination++;
         }
 
         if (!prove_block(&pr, &s, fn->body, fn->body_count)) {

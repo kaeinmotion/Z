@@ -623,6 +623,16 @@ static FuncDecl *parse_func(Parser *p) {
     while (peek(p).kind != TOK_DEDENT && peek(p).kind != TOK_EOF) {
         skip_newlines(p);
         if (peek(p).kind == TOK_DEDENT || peek(p).kind == TOK_EOF) break;
+        Token decreases_tok = peek(p);
+        if (match(p, TOK_DECREASES)) {
+            if (fn->decreases) {
+                diag_push(p->diags, DIAG_ERROR, decreases_tok.loc, "E_PARSE_DEC", "Function may have only one decreases metric", NULL);
+                return NULL;
+            }
+            fn->decreases = parse_expr(p);
+            if (!fn->decreases || !expect(p, TOK_NEWLINE, "Expected newline after decreases")) return NULL;
+            continue;
+        }
         if (match(p, TOK_REQUIRES)) {
             Expr *req = parse_expr(p);
             if (!req || !expect(p, TOK_NEWLINE, "Expected newline after requires")) return NULL;

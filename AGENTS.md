@@ -25,6 +25,8 @@ Useful inspection flags:
    - Use `ensures <cond>` (with `result` referring to the return value) for postconditions.
    - Use `invariant <cond>` inside `while` / `for` loops to help the DBM + 128-bit interval prover establish bounds and preservation.
    - Use `decreases <expr>` on `while` loops to prove termination.
+   - Recursive functions must declare a function-level `decreases <integer expr>` clause after their contracts. The prover checks that the metric is nonnegative and strictly decreases at every recursive call, including calls in `requires`, `while` conditions, and `while` invariants.
+   - Use `file_open(path)`, `file_read_byte(handle)`, and `file_close(handle)` for byte-oriented input. `file_read_byte` returns bytes 0 through 255, or -1 for EOF or an invalid handle. File I/O is unavailable in `@pure` functions.
    - Use `assert <cond>` for statically proven intermediate facts.
 4. **Memory Safety & Aliasing (Linear Ownership)**:
    - Slices allocated via `alloc_i64(n)` / `alloc_f64(n)` are `OWN_ALIVE` and **must** be freed exactly once with `free_slice(s)` on every path before returning (`E_PROOF_LEAK`, `E_PROOF_DOUBLE_FREE`).

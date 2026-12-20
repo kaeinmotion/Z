@@ -68,7 +68,7 @@ static void print_diagnostics_json(const DiagList *diags, const ProofStats *stat
 static void print_diagnostics_human(const DiagList *diags, const ProofStats *stats, bool ok) {
     if (ok) {
         fprintf(stderr,
-                "[zc] PROVEN 100%% (%d obligations: %d bounds, %d overflow, %d divzero, %d contracts, %d invariants, %d termination, %d asserts, %d ownership)\n",
+                "[zc] PROVEN (%d obligations: %d bounds, %d overflow, %d divzero, %d contracts, %d invariants, %d termination, %d asserts, %d ownership)\n",
                 stats->total_obligations, stats->proven_bounds, stats->proven_overflow,
                 stats->proven_divzero, stats->proven_contracts, stats->proven_invariants,
                 stats->proven_termination, stats->proven_assertions, stats->proven_ownership);
@@ -315,7 +315,7 @@ int main(int argc, char **argv) {
                         } else if (ok && (!emit_c_path || strcmp(out_bin, "a.out") != 0)) {
                             char cmd[2048];
                             int written = snprintf(cmd, sizeof(cmd),
-                                     "clang -std=c11 -O3 -march=native -flto -Wno-parentheses-equality -Iruntime \"%s\" -o \"%s\"",
+                                     "clang -std=c11 -D_DEFAULT_SOURCE -O3 -march=native -flto -Wno-parentheses-equality -Iruntime \"%s\" -o \"%s\"",
                                      c_path, out_bin);
                             if (written < 0 || (size_t)written >= sizeof(cmd)) {
                                 diag_push(&diags, DIAG_ERROR, (SrcLoc){c_path, 0, 0}, "E_CC", "Compiler command line too long", NULL);

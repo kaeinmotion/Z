@@ -1,0 +1,2 @@
+def forever(n: i64) -> i64:
+    return forever(n)

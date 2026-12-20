@@ -1,0 +1,12 @@
+struct Point:
+    x: i64
+    y: i64
+
+@pure
+def make_point() -> Point:
+    return Point(20, 22)
+
+def main() -> i64:
+    point: Point = make_point()
+    print(point.x)
+    return 0
