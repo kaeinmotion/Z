@@ -469,7 +469,7 @@ test "$(./tests/bin/bootstrap_typed_range | tr '\n' ' ')" = "true true false fal
 for fixture in logic logic_classify; do
     ./zc "tests/valid_bootstrap_${fixture}.z" -o "tests/bin/bootstrap_${fixture}" --json > "tests/bin/bootstrap_${fixture}.json"
 done
-for fixture in typed_structured typed_structured_bad nested nested_bad scalar_range nested_calls structured_calls structured_bool structured_contract typed_while typed_search typed_lookahead mut_call lookahead_search; do
+for fixture in typed_structured typed_structured_bad nested nested_bad scalar_range nested_calls structured_calls structured_bool structured_contract typed_while typed_search typed_lookahead mut_call lookahead_search typed_state typed_state_bad; do
     ./zc "tests/valid_bootstrap_${fixture}.z" -o "tests/bin/bootstrap_${fixture}" --json > "tests/bin/bootstrap_${fixture}.json"
 done
 test "$(./tests/bin/bootstrap_typed_structured | tr '\n' ' ')" = "true true true "
@@ -479,6 +479,9 @@ test "$(./tests/bin/bootstrap_typed_search | tr '\n' ' ')" = "true true false fa
 clang -Iruntime -Itests/bin -Wall -Werror tests/bootstrap_search_harness.c -o tests/bin/bootstrap-search-harness
 ./tests/bin/bootstrap-search-harness
 test "$(./tests/bin/bootstrap_typed_while | tr '\n' ' ')" = "true true true false false false false false false false false false false "
+test "$(./tests/bin/bootstrap_typed_state | tr '\n' ' ')" = "true "
+test "$(./tests/bin/bootstrap_typed_state_bad | tr '\n' ' ')" = "true false false false false false "
+clang -Iruntime -Itests/bin -Wall -Werror -fsyntax-only tests/bootstrap_typed_state_harness.c
 test "$(./tests/bin/bootstrap_lookahead_search | tr '\n' ' ')" = "true "
 test "$(./tests/bin/bootstrap_mut_call | tr '\n' ' ')" = "true "
 clang -Iruntime -Itests/bin -Wall -Werror -fsyntax-only tests/bootstrap_mut_call_harness.c

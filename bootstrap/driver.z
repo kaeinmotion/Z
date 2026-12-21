@@ -26,6 +26,7 @@ import "typed_scalar_range.z"
 import "typed_while.z"
 import "typed_search.z"
 import "typed_lookahead.z"
+import "typed_state.z"
 import "mut_call.z"
 import "relational_contract.z"
 
@@ -289,6 +290,10 @@ def process_general(output: i64, source: slice[i64], tokens: slice[i64], count: 
                 return True
             return process_typed_while(output, source, tokens, count, start, until)
     if has_for_loop(source, tokens, count, start, until):
+        if process_typed_state(-1, source, tokens, count, start, until):
+            if output < 0:
+                return True
+            return process_typed_state(output, source, tokens, count, start, until)
         if process_typed_lookahead(-1, source, tokens, count, start, until):
             if output < 0:
                 return True

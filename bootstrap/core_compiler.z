@@ -384,6 +384,137 @@ def core_else_line(source: slice[i64], start: i64, end: i64) -> bool:
         return False
     return source[start] == 101 and source[start + 1] == 108 and source[start + 2] == 115 and source[start + 3] == 101 and source[start + 4] == 58
 
+def core_reserved(source: slice[i64], start: i64, end: i64) -> bool:
+    requires len(source) == 131072
+    if start < 0 or start > 131065:
+        return False
+    if end < start + 7:
+        return False
+    return source[start] == 122 and source[start + 1] == 95 and source[start + 2] == 99 and source[start + 3] == 111 and source[start + 4] == 114 and source[start + 5] == 101 and source[start + 6] == 95
+
+def core_range_atom(source: slice[i64], start: i64, end: i64) -> bool:
+    requires len(source) == 131072
+    if start < 0 or start >= end or end > 131072:
+        return False
+    if source[start] == 45:
+        if start >= 131071:
+            return False
+        if source[start + 1] < 48 or source[start + 1] > 57:
+            return False
+        if end - start > 19:
+            return False
+        return core_size_atom(source, start + 1, end)
+    if source[start] >= 48 and source[start] <= 57:
+        if end - start > 18:
+            return False
+    return core_size_atom(source, start, end)
+
+def core_range_bytes(output: i64, source: slice[i64], start: i64, end: i64) -> bool:
+    requires len(source) == 131072
+    if start < 0 or start >= end or end > 131072:
+        return False
+    for i in range(0, 131072):
+        if i >= start:
+            if i >= end:
+                break
+            if file_write_byte(output, source[i]) == False:
+                return False
+    return True
+
+def core_range_keyword(source: slice[i64], start: i64) -> bool:
+    requires len(source) == 131072
+    if start < 0 or start > 131062:
+        return False
+    if source[start] != 32 or source[start + 1] != 105 or source[start + 2] != 110 or source[start + 3] != 32:
+        return False
+    if source[start + 4] != 114 or source[start + 5] != 97 or source[start + 6] != 110 or source[start + 7] != 103 or source[start + 8] != 101 or source[start + 9] != 40:
+        return False
+    return True
+
+def core_emit_range(output: i64, source: slice[i64], start: i64, end: i64) -> bool:
+    requires len(source) == 131072
+    if start < 0 or start > 131050 or end > 131072:
+        return False
+    if end < start + 18:
+        return False
+    if source[start] != 102 or source[start + 1] != 111 or source[start + 2] != 114 or source[start + 3] != 32:
+        return False
+    if source[end - 2] != 41 or source[end - 1] != 58:
+        return False
+    name_start: i64 = start + 4
+    name_end: i64 = -1
+    for i in range(0, 131072):
+        if i >= name_start:
+            if i >= end:
+                break
+            if source[i] == 32:
+                name_end = i
+                break
+    if name_end < 0 or name_end > 131062:
+        return False
+    if core_size_atom(source, name_start, name_end) == False:
+        return False
+    if source[name_start] >= 48 and source[name_start] <= 57:
+        return False
+    if core_range_keyword(source, name_end) == False:
+        return False
+    first: i64 = name_end + 10
+    comma: i64 = -1
+    for i in range(0, 131072):
+        if i >= first:
+            if i >= end:
+                break
+            if source[i] == 44:
+                comma = i
+                break
+    bound_start: i64 = first
+    if comma < 0:
+        if core_range_atom(source, first, end - 2) == False:
+            return False
+    else:
+        if comma > 131069:
+            return False
+        if source[comma + 1] != 32:
+            return False
+        if core_range_atom(source, first, comma) == False:
+            return False
+        if core_range_atom(source, comma + 2, end - 2) == False:
+            return False
+        bound_start = comma + 2
+    if file_write_str(output, "for (int64_t z_core_range_start = ") == False:
+        return False
+    if comma < 0:
+        if file_write_str(output, "0") == False:
+            return False
+    else:
+        if file_write_str(output, "z_core_i64_arg(") == False:
+            return False
+        if core_range_bytes(output, source, first, comma) == False:
+            return False
+        if file_write_str(output, ")") == False:
+            return False
+    if file_write_str(output, ", z_core_range_end = z_core_i64_arg(") == False:
+        return False
+    if core_range_bytes(output, source, bound_start, end - 2) == False:
+        return False
+    if file_write_str(output, "), ") == False:
+        return False
+    if core_range_bytes(output, source, name_start, name_end) == False:
+        return False
+    if file_write_str(output, " = z_core_range_start; ") == False:
+        return False
+    if core_range_bytes(output, source, name_start, name_end) == False:
+        return False
+    if file_write_str(output, " < z_core_range_end; ") == False:
+        return False
+    if core_range_bytes(output, source, name_start, name_end) == False:
+        return False
+    if file_write_str(output, " = z_core_next(") == False:
+        return False
+    if core_range_bytes(output, source, name_start, name_end) == False:
+        return False
+    return file_write_str(output, ")) {\n")
+
 def core_check_ownership(source: slice[i64], length: i64) -> bool:
     requires len(source) == 131072
     slots: mut slice[i64] = alloc_i64(160)
@@ -628,6 +759,8 @@ def core_check_ownership(source: slice[i64], length: i64) -> bool:
                                             in_word = True
                                         else:
                                             if in_word:
+                                                if core_reserved(source, word_start, j):
+                                                    failed = True
                                                 if core_resource_word(source, word_start, j) == 1:
                                                     failed = True
                                                 if core_resource_word(source, word_start, j) == 2:
@@ -847,6 +980,8 @@ def main() -> i64:
     if file_write_str(output, "#define z_core_read_slice(s) _Generic((s), int64_t *: (s), const int64_t *: (s))\n#define z_core_mut_slice(s) _Generic((s), int64_t *: (s))\n") == False:
         failed = True
     if file_write_str(output, "#define z_core_i64_arg(s) _Generic((s), int: (s), long: (s), long long: (s))\n#define z_core_bool_arg(s) _Generic((s), _Bool: (s), int: (s))\n#define z_core_str_arg(s) _Generic((s), char *: (s), const char *: (s))\n") == False:
+        failed = True
+    if file_write_str(output, "static inline int64_t z_core_next(int64_t i) { if (i == INT64_MAX) abort(); return i + 1; }\n") == False:
         failed = True
     if file_write_str(output, "static inline int64_t z_core_index(int64_t len, int64_t index) { if (index < 0 || index >= len) abort(); return index; }\n") == False:
         failed = True
@@ -1165,35 +1300,7 @@ def main() -> i64:
                                         handled = True
                         if head == 102:
                             if next_byte == 111:
-                                if file_write_str(output, "for (int64_t ") == False:
-                                    failed = True
-                                if content < 131066:
-                                    if file_write_byte(output, data[content + 4]) == False:
-                                        failed = True
-                                    if file_write_str(output, " = 0; ") == False:
-                                        failed = True
-                                    if file_write_byte(output, data[content + 4]) == False:
-                                        failed = True
-                                    if file_write_str(output, " < ") == False:
-                                        failed = True
-                                    reading_bound: bool = False
-                                    for j in range(0, 131072):
-                                        if j >= content:
-                                            if j >= i:
-                                                break
-                                            if data[j] == 44:
-                                                reading_bound = True
-                                            else:
-                                                if reading_bound:
-                                                    if data[j] == 41:
-                                                        break
-                                                    if file_write_byte(output, data[j]) == False:
-                                                        failed = True
-                                    if file_write_str(output, "; ++") == False:
-                                        failed = True
-                                    if file_write_byte(output, data[content + 4]) == False:
-                                        failed = True
-                                if file_write_str(output, ") {\n") == False:
+                                if core_emit_range(output, data, content, i) == False:
                                     failed = True
                                 handled = True
                         if head == 105:

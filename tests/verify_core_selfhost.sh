@@ -317,6 +317,61 @@ for input in "$tmp/mismatch.z" "$tmp/implicit_else.z" "$tmp/join_uaf.z"; do
     fi
 done
 
+# Range bounds are evaluated once before iteration.
+cat > "$tmp/range.z" <<'EOF'
+def main() -> i64:
+    start: i64 = 0
+    end: i64 = 3
+    result: i64 = 0
+    for long_index in range(start, end):
+        if long_index == 2:
+            result = 42
+        end = 0
+    for index in range(end):
+        result = 0
+    return result
+EOF
+./zc "$tmp/range.z" --verify-only --json > "$tmp/range.json"
+grep -q '"status": "proven"' "$tmp/range.json"
+"$tmp/stage2" "$tmp/range.z" "$tmp/range.c"
+"$tmp/stage3" "$tmp/range.z" "$tmp/range3.c"
+cmp "$tmp/range.c" "$tmp/range3.c"
+clang -std=c11 -O2 -Iruntime "$tmp/range.c" -o "$tmp/range"
+status=0
+"$tmp/range" || status=$?
+test "$status" -eq 42
+
+cat > "$tmp/range_expression.z" <<'EOF'
+def main() -> i64:
+    for index in range(0, 1 + 2):
+        return 42
+    return 0
+EOF
+cat > "$tmp/range_reserved.z" <<'EOF'
+def main() -> i64:
+    z_core_range_end: i64 = 3
+    for index in range(z_core_range_end):
+        return 42
+    return 0
+EOF
+for input in "$tmp/range_expression.z" "$tmp/range_reserved.z"; do
+    if "$tmp/stage2" "$input" "$tmp/bad.c"; then
+        echo "Core compiler accepted an unsupported range in $input" >&2
+        exit 1
+    fi
+done
+cat > "$tmp/range_bool.z" <<'EOF'
+def main() -> i64:
+    for index in range(True):
+        return 42
+    return 0
+EOF
+"$tmp/stage2" "$tmp/range_bool.z" "$tmp/range_bool.c"
+if clang -std=c11 -O2 -Iruntime "$tmp/range_bool.c" -o "$tmp/range_bool" 2>/dev/null; then
+    echo "C adapter accepted a boolean range bound" >&2
+    exit 1
+fi
+
 cp tests/core_selfhost_sample.z "$tmp/input.z"
 ln "$tmp/input.z" "$tmp/hardlink.z"
 if "$tmp/stage2" "$tmp/input.z" "$tmp/hardlink.z"; then

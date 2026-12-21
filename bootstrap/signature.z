@@ -1,14 +1,6 @@
 import "lexer.z"
 
 @pure
-def signature_word(source: slice[i64], count: i64, pos: i64) -> i64:
-    if count < 0 or count > len(source) or pos < 0 or pos >= count:
-        return 0
-    if pos >= 0 and pos < count:
-        return signature_word_at(source, count, pos)
-    return 0
-
-@pure
 def signature_word_at(source: slice[i64], count: i64, pos: i64) -> i64:
     requires count >= 0 and count <= len(source)
     requires pos >= 0 and pos < count
@@ -32,6 +24,14 @@ def signature_word_at(source: slice[i64], count: i64, pos: i64) -> i64:
     if size == 5 and pos <= count - 5:
         if source[pos] == 115 and source[pos + 1] == 108 and source[pos + 2] == 105 and source[pos + 3] == 99 and source[pos + 4] == 101:
             return 8
+    return 0
+
+@pure
+def signature_word(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count:
+        return 0
+    if pos >= 0 and pos < count:
+        return signature_word_at(source, count, pos)
     return 0
 
 # Return the exclusive end of a type, or -1. Slice elements are scalar.
