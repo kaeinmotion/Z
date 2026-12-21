@@ -1,0 +1,36 @@
+import "../bootstrap/io.z"
+import "../bootstrap/token_stream.z"
+import "../bootstrap/expr_ast.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(4096)
+    tokens: mut slice[i64] = alloc_i64(4096)
+    kinds: mut slice[i64] = alloc_i64(4096)
+    ops: mut slice[i64] = alloc_i64(4096)
+    left: mut slice[i64] = alloc_i64(4096)
+    right: mut slice[i64] = alloc_i64(4096)
+    starts: mut slice[i64] = alloc_i64(4096)
+    ends: mut slice[i64] = alloc_i64(4096)
+    count: i64 = read_prefix(arg_at(1), source)
+    root: i64 = -1
+    if count > 0 and count <= len(source):
+        token_stream_lex_marks(source, count, tokens)
+        root = expr_ast_parse(source, tokens, count, 0, count, kinds, ops, left, right, starts, ends)
+    print(root)
+    if root >= 0:
+        for i in range(0, root + 1):
+            print(kinds[i])
+            print(ops[i])
+            print(left[i])
+            print(right[i])
+            print(starts[i])
+            print(ends[i])
+    free_slice(ends)
+    free_slice(starts)
+    free_slice(right)
+    free_slice(left)
+    free_slice(ops)
+    free_slice(kinds)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

@@ -42,6 +42,7 @@ test: $(TARGET) zexport
 	sh tests/test_installer.sh
 	sh tests/test_exporter.sh
 	sh tests/test_smt2_expr.sh
+	sh tests/test_expr_ast.sh
 
 verify-san: $(TARGET)
 	./tests/verify_sanitizers.sh

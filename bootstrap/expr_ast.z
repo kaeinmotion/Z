@@ -1,0 +1,294 @@
+import "lexer.z"
+
+@pure
+def expr_ast_byte(source: slice[i64], pos: i64) -> i64:
+    if pos >= 0 and pos < len(source):
+        return source[pos]
+    return -1
+
+@pure
+def expr_ast_mark(tokens: slice[i64], pos: i64) -> i64:
+    if pos >= 0 and pos < len(tokens):
+        return tokens[pos]
+    return -1
+
+@pure
+def expr_ast_token_finish(source: slice[i64], last: i64, pos: i64, token_finish: i64) -> i64:
+    if pos < 0 or pos >= last or last > len(source):
+        return token_finish
+    if pos < last - 1:
+        b: i64 = expr_ast_byte(source, pos)
+        if ((b == 61 or b == 33 or b == 60 or b == 62) and expr_ast_byte(source, pos + 1) == 61) or (b == 47 and expr_ast_byte(source, pos + 1) == 47):
+            return pos + 2
+    return token_finish
+
+@pure
+def expr_ast_precedence(op: i64) -> i64:
+    if op == -13:
+        return 1
+    if op == -12:
+        return 2
+    if op == -14:
+        return 3
+    if op <= -6 and op >= -11:
+        return 4
+    if op == -1 or op == -2:
+        return 5
+    if op == -3 or op == -4 or op == -5:
+        return 6
+    if op == -15:
+        return 7
+    return 0
+
+@pure
+def expr_ast_word(source: slice[i64], start: i64, end: i64, a: i64, b: i64, c: i64) -> bool:
+    if start < 0 or start > end or end > len(source):
+        return False
+    if end - start != 3 or start > len(source) - 3:
+        return False
+    return expr_ast_byte(source, start) == a and expr_ast_byte(source, start + 1) == b and expr_ast_byte(source, start + 2) == c
+
+@pure
+def expr_ast_operator(source: slice[i64], start: i64, end: i64) -> i64:
+    if start < 0 or start > end or end > len(source) or start >= len(source):
+        return 0
+    if end - start == 2 and start < len(source) - 1:
+        if expr_ast_byte(source, start) == 111 and expr_ast_byte(source, start + 1) == 114:
+            return -13
+    if expr_ast_word(source, start, end, 97, 110, 100):
+        return -12
+    if end - start == 2 and start < len(source) - 1:
+        if expr_ast_byte(source, start) == 61 and expr_ast_byte(source, start + 1) == 61:
+            return -10
+        if expr_ast_byte(source, start) == 33 and expr_ast_byte(source, start + 1) == 61:
+            return -11
+        if expr_ast_byte(source, start) == 60 and expr_ast_byte(source, start + 1) == 61:
+            return -7
+        if expr_ast_byte(source, start) == 62 and expr_ast_byte(source, start + 1) == 61:
+            return -9
+        if expr_ast_byte(source, start) == 47 and expr_ast_byte(source, start + 1) == 47:
+            return -4
+    if expr_ast_byte(source, start) == 61:
+        if end - start == 2:
+            return -10
+        return 0
+    if expr_ast_byte(source, start) == 33:
+        if end - start == 2:
+            return -11
+        return 0
+    if expr_ast_byte(source, start) == 60:
+        return -6
+    if expr_ast_byte(source, start) == 62:
+        return -8
+    if expr_ast_byte(source, start) == 43:
+        return -1
+    if expr_ast_byte(source, start) == 45:
+        return -2
+    if expr_ast_byte(source, start) == 42:
+        return -3
+    if expr_ast_byte(source, start) == 47:
+        return -4
+    if expr_ast_byte(source, start) == 37:
+        return -5
+    return 0
+
+def expr_ast_reduce(op: i64, pos: i64, kinds: mut slice[i64], ops: mut slice[i64], left: mut slice[i64], right: mut slice[i64], starts: mut slice[i64], ends: mut slice[i64], nodes: mut slice[i64], values: mut slice[i64], depth: i64) -> i64:
+    if len(nodes) < 1 or len(values) < 1:
+        return -1
+    if len(kinds) != len(ops) or len(ops) != len(left) or len(left) != len(right) or len(right) != len(starts) or len(starts) != len(ends):
+        return -1
+    if op == 0:
+        return -1
+    unary: bool = op == -14 or op == -15
+    needed: i64 = 1
+    if not unary:
+        needed = 2
+    if depth < 1 or depth > len(values):
+        return -1
+    if not unary and depth < 2:
+        return -1
+    index: i64 = nodes[0]
+    if index < 0 or index >= len(kinds):
+        return -1
+    if index >= 1000000:
+        return -1
+    nodes[0] = index + 1
+    kinds[index] = 4
+    ops[index] = op
+    if unary:
+        left[index] = -1
+        right[index] = values[depth - 1]
+        starts[index] = pos
+        child: i64 = right[index]
+        if child < 0 or child >= len(ends):
+            return -1
+        ends[index] = ends[child]
+        depth -= 1
+    else:
+        if depth < 2:
+            return -1
+        left[index] = values[depth - 2]
+        right[index] = values[depth - 1]
+        left_child: i64 = left[index]
+        right_child: i64 = right[index]
+        if left_child < 0 or left_child >= len(starts) or right_child < 0 or right_child >= len(ends):
+            return -1
+        starts[index] = starts[left_child]
+        ends[index] = ends[right_child]
+        depth -= 2
+    if depth < 0 or depth >= len(values):
+        return -1
+    values[depth] = index
+    return depth + 1
+
+def expr_ast_parse(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, kinds: mut slice[i64], ops: mut slice[i64], left: mut slice[i64], right: mut slice[i64], starts: mut slice[i64], ends: mut slice[i64]) -> i64:
+    if count < 1 or count > 1000000:
+        return -1
+    if count > len(source) or count > len(tokens):
+        return -1
+    if first < 0 or first >= last or last > count:
+        return -1
+    if len(kinds) < count or len(ops) < count or len(left) < count or len(right) < count or len(starts) < count or len(ends) < count:
+        return -1
+    if len(kinds) > 1000000 or len(kinds) != len(ops) or len(ops) != len(left) or len(left) != len(right) or len(right) != len(starts) or len(starts) != len(ends):
+        return -1
+    operators: mut slice[i64] = alloc_i64(count)
+    operator_pos: mut slice[i64] = alloc_i64(count)
+    values: mut slice[i64] = alloc_i64(count)
+    nodes: mut slice[i64] = alloc_i64(1)
+    nodes[0] = 0
+    value_depth: i64 = 0
+    op_top: i64 = 0
+    valid: bool = True
+    expect_value: bool = True
+    cursor: i64 = first
+    for step in range(0, count):
+        if valid and cursor < last:
+            if cursor < 0 or cursor >= count:
+                valid = False
+            elif expr_ast_mark(tokens, cursor) <= 0:
+                cursor += 1
+            else:
+                start: i64 = cursor
+                finish: i64 = token_end(source, count, cursor)
+                finish = expr_ast_token_finish(source, last, cursor, finish)
+                if finish <= cursor or finish > last:
+                    valid = False
+                elif expr_ast_byte(source, cursor) == 40:
+                    if not expect_value:
+                        valid = False
+                    elif op_top < 0 or op_top >= len(operators):
+                        valid = False
+                    else:
+                        operators[op_top] = 100
+                        operator_pos[op_top] = cursor
+                        op_top += 1
+                        cursor = finish
+                elif expr_ast_byte(source, cursor) == 41:
+                    if expect_value:
+                        valid = False
+                    else:
+                        found: bool = False
+                        for r in range(0, count):
+                            if valid and not found:
+                                if op_top <= 0 or op_top > len(operators):
+                                    valid = False
+                                else:
+                                    op_top -= 1
+                                    op: i64 = operators[op_top]
+                                    if op == 100:
+                                        found = True
+                                    else:
+                                        next_depth: i64 = expr_ast_reduce(op, operator_pos[op_top], kinds, ops, left, right, starts, ends, nodes, values, value_depth)
+                                        if next_depth < 0:
+                                            valid = False
+                                        else:
+                                            value_depth = next_depth
+                        if not found:
+                            valid = False
+                        cursor = finish
+                elif expect_value and (expr_ast_byte(source, cursor) == 45 or expr_ast_word(source, cursor, finish, 110, 111, 116)):
+                    if op_top < 0 or op_top >= len(operators):
+                        valid = False
+                    else:
+                        op: i64 = -15
+                        if expr_ast_byte(source, cursor) != 45:
+                            op = -14
+                        operators[op_top] = op
+                        operator_pos[op_top] = cursor
+                        op_top += 1
+                        cursor = finish
+                elif not expect_value:
+                    op: i64 = expr_ast_operator(source, cursor, finish)
+                    precedence: i64 = expr_ast_precedence(op)
+                    if precedence <= 0:
+                        valid = False
+                    else:
+                        for r in range(0, count):
+                            if valid and op_top > 0 and op_top <= len(operators):
+                                previous_op: i64 = operators[op_top - 1]
+                                if previous_op != 100 and expr_ast_precedence(previous_op) >= precedence:
+                                    op_top -= 1
+                                    next_depth: i64 = expr_ast_reduce(previous_op, operator_pos[op_top], kinds, ops, left, right, starts, ends, nodes, values, value_depth)
+                                    if next_depth < 0:
+                                        valid = False
+                                    else:
+                                        value_depth = next_depth
+                        if valid:
+                            if op_top < 0 or op_top >= len(operators):
+                                valid = False
+                            else:
+                                operators[op_top] = op
+                                operator_pos[op_top] = cursor
+                                op_top += 1
+                                expect_value = True
+                                cursor = finish
+                elif expect_value and (expr_ast_mark(tokens, cursor) == 1 or expr_ast_mark(tokens, cursor) == 2):
+                    index: i64 = nodes[0]
+                    if index < 0 or index >= len(kinds) or index >= 1000000:
+                        valid = False
+                    else:
+                        nodes[0] = index + 1
+                        kinds[index] = 1
+                        ops[index] = 0
+                        left[index] = -1
+                        right[index] = -1
+                        starts[index] = start
+                        ends[index] = finish
+                        if finish - start == 4 and expr_ast_byte(source, start) == 84 and expr_ast_byte(source, start + 1) == 114 and expr_ast_byte(source, start + 2) == 117 and expr_ast_byte(source, start + 3) == 101:
+                            kinds[index] = 2
+                        if finish - start == 5 and expr_ast_byte(source, start) == 70 and expr_ast_byte(source, start + 1) == 97 and expr_ast_byte(source, start + 2) == 108 and expr_ast_byte(source, start + 3) == 115 and expr_ast_byte(source, start + 4) == 101:
+                            kinds[index] = 2
+                        if value_depth < 0 or value_depth >= len(values):
+                            valid = False
+                        else:
+                            values[value_depth] = index
+                            value_depth += 1
+                            expect_value = False
+                            cursor = finish
+                else:
+                    valid = False
+    if expect_value:
+        valid = False
+    for r in range(0, count):
+        if valid:
+            if op_top > 0 and op_top <= len(operators):
+                op_top -= 1
+                if operators[op_top] == 100:
+                    valid = False
+                else:
+                    next_depth: i64 = expr_ast_reduce(operators[op_top], operator_pos[op_top], kinds, ops, left, right, starts, ends, nodes, values, value_depth)
+                    if next_depth < 0:
+                        valid = False
+                    else:
+                        value_depth = next_depth
+            elif op_top > 0:
+                valid = False
+    result: i64 = -1
+    if valid and value_depth == 1:
+        result = values[0]
+    free_slice(nodes)
+    free_slice(values)
+    free_slice(operator_pos)
+    free_slice(operators)
+    return result

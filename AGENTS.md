@@ -98,3 +98,6 @@ make bench        # Run z vs C vs Rust benchmarks
   can grow beyond the original 200 KB fixture allocation.
 - Exercise both prebuilt and source-fallback installs. The prebuilt path must
   work with Git, Make and Clang absent from `PATH`.
+- Keep grouping sentinels outside the postfix operator-code range, and assert
+  each comparison's exact AST operator code; a wrong code can preserve tree
+  shape while changing proof meaning.
