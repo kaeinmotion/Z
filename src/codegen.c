@@ -30,9 +30,12 @@ static void emit_expr(FILE *f, const Expr *e) {
         case EXPR_INT:
             fprintf(f, "%lldLL", (long long)e->u.int_val);
             break;
-        case EXPR_FLOAT:
-            fprintf(f, "%.17g", e->u.float_val);
+        case EXPR_FLOAT: {
+            char value[64];
+            snprintf(value, sizeof(value), "%.17g", e->u.float_val);
+            fprintf(f, "%s%s", value, strpbrk(value, ".eE") ? "" : ".0");
             break;
+        }
         case EXPR_BOOL:
             fprintf(f, "%s", e->u.bool_val ? "true" : "false");
             break;
@@ -362,6 +365,7 @@ bool codegen_c(const Program *prog, const char *out_c_path, const char *rt_heade
         fprintf(f, "}\n");
     }
 
-    fclose(f);
-    return true;
+    bool ok = !ferror(f);
+    if (fclose(f) != 0) ok = false;
+    return ok;
 }

@@ -51,6 +51,12 @@ typedef struct {
     bool infeasible;
 } DBMState;
 
+typedef struct LoopFlow {
+    DBMState breaks;
+    DBMState continues;
+    struct LoopFlow *parent;
+} LoopFlow;
+
 typedef struct {
     const char *names[MAX_VARS];
     Type *types[MAX_VARS];
@@ -67,7 +73,9 @@ typedef struct {
     int dec_v1;
     int dec_v2;
     int dec_var;
+    LoopFlow *loop;
 } Prover;
+
 
 static void dbm_init(DBMState *s, int nvars) {
     s->nvars = nvars;
@@ -142,6 +150,39 @@ static void dbm_join(DBMState *dst, const DBMState *a, const DBMState *b) {
             dst->m[i][j] = i128_max(a->m[i][j], b->m[i][j]);
         }
     }
+}
+
+static LoopFlow *enter_loop(Prover *pr, int nvars) {
+    LoopFlow *flow = arena_alloc(pr->arena, sizeof(*flow));
+    dbm_init(&flow->breaks, nvars);
+    dbm_init(&flow->continues, nvars);
+    flow->breaks.infeasible = true;
+    flow->continues.infeasible = true;
+    flow->parent = pr->loop;
+    pr->loop = flow;
+    return flow;
+}
+
+static bool check_loop_ownership(Prover *pr, const DBMState *entry,
+                                 const DBMState *back, const DBMState *exits,
+                                 SrcLoc loc) {
+    for (int i = 1; i < pr->vt.count; i++) {
+        OwnState initial = entry->own[i];
+        if ((!back->infeasible && (back->own[i] == OWN_ALIVE || back->own[i] == OWN_MAYBE_FREED) &&
+             initial == OWN_NONE) ||
+            (!exits->infeasible && (exits->own[i] == OWN_ALIVE || exits->own[i] == OWN_MAYBE_FREED) &&
+             initial == OWN_NONE)) {
+            diag_push(pr->diags, DIAG_PROOF_FAILED, loc, "E_PROOF_LEAK",
+                      "Loop-local slice may escape without being freed", pr->vt.names[i]);
+            return false;
+        }
+        if (!back->infeasible && initial != OWN_NONE && back->own[i] != initial) {
+            diag_push(pr->diags, DIAG_PROOF_FAILED, loc, "E_PROOF_OWNERSHIP",
+                      "Slice ownership must be preserved across loop iterations", pr->vt.names[i]);
+            return false;
+        }
+    }
+    return true;
 }
 
 static int vt_find(const VarTable *vt, const char *name) {
@@ -448,6 +489,20 @@ static bool as_linear(Prover *pr, DBMState *s, const Expr *e, int *out_var, i128
 
 static Interval eval_interval(Prover *pr, const DBMState *s, const Expr *e);
 
+/* Keep abstract arithmetic within a safe range. An unrepresentable bound
+   becomes unknown so it can never establish a proof. */
+static Interval iv_unknown(void) { return iv_make(-DBM_INF, DBM_INF); }
+
+static Interval iv_type(const Expr *e) {
+    if (e->type && e->type->kind == TY_I64) return iv_make(I64_MIN_128, I64_MAX_128);
+    if (e->type && e->type->kind == TY_U64) return iv_make(0, U64_MAX_128);
+    return iv_unknown();
+}
+
+static bool iv_bounded(Interval v) {
+    return v.lo > -DBM_INF / 2 && v.hi < DBM_INF / 2;
+}
+
 static Interval eval_interval(Prover *pr, const DBMState *s, const Expr *e) {
     if (s->infeasible) return iv_make(1, 0);
     switch (e->kind) {
@@ -455,7 +510,7 @@ static Interval eval_interval(Prover *pr, const DBMState *s, const Expr *e) {
             return iv_make(e->u.int_val, e->u.int_val);
         case EXPR_VAR: {
             int id = vt_find(&pr->vt, e->u.var.name);
-            if (id < 0) return iv_make(I64_MIN_128, I64_MAX_128);
+            if (id < 0) return iv_type(e);
             return dbm_get_interval(s, id);
         }
         case EXPR_LEN: {
@@ -472,13 +527,17 @@ static Interval eval_interval(Prover *pr, const DBMState *s, const Expr *e) {
         }
         case EXPR_UNARY: {
             Interval iv = eval_interval(pr, s, e->u.unary.operand);
-            if (e->u.unary.op == UN_NEG) return iv_make(-iv.hi, -iv.lo);
+            if (e->u.unary.op == UN_NEG) {
+                if (!iv_bounded(iv)) return iv_unknown();
+                return iv_make(-iv.hi, -iv.lo);
+            }
             return iv;
         }
         case EXPR_BINARY: {
             Interval a = eval_interval(pr, s, e->u.binary.left);
             Interval b = eval_interval(pr, s, e->u.binary.right);
             if (a.lo > a.hi || b.lo > b.hi) return iv_make(1, 0);
+            if (!iv_bounded(a) || !iv_bounded(b)) return iv_unknown();
             switch (e->u.binary.op) {
                 case BIN_ADD: return iv_make(a.lo + b.lo, a.hi + b.hi);
                 case BIN_SUB: {
@@ -497,7 +556,11 @@ static Interval eval_interval(Prover *pr, const DBMState *s, const Expr *e) {
                     return res;
                 }
                 case BIN_MUL: {
-                    i128 p1 = a.lo * b.lo, p2 = a.lo * b.hi, p3 = a.hi * b.lo, p4 = a.hi * b.hi;
+                    i128 p1, p2, p3, p4;
+                    if (__builtin_mul_overflow(a.lo, b.lo, &p1) ||
+                        __builtin_mul_overflow(a.lo, b.hi, &p2) ||
+                        __builtin_mul_overflow(a.hi, b.lo, &p3) ||
+                        __builtin_mul_overflow(a.hi, b.hi, &p4)) return iv_unknown();
                     return iv_make(i128_min(i128_min(p1, p2), i128_min(p3, p4)),
                                    i128_max(i128_max(p1, p2), i128_max(p3, p4)));
                 }
@@ -508,20 +571,20 @@ static Interval eval_interval(Prover *pr, const DBMState *s, const Expr *e) {
                         i128 hi = a.hi >= 0 ? a.hi / b.lo : a.hi / b.hi;
                         return iv_make(lo, hi);
                     }
-                    return iv_make(I64_MIN_128, I64_MAX_128);
+                    return iv_unknown();
                 }
                 case BIN_MOD: {
                     if (b.lo > 0 && a.lo >= 0) {
                         return iv_make(0, b.hi - 1);
                     }
-                    return iv_make(I64_MIN_128, I64_MAX_128);
+                    return iv_unknown();
                 }
                 default:
-                    return iv_make(I64_MIN_128, I64_MAX_128);
+                    return iv_unknown();
             }
         }
         default:
-            return iv_make(I64_MIN_128, I64_MAX_128);
+            return iv_type(e);
     }
 }
 
@@ -587,9 +650,13 @@ static bool check_cond_proven(Prover *pr, const DBMState *s, const Expr *cond) {
         if (check_cond_proven(pr, s, cond->u.binary.left) ||
             check_cond_proven(pr, s, cond->u.binary.right)) return true;
     }
-    DBMState test = *s;
-    assume_cond(pr, &test, cond, false);
-    if (test.infeasible) return true;
+    DBMState *test = malloc(sizeof(*test));
+    if (!test) { fprintf(stderr, "Out of memory\n"); exit(1); }
+    *test = *s;
+    assume_cond(pr, test, cond, false);
+    bool proven = test->infeasible;
+    free(test);
+    if (proven) return true;
 
     /* Fallback interval check for non-linear conditions */
     if (cond->kind == EXPR_BINARY) {
@@ -669,6 +736,14 @@ static bool prove_expr(Prover *pr, DBMState *s, const Expr *e) {
                                   "Possible division or modulo by zero", make_cex(pr, "divisor", rhs));
                         return false;
                     }
+                    if (e->type->kind == TY_I64 && rhs.lo <= -1 && rhs.hi >= -1) {
+                        Interval lhs = eval_interval(pr, s, e->u.binary.left);
+                        if (lhs.lo <= I64_MIN_128 && lhs.hi >= I64_MIN_128) {
+                            diag_push(pr->diags, DIAG_PROOF_FAILED, e->loc, "E_PROOF_OVERFLOW",
+                                      "Division or modulo may overflow INT64_MIN / -1", NULL);
+                            return false;
+                        }
+                    }
                     pr->stats->proven_divzero++;
                 }
             }
@@ -695,11 +770,15 @@ static bool prove_expr(Prover *pr, DBMState *s, const Expr *e) {
             bool ok = false;
             if (as_linear(pr, s, e->u.index.index, &idx_v, &idx_off)) {
                 /* Check 0 <= idx_v + idx_off  and  idx_v + idx_off <= len_id - 1 */
-                DBMState t1 = *s;
-                dbm_add_constraint(&t1, idx_v, 0, -idx_off - 1); /* idx < 0 */
-                DBMState t2 = *s;
-                dbm_add_constraint(&t2, len_id, idx_v, idx_off); /* len <= idx => idx >= len */
-                if (t1.infeasible && t2.infeasible) ok = true;
+                DBMState *test = malloc(sizeof(*test));
+                if (!test) { fprintf(stderr, "Out of memory\n"); exit(1); }
+                *test = *s;
+                dbm_add_constraint(test, idx_v, 0, -idx_off - 1); /* idx < 0 */
+                bool nonnegative = test->infeasible;
+                *test = *s;
+                dbm_add_constraint(test, len_id, idx_v, idx_off); /* idx >= len */
+                ok = nonnegative && test->infeasible;
+                free(test);
             } else {
                 Interval iiv = eval_interval(pr, s, e->u.index.index);
                 Interval liv = dbm_get_interval(s, len_id);
@@ -991,21 +1070,6 @@ static void assign_var(Prover *pr, DBMState *s, int vid, const Expr *rhs) {
     }
 }
 
-static bool block_has_break(Stmt **stmts, int count) {
-    for (int i = 0; i < count; i++) {
-        Stmt *st = stmts[i];
-        if (st->kind == STMT_BREAK) return true;
-        if (st->kind == STMT_IF) {
-            if (block_has_break(st->u.if_s.then_stmts, st->u.if_s.then_count)) return true;
-            for (int e = 0; e < st->u.if_s.elif_count; e++) {
-                if (block_has_break(st->u.if_s.elifs[e].stmts, st->u.if_s.elifs[e].stmt_count)) return true;
-            }
-            if (block_has_break(st->u.if_s.else_stmts, st->u.if_s.else_count)) return true;
-        }
-    }
-    return false;
-}
-
 static void collect_modified_vars(Prover *pr, Stmt **stmts, int count, bool *mod) {
     for (int i = 0; i < count; i++) {
         Stmt *st = stmts[i];
@@ -1042,15 +1106,41 @@ static void collect_modified_vars(Prover *pr, Stmt **stmts, int count, bool *mod
 
 static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count);
 
+/* Keep large DBM snapshots off the C stack, including for nested blocks. */
+typedef struct {
+    DBMState rs, cur_rem, acc_out, then_s, es, base, body_s, before_loop;
+} BlockScratch;
+
+static bool prove_block_impl(Prover *pr, DBMState *s, Stmt **stmts, int count, BlockScratch *scratch);
+
 static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
+    BlockScratch *scratch = malloc(sizeof(*scratch));
+    if (!scratch) { fprintf(stderr, "Out of memory\n"); exit(1); }
+    bool ok = prove_block_impl(pr, s, stmts, count, scratch);
+    free(scratch);
+    return ok;
+}
+
+static bool prove_block_impl(Prover *pr, DBMState *s, Stmt **stmts, int count, BlockScratch *scratch) {
     for (int i = 0; i < count; i++) {
         if (s->infeasible) return true;
         Stmt *st = stmts[i];
         switch (st->kind) {
             case STMT_PASS:
-            case STMT_BREAK:
-            case STMT_CONTINUE:
                 break;
+            case STMT_BREAK:
+            case STMT_CONTINUE: {
+                if (!pr->loop) {
+                    diag_push(pr->diags, DIAG_ERROR, st->loc, "E_PROOF_CONTROL",
+                              "Loop control outside a loop", NULL);
+                    return false;
+                }
+                DBMState *exit = st->kind == STMT_BREAK ?
+                    &pr->loop->breaks : &pr->loop->continues;
+                dbm_join(exit, exit, s);
+                s->infeasible = true;
+                break;
+            }
             case STMT_ASSERT: {
                 if (!prove_expr(pr, s, st->u.assert_s.cond)) return false;
                 pr->stats->total_obligations++;
@@ -1086,25 +1176,22 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
             }
             case STMT_ASSIGN: {
                 if (!prove_expr(pr, s, st->u.assign_s.value)) return false;
-                if (st->u.assign_s.target->kind == EXPR_INDEX) {
-                    if (!prove_expr(pr, s, st->u.assign_s.target)) return false;
-                    break;
+                if (!prove_expr(pr, s, st->u.assign_s.target)) return false;
+                Expr synth = {0};
+                const Expr *value = st->u.assign_s.value;
+                if (st->u.assign_s.compound_op != 0) {
+                    synth.kind = EXPR_BINARY;
+                    synth.loc = st->loc;
+                    synth.type = st->u.assign_s.target->type;
+                    synth.u.binary.op = (BinaryOp)st->u.assign_s.compound_op;
+                    synth.u.binary.left = st->u.assign_s.target;
+                    synth.u.binary.right = st->u.assign_s.value;
+                    if (!prove_expr(pr, s, &synth)) return false;
+                    value = &synth;
                 }
-                int id = vt_find(&pr->vt, st->u.assign_s.target->u.var.name);
-                if (id > 0) {
-                    if (st->u.assign_s.compound_op != 0) {
-                        Expr synth = {0};
-                        synth.kind = EXPR_BINARY;
-                        synth.loc = st->loc;
-                        synth.type = st->u.assign_s.target->type;
-                        synth.u.binary.op = (BinaryOp)st->u.assign_s.compound_op;
-                        synth.u.binary.left = st->u.assign_s.target;
-                        synth.u.binary.right = st->u.assign_s.value;
-                        if (!prove_expr(pr, s, &synth)) return false;
-                        assign_var(pr, s, id, &synth);
-                    } else {
-                        assign_var(pr, s, id, st->u.assign_s.value);
-                    }
+                if (st->u.assign_s.target->kind == EXPR_VAR) {
+                    int id = vt_find(&pr->vt, st->u.assign_s.target->u.var.name);
+                    if (id > 0) assign_var(pr, s, id, value);
                 }
                 break;
             }
@@ -1115,15 +1202,15 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 if (st->u.return_s.value) {
                     if (!prove_expr(pr, s, st->u.return_s.value)) return false;
                     if (pr->cur_func->ens_count > 0) {
-                        DBMState rs = *s;
+                        scratch->rs = *s;
                         VarTable saved_vt = pr->vt;
                         if (pr->cur_func->ret_type->kind == TY_I64 || pr->cur_func->ret_type->kind == TY_U64) {
-                            int rid = vt_get_or_add(pr, &rs, "result", pr->cur_func->ret_type);
-                            if (rid > 0) assign_var(pr, &rs, rid, st->u.return_s.value);
+                            int rid = vt_get_or_add(pr, &scratch->rs, "result", pr->cur_func->ret_type);
+                            if (rid > 0) assign_var(pr, &scratch->rs, rid, st->u.return_s.value);
                         }
                         for (int e = 0; e < pr->cur_func->ens_count; e++) {
                             pr->stats->total_obligations++;
-                            if (!check_cond_proven(pr, &rs, pr->cur_func->ensures_clauses[e])) {
+                            if (!check_cond_proven(pr, &scratch->rs, pr->cur_func->ensures_clauses[e])) {
                                 pr->vt = saved_vt;
                                 diag_push_hint(pr->diags, DIAG_PROOF_FAILED, st->loc, "E_PROOF_POSTCOND",
                                                "Return value does not satisfy 'ensures' postcondition", NULL,
@@ -1137,7 +1224,7 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 }
                 /* Check no owned slices are leaked on return */
                 for (int v = 1; v < pr->vt.count; v++) {
-                    if (s->own[v] == OWN_ALIVE) {
+                    if (s->own[v] == OWN_ALIVE || s->own[v] == OWN_MAYBE_FREED) {
                         pr->stats->total_obligations++;
                         diag_push_hint(pr->diags, DIAG_PROOF_FAILED, st->loc, "E_PROOF_LEAK",
                                        "Memory leak: owned slice not freed before return", pr->vt.names[v],
@@ -1150,36 +1237,35 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
             }
             case STMT_IF: {
                 if (!prove_expr(pr, s, st->u.if_s.cond)) return false;
-                DBMState cur_rem = *s;
-                DBMState acc_out;
-                dbm_init(&acc_out, s->nvars);
-                acc_out.infeasible = true;
+                scratch->cur_rem = *s;
+                dbm_init(&scratch->acc_out, s->nvars);
+                scratch->acc_out.infeasible = true;
 
                 /* Then branch */
-                DBMState then_s = cur_rem;
-                assume_cond(pr, &then_s, st->u.if_s.cond, true);
-                if (!prove_block(pr, &then_s, st->u.if_s.then_stmts, st->u.if_s.then_count)) return false;
-                dbm_join(&acc_out, &acc_out, &then_s);
+                scratch->then_s = scratch->cur_rem;
+                assume_cond(pr, &scratch->then_s, st->u.if_s.cond, true);
+                if (!prove_block(pr, &scratch->then_s, st->u.if_s.then_stmts, st->u.if_s.then_count)) return false;
+                dbm_join(&scratch->acc_out, &scratch->acc_out, &scratch->then_s);
 
                 /* Remaining state after negating cond */
-                assume_cond(pr, &cur_rem, st->u.if_s.cond, false);
+                assume_cond(pr, &scratch->cur_rem, st->u.if_s.cond, false);
 
                 /* Elifs */
                 for (int e = 0; e < st->u.if_s.elif_count; e++) {
-                    if (!prove_expr(pr, &cur_rem, st->u.if_s.elifs[e].cond)) return false;
-                    DBMState es = cur_rem;
-                    assume_cond(pr, &es, st->u.if_s.elifs[e].cond, true);
-                    if (!prove_block(pr, &es, st->u.if_s.elifs[e].stmts, st->u.if_s.elifs[e].stmt_count)) return false;
-                    dbm_join(&acc_out, &acc_out, &es);
-                    assume_cond(pr, &cur_rem, st->u.if_s.elifs[e].cond, false);
+                    if (!prove_expr(pr, &scratch->cur_rem, st->u.if_s.elifs[e].cond)) return false;
+                    scratch->es = scratch->cur_rem;
+                    assume_cond(pr, &scratch->es, st->u.if_s.elifs[e].cond, true);
+                    if (!prove_block(pr, &scratch->es, st->u.if_s.elifs[e].stmts, st->u.if_s.elifs[e].stmt_count)) return false;
+                    dbm_join(&scratch->acc_out, &scratch->acc_out, &scratch->es);
+                    assume_cond(pr, &scratch->cur_rem, st->u.if_s.elifs[e].cond, false);
                 }
 
                 /* Else */
                 if (st->u.if_s.else_count > 0) {
-                    if (!prove_block(pr, &cur_rem, st->u.if_s.else_stmts, st->u.if_s.else_count)) return false;
+                    if (!prove_block(pr, &scratch->cur_rem, st->u.if_s.else_stmts, st->u.if_s.else_count)) return false;
                 }
-                dbm_join(&acc_out, &acc_out, &cur_rem);
-                *s = acc_out;
+                dbm_join(&scratch->acc_out, &scratch->acc_out, &scratch->cur_rem);
+                *s = scratch->acc_out;
                 break;
             }
             case STMT_FOR_RANGE: {
@@ -1191,18 +1277,18 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 if (ivar < 0) return false;
 
                 /* Base case: invariants hold when i = start (if loop executes at least once: start < end) */
-                DBMState base = *s;
-                assign_var(pr, &base, ivar, st->u.for_s.start);
-                assume_cond(pr, &base, st->u.for_s.end, true); /* no-op if not bool, just check start < end */
+                scratch->base = *s;
+                assign_var(pr, &scratch->base, ivar, st->u.for_s.start);
+                assume_cond(pr, &scratch->base, st->u.for_s.end, true); /* no-op if not bool, just check start < end */
                 {
                     int ev; i128 eoff;
-                    if (as_linear(pr, &base, st->u.for_s.end, &ev, &eoff)) {
-                        dbm_add_constraint(&base, ivar, ev, eoff - 1);
+                    if (as_linear(pr, &scratch->base, st->u.for_s.end, &ev, &eoff)) {
+                        dbm_add_constraint(&scratch->base, ivar, ev, eoff - 1);
                     }
                 }
                 for (int k = 0; k < st->u.for_s.inv_count; k++) {
                     pr->stats->total_obligations++;
-                    if (!check_cond_proven(pr, &base, st->u.for_s.invariants[k])) {
+                    if (!check_cond_proven(pr, &scratch->base, st->u.for_s.invariants[k])) {
                         diag_push(pr->diags, DIAG_PROOF_FAILED, st->u.for_s.invariants[k]->loc,
                                   "E_PROOF_INV_BASE", "Loop invariant does not hold on entry", NULL);
                         return false;
@@ -1214,29 +1300,54 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 bool mod[MAX_VARS] = {0};
                 mod[ivar] = true;
                 collect_modified_vars(pr, st->u.for_s.body, st->u.for_s.body_count, mod);
+                int bound_id;
+                i128 bound_offset;
+                if ((as_linear(pr, s, st->u.for_s.start, &bound_id, &bound_offset) &&
+                     bound_id > 0 && mod[bound_id]) ||
+                    (as_linear(pr, s, st->u.for_s.end, &bound_id, &bound_offset) &&
+                     bound_id > 0 && mod[bound_id])) {
+                    diag_push(pr->diags, DIAG_PROOF_FAILED, st->loc, "E_PROOF_FOR_BOUND",
+                              "Range bounds cannot change during the loop", NULL);
+                    return false;
+                }
 
-                DBMState body_s = *s;
+                scratch->body_s = *s;
                 for (int v = 1; v < pr->vt.count; v++) {
-                    if (mod[v]) dbm_havoc(&body_s, v);
+                    if (mod[v]) dbm_havoc(&scratch->body_s, v);
                 }
                 /* Assume start <= i < end */
                 int sv, ev; i128 soff, eoff;
-                if (as_linear(pr, &body_s, st->u.for_s.start, &sv, &soff)) {
-                    dbm_add_constraint(&body_s, sv, ivar, -soff);
+                if (as_linear(pr, &scratch->body_s, st->u.for_s.start, &sv, &soff)) {
+                    dbm_add_constraint(&scratch->body_s, sv, ivar, -soff);
                 }
-                if (as_linear(pr, &body_s, st->u.for_s.end, &ev, &eoff)) {
-                    dbm_add_constraint(&body_s, ivar, ev, eoff - 1);
+                if (as_linear(pr, &scratch->body_s, st->u.for_s.end, &ev, &eoff)) {
+                    dbm_add_constraint(&scratch->body_s, ivar, ev, eoff - 1);
                 }
                 for (int k = 0; k < st->u.for_s.inv_count; k++) {
-                    assume_cond(pr, &body_s, st->u.for_s.invariants[k], true);
+                    assume_cond(pr, &scratch->body_s, st->u.for_s.invariants[k], true);
                 }
-                if (!prove_block(pr, &body_s, st->u.for_s.body, st->u.for_s.body_count)) return false;
+                LoopFlow *flow = enter_loop(pr, scratch->body_s.nvars);
+                bool body_ok = prove_block(pr, &scratch->body_s, st->u.for_s.body, st->u.for_s.body_count);
+                pr->loop = flow->parent;
+                if (!body_ok) return false;
+                dbm_join(&scratch->body_s, &scratch->body_s, &flow->continues);
+                if (!check_loop_ownership(pr, s, &scratch->body_s, &flow->breaks, st->loc)) return false;
 
                 /* Check invariants preserved with i + 1 (if not exited via return) */
-                if (!body_s.infeasible && st->u.for_s.inv_count > 0) {
+                if (!scratch->body_s.infeasible && st->u.for_s.inv_count > 0) {
+                    Expr index = {0}, one = {0}, increment = {0};
+                    index.kind = EXPR_VAR;
+                    index.u.var.name = st->u.for_s.var_name;
+                    one.kind = EXPR_INT;
+                    one.u.int_val = 1;
+                    increment.kind = EXPR_BINARY;
+                    increment.u.binary.op = BIN_ADD;
+                    increment.u.binary.left = &index;
+                    increment.u.binary.right = &one;
+                    assign_var(pr, &scratch->body_s, ivar, &increment);
                     for (int k = 0; k < st->u.for_s.inv_count; k++) {
                         pr->stats->total_obligations++;
-                        if (!check_cond_proven(pr, &body_s, st->u.for_s.invariants[k])) {
+                        if (!check_cond_proven(pr, &scratch->body_s, st->u.for_s.invariants[k])) {
                             diag_push(pr->diags, DIAG_PROOF_FAILED, st->u.for_s.invariants[k]->loc,
                                       "E_PROOF_INV_STEP", "Loop invariant may not be preserved by loop body", NULL);
                             return false;
@@ -1245,7 +1356,8 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                     }
                 }
 
-                /* Post-loop state: havoc modified vars, assume invariants */
+                /* The loop may execute zero times or leave through a break. */
+                scratch->before_loop = *s;
                 if (pr->dec_var > 0 &&
                     ((pr->dec_v1 > 0 && mod[pr->dec_v1]) ||
                      (pr->dec_v2 > 0 && mod[pr->dec_v2]))) {
@@ -1258,6 +1370,8 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 for (int k = 0; k < st->u.for_s.inv_count; k++) {
                     assume_cond(pr, s, st->u.for_s.invariants[k], true);
                 }
+                dbm_join(s, s, &scratch->before_loop);
+                dbm_join(s, s, &flow->breaks);
                 break;
             }
             case STMT_WHILE: {
@@ -1280,18 +1394,18 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 bool mod[MAX_VARS] = {0};
                 collect_modified_vars(pr, st->u.while_s.body, st->u.while_s.body_count, mod);
 
-                DBMState body_s = *s;
+                scratch->body_s = *s;
                 for (int v = 1; v < pr->vt.count; v++) {
-                    if (mod[v]) dbm_havoc(&body_s, v);
+                    if (mod[v]) dbm_havoc(&scratch->body_s, v);
                 }
                 for (int k = 0; k < st->u.while_s.inv_count; k++) {
-                    assume_cond(pr, &body_s, st->u.while_s.invariants[k], true);
+                    assume_cond(pr, &scratch->body_s, st->u.while_s.invariants[k], true);
                 }
                 for (int k = 0; k < st->u.while_s.inv_count; k++) {
-                    if (!prove_expr(pr, &body_s, st->u.while_s.invariants[k])) return false;
+                    if (!prove_expr(pr, &scratch->body_s, st->u.while_s.invariants[k])) return false;
                 }
-                if (!prove_expr(pr, &body_s, st->u.while_s.cond)) return false;
-                assume_cond(pr, &body_s, st->u.while_s.cond, true);
+                if (!prove_expr(pr, &scratch->body_s, st->u.while_s.cond)) return false;
+                assume_cond(pr, &scratch->body_s, st->u.while_s.cond, true);
 
                 /* Track termination metric before body */
                 static Type ty_i64_dec = {TY_I64, NULL, NULL, NULL};
@@ -1299,8 +1413,8 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 int saved_dv1 = pr->dec_v1, saved_dv2 = pr->dec_v2, saved_dvar = pr->dec_var;
                 pr->dec_v1 = -1; pr->dec_v2 = -1; pr->dec_var = -1;
                 if (st->u.while_s.decreases) {
-                    if (!prove_expr(pr, &body_s, st->u.while_s.decreases)) return false;
-                    Interval div = eval_interval(pr, &body_s, st->u.while_s.decreases);
+                    if (!prove_expr(pr, &scratch->body_s, st->u.while_s.decreases)) return false;
+                    Interval div = eval_interval(pr, &scratch->body_s, st->u.while_s.decreases);
                     pr->stats->total_obligations++;
                     if (div.lo < 0) {
                         diag_push(pr->diags, DIAG_PROOF_FAILED, st->u.while_s.decreases->loc,
@@ -1308,46 +1422,59 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                                   make_cex(pr, "decreases", div));
                         return false;
                     }
-                    dec_before = vt_get_or_add(pr, &body_s, "$dec_before", &ty_i64_dec);
-                    if (dec_before > 0) assign_var(pr, &body_s, dec_before, st->u.while_s.decreases);
+                    dec_before = vt_get_or_add(pr, &scratch->body_s, "$dec_before", &ty_i64_dec);
+                    if (dec_before > 0) assign_var(pr, &scratch->body_s, dec_before, st->u.while_s.decreases);
                     if (st->u.while_s.decreases->kind == EXPR_BINARY &&
                         st->u.while_s.decreases->u.binary.op == BIN_SUB) {
                         i128 o1, o2;
                         int v1, v2;
-                        if (as_linear(pr, &body_s, st->u.while_s.decreases->u.binary.left, &v1, &o1) &&
-                            as_linear(pr, &body_s, st->u.while_s.decreases->u.binary.right, &v2, &o2) &&
+                        if (as_linear(pr, &scratch->body_s, st->u.while_s.decreases->u.binary.left, &v1, &o1) &&
+                            as_linear(pr, &scratch->body_s, st->u.while_s.decreases->u.binary.right, &v2, &o2) &&
                             v1 >= 0 && v2 > 0 && v1 != v2) {
                             pr->dec_v1 = v1;
                             pr->dec_v2 = v2;
-                            pr->dec_var = vt_get_or_add(pr, &body_s, "$dec_var", &ty_i64_dec);
+                            pr->dec_var = vt_get_or_add(pr, &scratch->body_s, "$dec_var", &ty_i64_dec);
                             if (pr->dec_var > 0 && dec_before > 0) {
-                                dbm_havoc(&body_s, pr->dec_var);
-                                dbm_add_constraint(&body_s, pr->dec_var, dec_before, 0);
-                                dbm_add_constraint(&body_s, dec_before, pr->dec_var, 0);
+                                dbm_havoc(&scratch->body_s, pr->dec_var);
+                                dbm_add_constraint(&scratch->body_s, pr->dec_var, dec_before, 0);
+                                dbm_add_constraint(&scratch->body_s, dec_before, pr->dec_var, 0);
                             }
                         }
                     }
                 }
 
-                if (!prove_block(pr, &body_s, st->u.while_s.body, st->u.while_s.body_count)) {
+                LoopFlow *flow = enter_loop(pr, scratch->body_s.nvars);
+                bool body_ok = prove_block(pr, &scratch->body_s, st->u.while_s.body, st->u.while_s.body_count);
+                pr->loop = flow->parent;
+                if (!body_ok) {
                     pr->dec_v1 = saved_dv1; pr->dec_v2 = saved_dv2; pr->dec_var = saved_dvar;
                     return false;
                 }
+                dbm_join(&scratch->body_s, &scratch->body_s, &flow->continues);
+                if (!check_loop_ownership(pr, s, &scratch->body_s, &flow->breaks, st->loc)) return false;
 
-                if (!body_s.infeasible) {
-                    if (!prove_expr(pr, &body_s, st->u.while_s.cond)) {
+                if (!st->u.while_s.decreases && !scratch->body_s.infeasible) {
+                    pr->dec_v1 = saved_dv1; pr->dec_v2 = saved_dv2; pr->dec_var = saved_dvar;
+                    diag_push_hint(pr->diags, DIAG_PROOF_FAILED, st->loc, "E_PROOF_TERM",
+                                   "While loop requires a decreases metric", NULL,
+                                   "Add a nonnegative integer decreases expression that strictly decreases");
+                    return false;
+                }
+
+                if (!scratch->body_s.infeasible) {
+                    if (!prove_expr(pr, &scratch->body_s, st->u.while_s.cond)) {
                         pr->dec_v1 = saved_dv1; pr->dec_v2 = saved_dv2; pr->dec_var = saved_dvar;
                         return false;
                     }
                     for (int k = 0; k < st->u.while_s.inv_count; k++) {
-                        if (!prove_expr(pr, &body_s, st->u.while_s.invariants[k])) {
+                        if (!prove_expr(pr, &scratch->body_s, st->u.while_s.invariants[k])) {
                             pr->dec_v1 = saved_dv1; pr->dec_v2 = saved_dv2; pr->dec_var = saved_dvar;
                             return false;
                         }
                     }
                     for (int k = 0; k < st->u.while_s.inv_count; k++) {
                         pr->stats->total_obligations++;
-                        if (!check_cond_proven(pr, &body_s, st->u.while_s.invariants[k])) {
+                        if (!check_cond_proven(pr, &scratch->body_s, st->u.while_s.invariants[k])) {
                             pr->dec_v1 = saved_dv1; pr->dec_v2 = saved_dv2; pr->dec_var = saved_dvar;
                             diag_push(pr->diags, DIAG_PROOF_FAILED, st->u.while_s.invariants[k]->loc,
                                       "E_PROOF_INV_STEP", "While loop invariant may not be preserved", NULL);
@@ -1357,13 +1484,13 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                     }
                     if (st->u.while_s.decreases && dec_before > 0) {
                         bool term_ok = false;
-                        if (pr->dec_var > 0 && body_s.m[pr->dec_var][dec_before] <= -1) {
+                        if (pr->dec_var > 0 && scratch->body_s.m[pr->dec_var][dec_before] <= -1) {
                             term_ok = true;
                         } else {
-                            int dec_after = vt_get_or_add(pr, &body_s, "$dec_after", &ty_i64_dec);
+                            int dec_after = vt_get_or_add(pr, &scratch->body_s, "$dec_after", &ty_i64_dec);
                             if (dec_after > 0) {
-                                assign_var(pr, &body_s, dec_after, st->u.while_s.decreases);
-                                if (body_s.m[dec_after][dec_before] <= -1) term_ok = true;
+                                assign_var(pr, &scratch->body_s, dec_after, st->u.while_s.decreases);
+                                if (scratch->body_s.m[dec_after][dec_before] <= -1) term_ok = true;
                             }
                         }
                         if (!term_ok) {
@@ -1390,9 +1517,8 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 for (int k = 0; k < st->u.while_s.inv_count; k++) {
                     assume_cond(pr, s, st->u.while_s.invariants[k], true);
                 }
-                if (!block_has_break(st->u.while_s.body, st->u.while_s.body_count)) {
-                    assume_cond(pr, s, st->u.while_s.cond, false);
-                }
+                assume_cond(pr, s, st->u.while_s.cond, false);
+                dbm_join(s, s, &flow->breaks);
                 break;
             }
         }
@@ -1404,7 +1530,7 @@ bool prove_program(Arena *arena, Program *prog, DiagList *diags, ProofStats *sta
     memset(stats, 0, sizeof(*stats));
     for (int i = 0; i < prog->func_count; i++) {
         FuncDecl *fn = prog->funcs[i];
-        Prover pr = {arena, prog, diags, stats, fn, {{NULL}, {NULL}, 1}, -1, -1, -1};
+        Prover pr = {arena, prog, diags, stats, fn, {{NULL}, {NULL}, 1}, -1, -1, -1, NULL};
         pr.vt.names[0] = "$ZERO";
 
         DBMState s;
@@ -1460,7 +1586,7 @@ bool prove_program(Arena *arena, Program *prog, DiagList *diags, ProofStats *sta
                 continue;
             }
             for (int v = 1; v < pr.vt.count; v++) {
-                if (s.own[v] == OWN_ALIVE) {
+                if (s.own[v] == OWN_ALIVE || s.own[v] == OWN_MAYBE_FREED) {
                     diag_push_hint(diags, DIAG_PROOF_FAILED, fn->loc, "E_PROOF_LEAK",
                                    "Memory leak: owned slice not freed before function exit", pr.vt.names[v],
                                    "Call free_slice() on this slice before function exits");

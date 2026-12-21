@@ -19,7 +19,7 @@ typedef struct ArenaBlock {
     struct ArenaBlock *next;
     size_t cap;
     size_t used;
-    uint8_t data[];
+    _Alignas(max_align_t) _Alignas(__int128) uint8_t data[];
 } ArenaBlock;
 
 typedef struct {
@@ -27,9 +27,19 @@ typedef struct {
 } Arena;
 
 static inline void *arena_alloc(Arena *a, size_t size) {
-    size = (size + 7) & ~((size_t)7);
-    if (!a->head || a->head->used + size > a->head->cap) {
+    const size_t alignment = _Alignof(max_align_t) > _Alignof(__int128) ?
+        _Alignof(max_align_t) : _Alignof(__int128);
+    if (size > SIZE_MAX - (alignment - 1)) {
+        fprintf(stderr, "Allocation size overflow\n");
+        exit(1);
+    }
+    size = (size + alignment - 1) & ~(alignment - 1);
+    if (!a->head || size > a->head->cap - a->head->used) {
         size_t cap = size > 65536 ? size : 65536;
+        if (cap > SIZE_MAX - sizeof(ArenaBlock)) {
+            fprintf(stderr, "Allocation size overflow\n");
+            exit(1);
+        }
         ArenaBlock *b = (ArenaBlock *)malloc(sizeof(ArenaBlock) + cap);
         if (!b) { fprintf(stderr, "Out of memory\n"); exit(1); }
         b->cap = cap;

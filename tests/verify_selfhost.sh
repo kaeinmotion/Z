@@ -35,4 +35,5 @@ for input in tests/fail_*.z; do
         exit 1
     fi
 done
+Z_SELFHOST="$work/stage3" python3 tests/verify_hardening.py CompilerHardening.test_selfhost_rejections
 echo "Self-hosting verified through stage 4."

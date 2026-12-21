@@ -5,6 +5,8 @@ def read_module(handle: i64, source: mut slice[i64]) -> i64:
         return -1
     for i in range(0, len(source)):
         byte: i64 = file_read_byte(handle)
+        if byte == 0:
+            return -1
         if byte < 0:
             return i
         source[i] = byte

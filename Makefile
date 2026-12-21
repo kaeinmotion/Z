@@ -32,9 +32,14 @@ $(TARGET): $(OBJS)
 
 test: $(TARGET)
 	./tests/run_tests.sh
+	python3 tests/verify_hardening.py
 
 verify-san: $(TARGET)
 	./tests/verify_sanitizers.sh
+
+hardening-check: $(TARGET)
+	python3 tests/verify_hardening.py
+	bash tests/verify_compiler_san.sh
 
 verify-smt: $(TARGET)
 	./tests/verify_smt.sh
@@ -45,4 +50,4 @@ bench: $(TARGET)
 clean:
 	rm -f $(OBJS) $(TARGET) zbootstrap zcomposed benchmarks/bin/* tests/bin/*
 
-.PHONY: all bootstrap-compiler composed-check selfhost-check core-selfhost-check test verify-san verify-smt bench clean
+.PHONY: all bootstrap-compiler composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench clean

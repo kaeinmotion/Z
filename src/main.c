@@ -1,5 +1,8 @@
 #include "common.h"
 #include <unistd.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <errno.h>
 #include "lexer.h"
 #include "parser.h"
 #include "types.h"
@@ -7,29 +10,66 @@
 #include "codegen.h"
 #include "smt2.h"
 
+#define Z_MAX_SOURCE_BYTES (16u * 1024u * 1024u)
+
 static char *read_entire_file(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
-    fseek(f, 0, SEEK_END);
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
     long sz = ftell(f);
-    fseek(f, 0, SEEK_SET);
+    if (sz < 0 || (uintmax_t)sz > Z_MAX_SOURCE_BYTES || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return NULL;
+    }
     char *buf = (char *)malloc((size_t)sz + 1);
     if (!buf) { fclose(f); return NULL; }
     size_t n = fread(buf, 1, (size_t)sz, f);
+    if (n != (size_t)sz || ferror(f) || memchr(buf, '\0', n)) {
+        free(buf);
+        fclose(f);
+        return NULL;
+    }
     buf[n] = '\0';
     fclose(f);
     return buf;
 }
 
+/* Pass paths as arguments, so shell metacharacters remain ordinary filenames. */
+static bool compile_c(const char *source, const char *output) {
+    pid_t pid = fork();
+    if (pid < 0) return false;
+    if (pid == 0) {
+        execlp("clang", "clang", "-std=c11", "-D_DEFAULT_SOURCE", "-O3",
+               "-march=native", "-flto", "-Wno-parentheses-equality",
+               "-Iruntime", "-o", output, "-x", "c", "--", source, (char *)NULL);
+        _exit(127);
+    }
+    int status;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) return false;
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+static bool same_file(const char *a, const char *b) {
+    struct stat sa, sb;
+    if (!a || !b) return false;
+    if (strcmp(a, b) == 0) return true;
+    return stat(a, &sa) == 0 && stat(b, &sb) == 0 &&
+           sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino;
+}
+
 static void print_json_str(const char *s) {
     putchar('"');
     for (; s && *s; s++) {
-        if (*s == '"' || *s == '\\') putchar('\\');
-        if (*s == '\n') { printf("\\n"); continue; }
-        putchar(*s);
+        unsigned char c = (unsigned char)*s;
+        if (c == '"' || c == '\\') putchar('\\');
+        if (c < 0x20) { printf("\\u%04x", (unsigned)c); continue; }
+        putchar(c);
     }
     putchar('"');
 }
+
 
 static void print_diagnostics_json(const DiagList *diags, const ProofStats *stats, bool ok) {
     printf("{\n");
@@ -133,7 +173,32 @@ typedef struct {
     int active_count;
     char *buffers[128];
     int buf_count;
+    size_t source_bytes;
 } ImportCtx;
+
+static bool output_paths_safe(const ImportCtx *ctx, const char *c_path,
+                              const char *smt_path, const char *binary_path,
+                              DiagList *diags) {
+    const char *outputs[] = {c_path, smt_path, binary_path};
+    for (size_t i = 0; i < sizeof(outputs) / sizeof(outputs[0]); i++) {
+        if (!outputs[i]) continue;
+        for (int j = 0; j < ctx->loaded_count; j++) {
+            if (same_file(outputs[i], ctx->loaded[j])) {
+                diag_push(diags, DIAG_ERROR, (SrcLoc){outputs[i], 0, 0},
+                          "E_OUTPUT_COLLISION", "Output would overwrite a source file", NULL);
+                return false;
+            }
+        }
+        for (size_t j = 0; j < i; j++) {
+            if (same_file(outputs[i], outputs[j])) {
+                diag_push(diags, DIAG_ERROR, (SrcLoc){outputs[i], 0, 0},
+                          "E_OUTPUT_COLLISION", "Output paths refer to the same file", NULL);
+                return false;
+            }
+        }
+    }
+    return true;
+}
 
 static void resolve_import_path(const char *importer, const char *imp, char *out, size_t out_sz) {
     /* First try relative to importer's directory */
@@ -156,7 +221,7 @@ static bool load_imports_into(Arena *arena, Program *root, const char *cur_file,
 
         /* Cycle check */
         for (int a = 0; a < ictx->active_count; a++) {
-            if (strcmp(ictx->active[a], path_buf) == 0) {
+            if (same_file(ictx->active[a], path_buf)) {
                 diag_push_hint(diags, DIAG_ERROR, (SrcLoc){cur_file, 1, 1}, "E_IMPORT_CYCLE",
                                "Circular module import detected", path_buf,
                                "Break the circular dependency between modules");
@@ -166,7 +231,7 @@ static bool load_imports_into(Arena *arena, Program *root, const char *cur_file,
         /* Deduplication check */
         bool seen = false;
         for (int l = 0; l < ictx->loaded_count; l++) {
-            if (strcmp(ictx->loaded[l], path_buf) == 0) { seen = true; break; }
+            if (same_file(ictx->loaded[l], path_buf)) { seen = true; break; }
         }
         if (seen) continue;
         if (ictx->loaded_count >= 128 || ictx->active_count >= 64) {
@@ -181,6 +246,14 @@ static bool load_imports_into(Arena *arena, Program *root, const char *cur_file,
                            "Check the import path relative to the source file or repo root");
             return false;
         }
+        size_t bytes = strlen(isrc);
+        if (bytes > Z_MAX_SOURCE_BYTES - ictx->source_bytes) {
+            free(isrc);
+            diag_push(diags, DIAG_ERROR, (SrcLoc){cur_file, 1, 1}, "E_IMPORT_LIMIT",
+                      "Total source size exceeds 16 MiB", NULL);
+            return false;
+        }
+        ictx->source_bytes += bytes;
         ictx->buffers[ictx->buf_count++] = isrc;
         char *path_copy = arena_strdup(arena, path_buf, strlen(path_buf));
         ictx->loaded[ictx->loaded_count++] = path_copy;
@@ -248,6 +321,10 @@ int main(int argc, char **argv) {
         } else if (strcmp(argv[i], "--ast-json") == 0) {
             ast_json_mode = true;
         } else if (argv[i][0] != '-') {
+            if (input_path) {
+                fprintf(stderr, "Multiple input files specified\n");
+                return 1;
+            }
             input_path = argv[i];
         } else {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
@@ -271,6 +348,7 @@ int main(int argc, char **argv) {
     DiagList diags = {0};
     ProofStats stats = {0};
     ImportCtx ictx = {0};
+    ictx.source_bytes = strlen(src);
     bool ok = false;
 
     if (lex_source(&arena, input_path, src, &tokens, &diags)) {
@@ -279,7 +357,12 @@ int main(int argc, char **argv) {
             char *root_copy = arena_strdup(&arena, input_path, strlen(input_path));
             ictx.loaded[ictx.loaded_count++] = root_copy;
             ictx.active[ictx.active_count++] = root_copy;
+            const char *c_output = verify_only || ast_json_mode ? NULL : emit_c_path;
+            const char *smt_output = ast_json_mode ? NULL : emit_smt2_path;
+            const char *bin_output = verify_only || ast_json_mode ||
+                (emit_c_path && strcmp(out_bin, "a.out") == 0) ? NULL : out_bin;
             if (load_imports_into(&arena, prog, root_copy, prog, &ictx, &diags) &&
+                output_paths_safe(&ictx, c_output, smt_output, bin_output, &diags) &&
                 typecheck_program(&arena, prog, &diags)) {
                 if (ast_json_mode) {
                     print_ast_json(prog);
@@ -294,10 +377,10 @@ int main(int argc, char **argv) {
                         diag_push(&diags, DIAG_ERROR, (SrcLoc){emit_smt2_path, 0, 0}, "E_SMT2", "Failed to write SMT-LIB2 file", NULL);
                     }
                 }
-                if (prove_program(&arena, prog, &diags, &stats)) {
+                if (!diags.has_error && prove_program(&arena, prog, &diags, &stats)) {
                     ok = true;
                     if (!verify_only) {
-                        char tmp_c[] = "/tmp/z_gen_XXXXXX.c";
+                        static char tmp_c[] = "/tmp/z_gen_XXXXXX.c";
                         const char *c_path = emit_c_path;
                         if (!c_path) {
                             int tfd = mkstemps(tmp_c, 2);
@@ -313,19 +396,9 @@ int main(int argc, char **argv) {
                             diag_push(&diags, DIAG_ERROR, (SrcLoc){c_path, 0, 0}, "E_CODEGEN", "Failed to write generated C file", NULL);
                             ok = false;
                         } else if (ok && (!emit_c_path || strcmp(out_bin, "a.out") != 0)) {
-                            char cmd[2048];
-                            int written = snprintf(cmd, sizeof(cmd),
-                                     "clang -std=c11 -D_DEFAULT_SOURCE -O3 -march=native -flto -Wno-parentheses-equality -Iruntime \"%s\" -o \"%s\"",
-                                     c_path, out_bin);
-                            if (written < 0 || (size_t)written >= sizeof(cmd)) {
-                                diag_push(&diags, DIAG_ERROR, (SrcLoc){c_path, 0, 0}, "E_CC", "Compiler command line too long", NULL);
+                            if (!compile_c(c_path, out_bin)) {
+                                diag_push(&diags, DIAG_ERROR, (SrcLoc){c_path, 0, 0}, "E_CC", "C backend compilation failed", NULL);
                                 ok = false;
-                            } else {
-                                int rc = system(cmd);
-                                if (rc != 0) {
-                                    diag_push(&diags, DIAG_ERROR, (SrcLoc){c_path, 0, 0}, "E_CC", "C backend compilation failed", NULL);
-                                    ok = false;
-                                }
                             }
                         }
                         if (!emit_c_path && c_path) remove(tmp_c);

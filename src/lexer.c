@@ -1,6 +1,7 @@
 #include "lexer.h"
 #include <ctype.h>
 #include <errno.h>
+#include <math.h>
 
 static void tok_push(TokenList *out, Token t) {
     if (out->count >= out->cap) {
@@ -62,9 +63,16 @@ bool lex_source(Arena *arena, const char *filename, const char *src, TokenList *
     int line = 1;
     const char *p = src;
     int paren_depth = 0;
+    char delimiters[64];
+    int logical_tokens = 0;
     bool at_line_start = true;
 
     while (*p != '\0') {
+        if (out->count >= 1000000) {
+            diag_push(diags, DIAG_ERROR, (SrcLoc){filename, line, 1},
+                      "E_LEX_LIMIT", "Source exceeds one million tokens", NULL);
+            return false;
+        }
         if (at_line_start && paren_depth == 0) {
             int spaces = 0;
             const char *ls = p;
@@ -90,7 +98,7 @@ bool lex_source(Arena *arena, const char *filename, const char *src, TokenList *
 
             int cur_indent = indent_stack[indent_top];
             if (spaces > cur_indent) {
-                if (indent_top + 1 >= 256) {
+                if (indent_top + 1 >= 32) {
                     diag_push(diags, DIAG_ERROR, (SrcLoc){filename, line, 1},
                               "E_LEX_INDENT", "Maximum indentation depth exceeded", NULL);
                     return false;
@@ -113,7 +121,12 @@ bool lex_source(Arena *arena, const char *filename, const char *src, TokenList *
 
         /* Skip inline spaces */
         const char *line_begin = p;
-        while (*p == ' ' || *p == '\t') p++;
+        while (*p == ' ') p++;
+        if (*p == '\t') {
+            diag_push(diags, DIAG_ERROR, (SrcLoc){filename, line, 1},
+                      "E_LEX_TAB", "Tabs are not allowed in z", NULL);
+            return false;
+        }
 
         if (*p == '#') {
             while (*p != '\0' && *p != '\n') p++;
@@ -124,6 +137,7 @@ bool lex_source(Arena *arena, const char *filename, const char *src, TokenList *
             if (paren_depth == 0) {
                 tok_push(out, (Token){TOK_NEWLINE, {filename, line, (int)(p - line_begin) + 1}, "\\n", 2, 0, 0.0});
                 at_line_start = true;
+                logical_tokens = 0;
             }
             p++;
             line++;
@@ -132,6 +146,10 @@ bool lex_source(Arena *arena, const char *filename, const char *src, TokenList *
         if (*p == '\0') break;
 
         SrcLoc loc = {filename, line, 1};
+        if (++logical_tokens > 512) {
+            diag_push(diags, DIAG_ERROR, loc, "E_LEX_LIMIT", "Logical line exceeds 512 tokens", NULL);
+            return false;
+        }
         char c = *p;
 
         /* String literals */
@@ -139,7 +157,21 @@ bool lex_source(Arena *arena, const char *filename, const char *src, TokenList *
             p++; /* skip opening quote */
             const char *start = p;
             while (*p != '\0' && *p != '"' && *p != '\n') {
-                if (*p == '\\' && p[1] != '\0') p++;
+                if (*p == '?' && p[1] == '?') {
+                    diag_push(diags, DIAG_ERROR, loc, "E_LEX_STR", "Trigraphs are not allowed in strings", NULL);
+                    return false;
+                }
+                if ((unsigned char)*p < 0x20) {
+                    diag_push(diags, DIAG_ERROR, loc, "E_LEX_STR", "Control character in string literal", NULL);
+                    return false;
+                }
+                if (*p == '\\') {
+                    if (!p[1] || !strchr("\\\"nrt", p[1])) {
+                        diag_push(diags, DIAG_ERROR, loc, "E_LEX_STR", "Unsupported string escape", NULL);
+                        return false;
+                    }
+                    p++;
+                }
                 p++;
             }
             if (*p != '"') {
@@ -167,13 +199,22 @@ bool lex_source(Arena *arena, const char *filename, const char *src, TokenList *
                 is_float = true;
                 p++;
                 if (*p == '+' || *p == '-') p++;
+                if (!isdigit((unsigned char)*p)) {
+                    diag_push(diags, DIAG_ERROR, loc, "E_LEX_FLOAT", "Exponent requires at least one digit", NULL);
+                    return false;
+                }
                 while (isdigit((unsigned char)*p)) p++;
             }
             int len = (int)(p - start);
             char *txt = arena_strdup(arena, start, (size_t)len);
             Token t = {is_float ? TOK_FLOAT : TOK_INT, loc, txt, len, 0, 0.0};
             if (is_float) {
+                errno = 0;
                 t.float_val = strtod(txt, NULL);
+                if (errno == ERANGE || !isfinite(t.float_val)) {
+                    diag_push(diags, DIAG_ERROR, loc, "E_LEX_FLOAT", "Floating literal is outside the supported range", txt);
+                    return false;
+                }
             } else {
                 errno = 0;
                 t.int_val = strtoll(txt, NULL, 10);
@@ -213,10 +254,24 @@ bool lex_source(Arena *arena, const char *filename, const char *src, TokenList *
         /* Single-char tokens */
         TokenKind sk = TOK_EOF;
         switch (c) {
-            case '(': sk = TOK_LPAREN; paren_depth++; break;
-            case ')': sk = TOK_RPAREN; if (paren_depth > 0) paren_depth--; break;
-            case '[': sk = TOK_LBRACKET; paren_depth++; break;
-            case ']': sk = TOK_RBRACKET; if (paren_depth > 0) paren_depth--; break;
+            case '(':
+            case '[':
+                if (paren_depth >= (int)sizeof(delimiters)) {
+                    diag_push(diags, DIAG_ERROR, loc, "E_LEX_LIMIT", "Delimiter nesting exceeds 64 levels", NULL);
+                    return false;
+                }
+                delimiters[paren_depth++] = c;
+                sk = c == '(' ? TOK_LPAREN : TOK_LBRACKET;
+                break;
+            case ')':
+            case ']':
+                if (paren_depth == 0 || delimiters[paren_depth - 1] != (c == ')' ? '(' : '[')) {
+                    diag_push(diags, DIAG_ERROR, loc, "E_LEX_DELIMITER", "Mismatched closing delimiter", NULL);
+                    return false;
+                }
+                paren_depth--;
+                sk = c == ')' ? TOK_RPAREN : TOK_RBRACKET;
+                break;
             case ':': sk = TOK_COLON; break;
             case ',': sk = TOK_COMMA; break;
             case '.': sk = TOK_DOT; break;
@@ -237,6 +292,10 @@ bool lex_source(Arena *arena, const char *filename, const char *src, TokenList *
         p++;
     }
 
+    if (paren_depth != 0) {
+        diag_push(diags, DIAG_ERROR, (SrcLoc){filename, line, 1}, "E_LEX_DELIMITER", "Unclosed delimiter", NULL);
+        return false;
+    }
     if (out->count > 0 && out->items[out->count - 1].kind != TOK_NEWLINE &&
         out->items[out->count - 1].kind != TOK_DEDENT) {
         tok_push(out, (Token){TOK_NEWLINE, {filename, line, 1}, "\\n", 2, 0, 0.0});

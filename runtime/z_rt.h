@@ -119,6 +119,10 @@ static inline int64_t z_file_create(const char *path) {
 static inline int64_t z_file_read_byte(int64_t handle) {
     if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle]) return -1;
     int byte = fgetc(z_file_slots[handle]);
+    if (byte == EOF && ferror(z_file_slots[handle])) {
+        fprintf(stderr, "[z runtime] file read failed\n");
+        exit(EXIT_FAILURE);
+    }
     return byte == EOF ? -1 : byte;
 }
 
@@ -135,7 +139,10 @@ static inline bool z_file_write_str(int64_t handle, const char *text) {
 
 static inline void z_file_close(int64_t handle) {
     if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle]) return;
-    fclose(z_file_slots[handle]);
+    if (fclose(z_file_slots[handle]) != 0) {
+        fprintf(stderr, "[z runtime] file close or flush failed\n");
+        exit(EXIT_FAILURE);
+    }
     z_file_slots[handle] = NULL;
     z_file_paths[handle][0] = '\0';
 }

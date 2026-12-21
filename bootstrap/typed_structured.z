@@ -150,7 +150,7 @@ def structured_bool_value(source: slice[i64], tokens: slice[i64], count: i64, fi
     for i in range(0, size):
         if valid and i >= 0 and i < len(nodes):
             node: i64 = nodes[i]
-            if node > 0:
+            if node > 0 and node <= 1000000:
                 pos: i64 = node - 1
                 kind: i64 = typed_atom_kind(source, tokens, count, pos, symbols, types)
                 if kind != 1 and kind != 2 or depth < 0 or depth >= len(stack):

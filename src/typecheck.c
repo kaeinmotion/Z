@@ -14,6 +14,9 @@ typedef struct {
     FuncDecl *cur_func;
     VarSym *scope;
     bool allow_result;
+    bool in_contract;
+    const Expr *allowed_alloc;
+    const Expr *allowed_free;
 } TC;
 
 static Type ty_void = {TY_VOID, NULL, NULL, NULL};
@@ -93,6 +96,19 @@ static void push_var(TC *tc, const char *name, Type *type, bool is_mut) {
     v->is_mut = is_mut;
     v->next = tc->scope;
     tc->scope = v;
+}
+
+static bool is_assignment_target(const Expr *e) {
+    if (e->kind == EXPR_VAR) return true;
+    if (e->kind == EXPR_INDEX) return e->u.index.target->kind == EXPR_VAR;
+    if (e->kind == EXPR_FIELD) return is_assignment_target(e->u.field.target);
+    return false;
+}
+
+static const Expr *assignment_slice(const Expr *e) {
+    if (e->kind == EXPR_INDEX) return e->u.index.target;
+    if (e->kind == EXPR_FIELD) return assignment_slice(e->u.field.target);
+    return NULL;
 }
 
 static StructDecl *lookup_struct(TC *tc, const char *name) {
@@ -218,6 +234,11 @@ static Type *tc_expr(TC *tc, Expr *e) {
             return lt;
         }
         case EXPR_LEN: {
+            if (e->u.len.target->kind != EXPR_VAR) {
+                diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_LEN",
+                          "len() requires a slice binding", NULL);
+                return NULL;
+            }
             Type *tt = tc_expr(tc, e->u.len.target);
             if (!tt) return NULL;
             if (tt->kind != TY_SLICE && tt->kind != TY_MUT_SLICE) {
@@ -263,7 +284,7 @@ static Type *tc_expr(TC *tc, Expr *e) {
             const char *name = e->u.call.name;
             if (strcmp(name, "arg_count") == 0 || strcmp(name, "arg_at") == 0) {
                 bool count = strcmp(name, "arg_count") == 0;
-                if (tc->cur_func->is_pure) {
+                if ((tc->cur_func->is_pure || tc->in_contract)) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_PURE", "@pure function cannot access process arguments", NULL);
                     return NULL;
                 }
@@ -282,7 +303,7 @@ static Type *tc_expr(TC *tc, Expr *e) {
                 return e->type;
             }
             if (strcmp(name, "print") == 0) {
-                if (tc->cur_func->is_pure) {
+                if ((tc->cur_func->is_pure || tc->in_contract)) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_PURE", "@pure function cannot call print()", NULL);
                     return NULL;
                 }
@@ -292,11 +313,22 @@ static Type *tc_expr(TC *tc, Expr *e) {
                 }
                 Type *at = tc_expr(tc, e->u.call.args[0]);
                 if (!at) return NULL;
+                if (at->kind != TY_I64 && at->kind != TY_U64 && at->kind != TY_F64 &&
+                    at->kind != TY_BOOL && at->kind != TY_STR) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL",
+                              "print() requires a scalar or string", NULL);
+                    return NULL;
+                }
                 e->type = &ty_void;
                 return &ty_void;
             }
             if (strcmp(name, "alloc_i64") == 0 || strcmp(name, "alloc_f64") == 0) {
-                if (tc->cur_func->is_pure) {
+                if (tc->allowed_alloc != e) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_SLICE_ALIAS",
+                              "Allocation must initialize a local slice binding", NULL);
+                    return NULL;
+                }
+                if ((tc->cur_func->is_pure || tc->in_contract)) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_PURE", "@pure function cannot allocate", NULL);
                     return NULL;
                 }
@@ -313,6 +345,17 @@ static Type *tc_expr(TC *tc, Expr *e) {
                 return e->type;
             }
             if (strcmp(name, "free_slice") == 0) {
+                if (tc->allowed_free != e || e->u.call.arg_count != 1 ||
+                    e->u.call.args[0]->kind != EXPR_VAR) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL",
+                              "free_slice() requires a standalone call with a slice binding", NULL);
+                    return NULL;
+                }
+                if (tc->cur_func->is_pure || tc->in_contract) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_PURE",
+                              "Pure code and contracts cannot free slices", NULL);
+                    return NULL;
+                }
                 if (e->u.call.arg_count != 1) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "free_slice takes 1 argument", NULL);
                     return NULL;
@@ -340,7 +383,7 @@ static Type *tc_expr(TC *tc, Expr *e) {
             }
             if (strcmp(name, "file_rewind") == 0 || strcmp(name, "file_same") == 0) {
                 int expected = strcmp(name, "file_same") == 0 ? 2 : 1;
-                if (tc->cur_func->is_pure || e->u.call.arg_count != expected) {
+                if ((tc->cur_func->is_pure || tc->in_contract) || e->u.call.arg_count != expected) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Invalid file operation", name);
                     return NULL;
                 }
@@ -355,7 +398,7 @@ static Type *tc_expr(TC *tc, Expr *e) {
                 return e->type;
             }
             if (strcmp(name, "file_open_import") == 0 || strcmp(name, "file_open_child") == 0) {
-                if (tc->cur_func->is_pure || e->u.call.arg_count != 4) {
+                if ((tc->cur_func->is_pure || tc->in_contract) || e->u.call.arg_count != 4) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Invalid file_open_import call", NULL);
                     return NULL;
                 }
@@ -374,7 +417,7 @@ static Type *tc_expr(TC *tc, Expr *e) {
                 return e->type;
             }
             if (strcmp(name, "file_temp") == 0) {
-                if (tc->cur_func->is_pure || e->u.call.arg_count != 0) {
+                if ((tc->cur_func->is_pure || tc->in_contract) || e->u.call.arg_count != 0) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Invalid file_temp call", NULL);
                     return NULL;
                 }
@@ -384,7 +427,7 @@ static Type *tc_expr(TC *tc, Expr *e) {
             if (strcmp(name, "file_open") == 0 || strcmp(name, "file_create") == 0 ||
                 strcmp(name, "file_read_byte") == 0 || strcmp(name, "file_write_byte") == 0 ||
                 strcmp(name, "file_write_str") == 0 || strcmp(name, "file_close") == 0) {
-                if (tc->cur_func->is_pure) {
+                if ((tc->cur_func->is_pure || tc->in_contract)) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_PURE", "@pure function cannot perform file I/O", NULL);
                     return NULL;
                 }
@@ -433,7 +476,7 @@ static Type *tc_expr(TC *tc, Expr *e) {
                 diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_UNDEF_FN", "Undefined function", name);
                 return NULL;
             }
-            if (tc->cur_func->is_pure && !callee->is_pure) {
+            if ((tc->cur_func->is_pure || tc->in_contract) && !callee->is_pure) {
                 diag_push(tc->diags, DIAG_ERROR, e->loc, "E_PURE", "@pure function can only call @pure functions", name);
                 return NULL;
             }
@@ -459,6 +502,14 @@ static Type *tc_expr(TC *tc, Expr *e) {
     return NULL;
 }
 
+static Type *tc_contract_expr(TC *tc, Expr *expr) {
+    bool saved = tc->in_contract;
+    tc->in_contract = true;
+    Type *type = tc_expr(tc, expr);
+    tc->in_contract = saved;
+    return type;
+}
+
 static bool tc_block(TC *tc, Stmt **stmts, int count) {
     VarSym *saved = tc->scope;
     for (int i = 0; i < count; i++) {
@@ -469,7 +520,7 @@ static bool tc_block(TC *tc, Stmt **stmts, int count) {
             case STMT_CONTINUE:
                 break;
             case STMT_ASSERT: {
-                Type *ct = tc_expr(tc, s->u.assert_s.cond);
+                Type *ct = tc_contract_expr(tc, s->u.assert_s.cond);
                 if (!ct || ct->kind != TY_BOOL) {
                     diag_push(tc->diags, DIAG_ERROR, s->loc, "E_TYPE_ASSERT", "assert condition must be bool", NULL);
                     return false;
@@ -477,8 +528,15 @@ static bool tc_block(TC *tc, Stmt **stmts, int count) {
                 break;
             }
             case STMT_LET: {
+                if (lookup_var(tc, s->u.let_s.name)) {
+                    diag_push(tc->diags, DIAG_ERROR, s->loc, "E_TYPE_SHADOW",
+                              "Local variable cannot shadow an existing variable", s->u.let_s.name);
+                    return false;
+                }
                 if (s->u.let_s.ann_type && !resolve_type(tc, s->u.let_s.ann_type, s->loc)) return false;
+                tc->allowed_alloc = s->u.let_s.init;
                 Type *it = tc_expr(tc, s->u.let_s.init);
+                tc->allowed_alloc = NULL;
                 if (!it) return false;
                 if (s->u.let_s.ann_type && !types_equal(s->u.let_s.ann_type, it) &&
                     !(s->u.let_s.ann_type->kind == TY_SLICE && it->kind == TY_MUT_SLICE &&
@@ -487,11 +545,26 @@ static bool tc_block(TC *tc, Stmt **stmts, int count) {
                     return false;
                 }
                 Type *vt = s->u.let_s.ann_type ? s->u.let_s.ann_type : it;
+                if (vt->kind == TY_SLICE || vt->kind == TY_MUT_SLICE) {
+                    Expr *init = s->u.let_s.init;
+                    if (init->kind != EXPR_CALL ||
+                        (strcmp(init->u.call.name, "alloc_i64") != 0 &&
+                         strcmp(init->u.call.name, "alloc_f64") != 0)) {
+                        diag_push(tc->diags, DIAG_ERROR, s->loc, "E_TYPE_SLICE_ALIAS",
+                                  "Local slices must be initialized directly by an allocator", NULL);
+                        return false;
+                    }
+                }
                 s->u.let_s.ann_type = vt;
                 push_var(tc, s->u.let_s.name, vt, true);
                 break;
             }
             case STMT_ASSIGN: {
+                if (!is_assignment_target(s->u.assign_s.target)) {
+                    diag_push(tc->diags, DIAG_ERROR, s->loc, "E_TYPE_ASSIGN",
+                              "Assignment requires a variable, slice element, or field", NULL);
+                    return false;
+                }
                 if (s->u.assign_s.target->kind == EXPR_VAR && s->u.assign_s.compound_op == 0) {
                     const char *vname = s->u.assign_s.target->u.var.name;
                     if (!lookup_var(tc, vname)) {
@@ -508,16 +581,24 @@ static bool tc_block(TC *tc, Stmt **stmts, int count) {
                         break;
                     }
                 }
+                if (s->u.assign_s.target->kind == EXPR_VAR) {
+                    VarSym *var = lookup_var(tc, s->u.assign_s.target->u.var.name);
+                    if (var && !var->is_mut) {
+                        diag_push(tc->diags, DIAG_ERROR, s->loc, "E_TYPE_MUT",
+                                  "Cannot assign to a loop index", NULL);
+                        return false;
+                    }
+                }
                 Type *tt = tc_expr(tc, s->u.assign_s.target);
                 Type *vt = tc_expr(tc, s->u.assign_s.value);
                 if (!tt || !vt) return false;
-                if (s->u.assign_s.target->kind == EXPR_INDEX) {
-                    Expr *arr = s->u.assign_s.target->u.index.target;
+                const Expr *arr = assignment_slice(s->u.assign_s.target);
+                if (arr) {
                     if (!arr->type || arr->type->kind != TY_MUT_SLICE) {
                         diag_push(tc->diags, DIAG_ERROR, s->loc, "E_TYPE_MUT", "Cannot mutate immutable slice[T]; requires mut slice[T]", NULL);
                         return false;
                     }
-                    if (tc->cur_func->is_pure) {
+                    if ((tc->cur_func->is_pure || tc->in_contract)) {
                         diag_push(tc->diags, DIAG_ERROR, s->loc, "E_PURE", "@pure function cannot mutate slice elements", NULL);
                         return false;
                     }
@@ -526,10 +607,18 @@ static bool tc_block(TC *tc, Stmt **stmts, int count) {
                     diag_push(tc->diags, DIAG_ERROR, s->loc, "E_TYPE_ASSIGN", "Assignment type mismatch", NULL);
                     return false;
                 }
+                if (tt->kind == TY_SLICE || tt->kind == TY_MUT_SLICE) {
+                    diag_push(tc->diags, DIAG_ERROR, s->loc, "E_TYPE_SLICE_ALIAS",
+                              "Slice bindings cannot be reassigned", NULL);
+                    return false;
+                }
                 break;
             }
             case STMT_EXPR:
-                if (!tc_expr(tc, s->u.expr_s.expr)) return false;
+                tc->allowed_free = s->u.expr_s.expr;
+                Type *expr_type = tc_expr(tc, s->u.expr_s.expr);
+                tc->allowed_free = NULL;
+                if (!expr_type) return false;
                 break;
             case STMT_RETURN:
                 if (s->u.return_s.value) {
@@ -571,14 +660,14 @@ static bool tc_block(TC *tc, Stmt **stmts, int count) {
                     return false;
                 }
                 for (int k = 0; k < s->u.while_s.inv_count; k++) {
-                    Type *it = tc_expr(tc, s->u.while_s.invariants[k]);
+                    Type *it = tc_contract_expr(tc, s->u.while_s.invariants[k]);
                     if (!it || it->kind != TY_BOOL) {
                         diag_push(tc->diags, DIAG_ERROR, s->u.while_s.invariants[k]->loc, "E_TYPE_INV", "invariant must be bool", NULL);
                         return false;
                     }
                 }
                 if (s->u.while_s.decreases) {
-                    Type *dt = tc_expr(tc, s->u.while_s.decreases);
+                    Type *dt = tc_contract_expr(tc, s->u.while_s.decreases);
                     if (!dt || !is_int_type(dt)) {
                         diag_push(tc->diags, DIAG_ERROR, s->u.while_s.decreases->loc, "E_TYPE_DEC", "decreases metric must be integer", NULL);
                         return false;
@@ -595,9 +684,14 @@ static bool tc_block(TC *tc, Stmt **stmts, int count) {
                     return false;
                 }
                 VarSym *loop_saved = tc->scope;
+                if (lookup_var(tc, s->u.for_s.var_name)) {
+                    diag_push(tc->diags, DIAG_ERROR, s->loc, "E_TYPE_SHADOW",
+                              "Loop index cannot shadow an existing variable", NULL);
+                    return false;
+                }
                 push_var(tc, s->u.for_s.var_name, &ty_i64, false);
                 for (int k = 0; k < s->u.for_s.inv_count; k++) {
-                    Type *it = tc_expr(tc, s->u.for_s.invariants[k]);
+                    Type *it = tc_contract_expr(tc, s->u.for_s.invariants[k]);
                     if (!it || it->kind != TY_BOOL) {
                         diag_push(tc->diags, DIAG_ERROR, s->u.for_s.invariants[k]->loc, "E_TYPE_INV", "invariant must be bool", NULL);
                         return false;
@@ -630,10 +724,29 @@ static bool has_struct_cycle(StructDecl *sd, StructDecl **stack, int depth) {
 }
 
 bool typecheck_program(Arena *arena, Program *prog, DiagList *diags) {
-    TC tc = {arena, prog, diags, NULL, NULL, false};
+    TC tc = {arena, prog, diags, NULL, NULL, false, false, NULL, NULL};
     for (int i = 0; i < prog->struct_count; i++) {
         StructDecl *sd = prog->structs[i];
+        for (int j = 0; j < i; j++) {
+            if (strcmp(sd->name, prog->structs[j]->name) == 0) {
+                diag_push(diags, DIAG_ERROR, sd->loc, "E_TYPE_DUPLICATE", "Duplicate struct name", sd->name);
+                return false;
+            }
+        }
         for (int f = 0; f < sd->field_count; f++) {
+            TypeKind kind = sd->fields[f].type->kind;
+            if (kind == TY_VOID || kind == TY_SLICE || kind == TY_MUT_SLICE) {
+                diag_push(diags, DIAG_ERROR, sd->fields[f].loc, "E_TYPE_FIELD",
+                          "Struct fields cannot contain void or slices", NULL);
+                return false;
+            }
+            for (int j = 0; j < f; j++) {
+                if (strcmp(sd->fields[f].name, sd->fields[j].name) == 0) {
+                    diag_push(diags, DIAG_ERROR, sd->fields[f].loc, "E_TYPE_DUPLICATE",
+                              "Duplicate struct field", sd->fields[f].name);
+                    return false;
+                }
+            }
             if (!resolve_type(&tc, sd->fields[f].type, sd->fields[f].loc)) return false;
         }
     }
@@ -648,22 +761,44 @@ bool typecheck_program(Arena *arena, Program *prog, DiagList *diags) {
     }
     for (int i = 0; i < prog->func_count; i++) {
         FuncDecl *fn = prog->funcs[i];
+        for (int j = 0; j < i; j++) {
+            if (strcmp(fn->name, prog->funcs[j]->name) == 0) {
+                diag_push(diags, DIAG_ERROR, fn->loc, "E_TYPE_DUPLICATE", "Duplicate function name", fn->name);
+                return false;
+            }
+        }
+        if (fn->ret_type->kind == TY_SLICE || fn->ret_type->kind == TY_MUT_SLICE) {
+            diag_push(diags, DIAG_ERROR, fn->loc, "E_TYPE_SLICE_ALIAS",
+                      "Functions cannot return slices", NULL);
+            return false;
+        }
+        if (strcmp(fn->name, "main") == 0 &&
+            (fn->param_count != 0 || (fn->ret_type->kind != TY_I64 && fn->ret_type->kind != TY_VOID))) {
+            diag_push(diags, DIAG_ERROR, fn->loc, "E_TYPE_MAIN",
+                      "main must take no parameters and return i64 or void", NULL);
+            return false;
+        }
         tc.cur_func = fn;
         tc.scope = NULL;
         if (!resolve_type(&tc, fn->ret_type, fn->loc)) return false;
         for (int p = 0; p < fn->param_count; p++) {
+            if (fn->params[p].type->kind == TY_VOID || lookup_var(&tc, fn->params[p].name)) {
+                diag_push(diags, DIAG_ERROR, fn->params[p].loc, "E_TYPE_PARAM",
+                          "Parameter must have a value type and a unique name", fn->params[p].name);
+                return false;
+            }
             if (!resolve_type(&tc, fn->params[p].type, fn->params[p].loc)) return false;
-            push_var(&tc, fn->params[p].name, fn->params[p].type, false);
+            push_var(&tc, fn->params[p].name, fn->params[p].type, true);
         }
         for (int r = 0; r < fn->req_count; r++) {
-            Type *rt = tc_expr(&tc, fn->requires_clauses[r]);
+            Type *rt = tc_contract_expr(&tc, fn->requires_clauses[r]);
             if (!rt || rt->kind != TY_BOOL) {
                 diag_push(diags, DIAG_ERROR, fn->requires_clauses[r]->loc, "E_TYPE_REQ", "requires clause must be bool", NULL);
                 return false;
             }
         }
         if (fn->decreases) {
-            Type *dt = tc_expr(&tc, fn->decreases);
+            Type *dt = tc_contract_expr(&tc, fn->decreases);
             if (!dt || !is_int_type(dt) || !is_termination_metric(fn->decreases)) {
                 diag_push(diags, DIAG_ERROR, fn->decreases->loc, "E_TYPE_DEC", "Function decreases metric must be an integer expression over parameters", NULL);
                 return false;
@@ -671,7 +806,7 @@ bool typecheck_program(Arena *arena, Program *prog, DiagList *diags) {
         }
         tc.allow_result = true;
         for (int e = 0; e < fn->ens_count; e++) {
-            Type *et = tc_expr(&tc, fn->ensures_clauses[e]);
+            Type *et = tc_contract_expr(&tc, fn->ensures_clauses[e]);
             if (!et || et->kind != TY_BOOL) {
                 diag_push(diags, DIAG_ERROR, fn->ensures_clauses[e]->loc, "E_TYPE_ENS", "ensures clause must be bool", NULL);
                 return false;
