@@ -1,108 +1,72 @@
-# z programming language
+# z
 
-z is a statically typed language with Python-like syntax. Its compiler checks
-contracts, integer arithmetic, slice bounds and ownership before emitting C11.
-Clang turns the generated C into a native executable. The compiler can also
-report proof results and diagnostics as JSON for editors, CI and AI agents.
+## What is z?
 
-## Install or update
+z is a statically typed programming language with Python-like syntax that
+compiles to native code. You can write contracts alongside your functions
+and have the compiler prove them before the program runs. It also checks
+for integer overflow, division by zero, out-of-bounds slice access and
+ownership errors.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/kaeinmotion/Z/main/tools/install.sh | sh
-```
+## How to write z
 
-The installer downloads the latest
-[nightly build](https://github.com/kaeinmotion/z/releases/tag/nightly)
-for Linux x86_64 or macOS arm64. If a matching package is unavailable, it
-builds from source using Git, Make and Clang.
-
-The installer puts `z` in `~/.local/bin` and updates your shell profile if
-needed. Open a new shell to pick up any change to `PATH`. With a prebuilt
-package, you can verify programs without Clang. Building a native executable
-requires `clang` on `PATH`.
-
-## Verify and run a program
-
-Save this as `example.z`.
+Use spaces for indentation and declare each parameter and return type.
+This example inverts an 8-bit color channel. Save it as `invert.z`.
 
 ```python
 @pure
-def absolute(x: i64) -> i64:
-    requires x >= -9223372036854775807
-    ensures result >= 0
-    if x < 0:
-        return -x
-    return x
+def invert(channel: i64) -> i64:
+    requires 0 <= channel and channel <= 255
+    ensures 0 <= result and result <= 255
+    return 255 - channel
 
 def main() -> i64:
-    print(absolute(-42))
+    print(invert(64))
     return 0
 ```
 
-`requires` excludes the smallest signed 64-bit integer because its absolute
-value would overflow. The compiler checks that callers meet this condition
-and that both return paths satisfy `ensures`.
+`@pure` marks a function with no side effects. The compiler checks that
+callers meet the `requires` condition and that the function satisfies
+`ensures` for every allowed input.
 
 ```sh
-z example.z --verify-only --json
-z example.z -o example --json
-./example
+z invert.z -o invert --json
+./invert
 ```
 
-The compiler reports `"status": "proven"` and the program prints `42`.
-Without the `requires` line, verification fails with `E_PROOF_OVERFLOW`.
-The JSON diagnostic shows the range of possible values for `x` at `return -x`.
+The program prints `191`. Change the call to `invert(256)` and the compiler
+rejects it with `E_PROOF_PRECOND` because the input exceeds 255.
 
-For a larger example, [binary search](tests/valid_binary_search.z) uses a
-loop invariant to prove each array access is in bounds and a `decreases`
-clause to prove termination.
-
-## Inspect the compiler output
-
-| Command | Output |
-| --- | --- |
-| `z example.z --ast-json --json` | JSON summary of types and function signatures |
-| `z example.z --emit-c example.c --json` | Generated C11 source |
-| `z example.z --emit-smt2 example.smt2 --verify-only --json` | Supported verification conditions in SMT-LIB 2 format |
-
-## Build and test from source
-
-Run these commands from the repository root with Make and Clang installed.
-The test suites also use Python 3 and Git.
-
-```sh
-make                      # Build the seed compiler, ./zc
-make bootstrap-compiler   # Build the compiler written in z, ./zbootstrap
-make test                 # Test verification, code generation and installation
-make selfhost-check       # Compare generated C across stages 2, 3 and 4
-```
-
-## Compiler status
-
-The installed `z` command runs `zc`, the C seed compiler. It provides the full
-verifier, JSON diagnostics and SMT-LIB export. The compiler written in z,
-`zbootstrap`, can compile its own source. Its initial build still uses `zc`,
-and native programs depend on the C runtime.
+## z architecture
 
 ```text
-bootstrap/composed_main.z + imports
-    │  zexport
-    ▼
-bootstrap/selfhost.z
-    │  zc + Clang
-    ▼
-zbootstrap (stage 1) ──► stage 2 ──► stage 3 ──► stage 4 C source
+z source → Lexer and parser → Type checker → Prover
+                                               ├─ JSON proof results and diagnostics
+                                               └─ C11 → Clang → Native executable
 ```
 
-Two other compiler components are under development in z. The
-[scalar verifier](bootstrap/scalar_verify.z) now uses a syntax tree to
-preserve operator precedence and grouping. The experimental
-[SMT exporter](bootstrap/smt2_expr.z) handles nested calls, array indexes
-and field access within expressions. The `--emit-smt2` command still uses
-the C seed to process whole programs.
+The prover tracks numeric ranges and relationships between variables.
+It uses loop invariants to check bounds, decreasing values to prove
+termination and ownership rules to track allocated slices.
 
-See the [self-hosting guide](docs/self-hosting.md) for build steps and the
-[compiler migration inventory](docs/compiler-migration.md) for remaining
-differences between the two compilers.
+The `z` command runs `zc`, the C seed compiler. A second compiler,
+`zbootstrap`, is written in z and can compile its own source. The
+[bootstrap process](docs/self-hosting.md) still uses `zc` for the first
+build and a C runtime for native programs.
 
-[Project goals](docs/mission.md) · [Compiler hardening](docs/hardening.md) · [Benchmarks against C and Rust](benchmarks/apps/README.md)
+## Performance comparison
+
+The table shows median execution times across seven runs on an Apple M1
+with macOS 15.1, Apple Clang 16.0.0 and Rust 1.100.1. Lower is faster.
+
+| Workload | z (zc) | z (zbootstrap) | C | Rust |
+| --- | ---: | ---: | ---: | ---: |
+| Count primes through 200,000 | 78.30 ms | 77.95 ms | 78.27 ms | 78.40 ms |
+| Histogram of 2 million pixels | 4.93 ms | 5.18 ms | 4.86 ms | 4.97 ms |
+| Minimum path on a 512 × 512 grid, 32 repetitions | 13.33 ms | 13.29 ms | 13.36 ms | 13.42 ms |
+
+Every run matched an independent reference. Timing includes process startup
+and output capture. Compilation is measured separately. Small differences
+on one machine can reflect run-to-run variation.
+
+[Benchmark methodology and reproduction steps](benchmarks/apps/README.md) · [Raw timings](benchmarks/apps/results-macos-arm64.json)
