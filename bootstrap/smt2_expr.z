@@ -272,6 +272,61 @@ def smt_find_len_arg(source: slice[i64], tokens: slice[i64], count: i64, first: 
     result[1] = arg_end
     return True
 
+@pure
+def smt_is_len_name(source: slice[i64], tokens: slice[i64], count: i64, first: i64) -> bool:
+    if count < 3 or count > len(source) or count > len(tokens):
+        return False
+    if first < 0 or first > count - 3:
+        return False
+    return smt_mark(tokens, first) == 1 and token_length(source, count, first) == 3 and smt_byte(source, first) == 108 and smt_byte(source, first + 1) == 101 and smt_byte(source, first + 2) == 110
+
+def smt_find_call(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, parts: mut slice[i64]) -> i64:
+    requires count >= 0 and count <= 4096 and count <= len(source) and count <= len(tokens)
+    requires first >= 0 and first < count and first < last and last <= count
+    requires len(parts) >= 8194
+    requires len(parts) >= count * 2 + 2
+    if smt_mark(tokens, first) != 1:
+        return -1
+    name_end: i64 = token_end(source, count, first)
+    open: i64 = smt_next_token(tokens, count, name_end, last)
+    if name_end <= first or open >= last or smt_byte(source, open) != 40:
+        return -1
+    close: i64 = -1
+    for pos in range(0, count):
+        if pos > open and pos < last and close < 0:
+            b: i64 = smt_byte(source, pos)
+            if b == 40 or b == 34:
+                return -1
+            if b == 41:
+                close = pos
+    if close < 0 or close >= count:
+        return -1
+    if close >= last or smt_next_token(tokens, count, close + 1, last) != last:
+        return -1
+    parts[0] = open
+    parts[1] = close
+    argc: i64 = 0
+    arg_start: i64 = smt_next_token(tokens, count, open + 1, close)
+    if arg_start == close:
+        return 0
+    if arg_start > close:
+        return -1
+    for pos in range(0, count):
+        if pos > open and pos < close and smt_byte(source, pos) == 44:
+            if argc < 0 or argc >= 4096 or argc >= count or smt_next_token(tokens, count, arg_start, pos) != arg_start:
+                return -1
+            parts[2 + argc * 2] = arg_start
+            parts[3 + argc * 2] = pos
+            argc += 1
+            arg_start = smt_next_token(tokens, count, pos + 1, close)
+            if arg_start >= close:
+                return -1
+    if argc < 0 or argc >= 4096 or argc >= count or smt_next_token(tokens, count, arg_start, close) != arg_start:
+        return -1
+    parts[2 + argc * 2] = arg_start
+    parts[3 + argc * 2] = close
+    return argc + 1
+
 def smt_emit_operator(output: i64, source: slice[i64], split: i64, width: i64, op: i64) -> bool:
     if op == 1:
         return file_write_str(output, "(or ")
@@ -436,7 +491,7 @@ def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i6
                     else:
                         valid = False
                     free_slice(field_data)
-                elif split < 0 and first_token >= 0 and first_token < count and after_atom < end and smt_byte(source, after_atom) == 40:
+                elif split < 0 and first_token >= 0 and first_token < count and after_atom < end and smt_byte(source, after_atom) == 40 and smt_is_len_name(source, tokens, count, first_token):
                     length_data: mut slice[i64] = alloc_i64(2)
                     has_length: bool = smt_find_len_arg(source, tokens, count, first_token, end, length_data)
                     arg_start: i64 = length_data[0]
@@ -450,6 +505,42 @@ def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i6
                     else:
                         valid = False
                     free_slice(length_data)
+                elif split < 0 and first_token >= 0 and first_token < count and after_atom < end and smt_byte(source, after_atom) == 40 and not smt_is_len_name(source, tokens, count, first_token):
+                    parts: mut slice[i64] = alloc_i64(8194)
+                    argc: i64 = smt_find_call(source, tokens, count, first_token, end, parts)
+                    open: i64 = parts[0]
+                    if argc < 0 or argc > count:
+                        valid = False
+                    else:
+                        valid = file_write_byte(output, 40)
+                        for pos in range(0, count):
+                            if valid and pos >= first_token and pos < open:
+                                valid = file_write_byte(output, smt_byte(source, pos))
+                        if argc == 0:
+                            if valid:
+                                valid = file_write_byte(output, 41)
+                        elif valid and top <= len(tasks) - (2 * argc + 1):
+                            valid = file_write_byte(output, 32)
+                            if valid:
+                                tasks[top] = 2
+                                starts[top] = end
+                                ends[top] = end
+                                top += 1
+                                for call_step in range(0, count):
+                                    if valid and call_step < argc:
+                                        arg_index: i64 = argc - 1 - call_step
+                                        tasks[top] = 1
+                                        starts[top] = parts[2 + arg_index * 2]
+                                        ends[top] = parts[3 + arg_index * 2]
+                                        top += 1
+                                        if arg_index > 0:
+                                            tasks[top] = 3
+                                            starts[top] = 0
+                                            ends[top] = 0
+                                            top += 1
+                        elif valid:
+                            valid = False
+                    free_slice(parts)
                 elif split < 0 and first_token >= 0 and first_token < count and (smt_byte(source, first_token) == 43 or smt_byte(source, first_token) == 45 or smt_not_at(source, tokens, count, first_token)):
                     after: i64 = token_end(source, count, first_token)
                     operand: i64 = smt_next_token(tokens, count, after, end)
