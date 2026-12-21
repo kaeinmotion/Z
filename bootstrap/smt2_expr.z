@@ -166,6 +166,42 @@ def smt_next_token(tokens: slice[i64], count: i64, first: i64, last: i64) -> i64
             return pos
     return last
 
+def smt_find_index(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, result: mut slice[i64]) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > count or len(result) < 2:
+        return False
+    result[0] = -1
+    result[1] = -1
+    base_end: i64 = token_end(source, count, first)
+    open: i64 = smt_next_token(tokens, count, base_end, last)
+    if base_end <= first or open >= last or smt_byte(source, open) != 91:
+        return False
+    close: i64 = -1
+    in_string: bool = False
+    escaped: bool = False
+    for pos in range(0, count):
+        if pos > open and pos < last and close < 0:
+            b: i64 = smt_byte(source, pos)
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif b == 92:
+                    escaped = True
+                elif b == 34:
+                    in_string = False
+            elif b == 34:
+                in_string = True
+            elif b == 91:
+                return False
+            elif b == 93:
+                close = pos
+    if close < 0 or close >= last or close <= open + 1 or in_string:
+        return False
+    if smt_next_token(tokens, count, close + 1, last) != last:
+        return False
+    result[0] = open
+    result[1] = close
+    return True
+
 def smt_emit_operator(output: i64, source: slice[i64], split: i64, width: i64, op: i64) -> bool:
     if op == 1:
         return file_write_str(output, "(or ")
@@ -229,6 +265,11 @@ def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i6
                     valid = False
                 split: i64 = split_data[0]
                 width: i64 = split_data[1]
+                initial_atom_end: i64 = -1
+                after_atom: i64 = end
+                if first_token >= 0 and first_token < count:
+                    initial_atom_end = token_end(source, count, first_token)
+                    after_atom = smt_next_token(tokens, count, initial_atom_end, end)
                 if not split_ok or first_token < start or first_token >= end:
                     valid = False
                 elif split >= 0 and split < end and (width == 1 or width == 2 or width == 3):
@@ -274,6 +315,34 @@ def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i6
                         starts[top] = inner
                         ends[top] = close
                         top += 1
+                elif split < 0 and first_token >= 0 and first_token < count and after_atom < end and smt_byte(source, after_atom) == 91:
+                    index_data: mut slice[i64] = alloc_i64(2)
+                    indexed: bool = smt_find_index(source, tokens, count, first_token, end, index_data)
+                    open: i64 = index_data[0]
+                    close: i64 = index_data[1]
+                    index_start: i64 = smt_next_token(tokens, count, open + 1, close)
+                    if indexed and index_start < close and top <= len(tasks) - 4:
+                        valid = file_write_str(output, "(select ")
+                        if valid:
+                            tasks[top] = 2
+                            starts[top] = end
+                            ends[top] = end
+                            top += 1
+                            tasks[top] = 1
+                            starts[top] = index_start
+                            ends[top] = close
+                            top += 1
+                            tasks[top] = 3
+                            starts[top] = 0
+                            ends[top] = 0
+                            top += 1
+                            tasks[top] = 1
+                            starts[top] = start
+                            ends[top] = open
+                            top += 1
+                    else:
+                        valid = False
+                    free_slice(index_data)
                 elif split < 0 and first_token >= 0 and first_token < count and (smt_byte(source, first_token) == 43 or smt_byte(source, first_token) == 45 or smt_not_at(source, tokens, count, first_token)):
                     after: i64 = token_end(source, count, first_token)
                     operand: i64 = smt_next_token(tokens, count, after, end)
