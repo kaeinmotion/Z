@@ -31,8 +31,7 @@ PATH="$tmp/bin:$PATH" Z_INSTALL_PREFIX="$tmp/install" Z_BIN_DIR="$tmp/user-bin" 
     sh "$repo/tools/install.sh" >/dev/null
 
 result=$(cd / && "$tmp/user-bin/z" sample.z -o sample --json)
-install_path=$(CDPATH= cd -- "$tmp/install" && pwd)
-expected=$(printf 'cwd=%s\narg=sample.z' "$install_path")
+expected=$(printf 'cwd=/\narg=sample.z')
 if [ "$result" != "$expected" ]; then
     printf 'unexpected launcher output\nexpected:\n%s\nactual:\n%s\n' "$expected" "$result" >&2
     exit 1
@@ -42,4 +41,17 @@ test -f "$tmp/install/runtime/z_rt.h"
 HOME="$tmp/home" SHELL=/bin/zsh Z_INSTALL_PREFIX="$tmp/default-install" \
     PATH="$tmp/bin:$PATH" sh "$repo/tools/install.sh" >/dev/null
 grep -Fq 'export PATH="$HOME/.local/bin:$PATH"' "$tmp/home/.zshrc"
+
+mkdir -p "$tmp/real-home"
+HOME="$tmp/real-home" Z_REPOSITORY="file://$repo" Z_INSTALL_PREFIX="$tmp/real-install" \
+    Z_BIN_DIR="$tmp/real-bin" sh "$repo/tools/install.sh" > "$tmp/install.log"
+cat > "$tmp/install-probe.z" <<'EOF'
+def main() -> i64:
+    return 42
+EOF
+(cd "$tmp" && "$tmp/real-bin/z" install-probe.z -o install-probe --json > "$tmp/install.json")
+grep -q '"status": "proven"' "$tmp/install.json"
+probe_status=0
+(cd "$tmp" && ./install-probe) || probe_status=$?
+test "$probe_status" -eq 42
 printf 'installer integration test passed\n'
