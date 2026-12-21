@@ -2,17 +2,22 @@
 """Build equivalent applications and check every run against independent oracles."""
 import argparse
 import json
+import platform
 from pathlib import Path
 import random
 import shutil
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
 APPS = Path(__file__).resolve().parent
 NAMES = ("prime_count", "histogram", "grid_path")
+CLANG_FLAGS = ("-std=c11", "-D_DEFAULT_SOURCE", "-O3", "-march=native",
+               "-flto=thin", "-Wno-parentheses-equality", "-Iruntime")
+RUST_FLAGS = ("-C", "opt-level=3", "-C", "target-cpu=native", "-C", "lto=thin")
 
 
 def reference(name):
@@ -51,6 +56,60 @@ def run(args, timeout=120):
     return result.stdout, elapsed
 
 
+def first_version_line(command):
+    try:
+        result = subprocess.run([command, "--version"], cwd=ROOT, capture_output=True,
+                                text=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode:
+        return None
+    output = (result.stdout or result.stderr).strip()
+    return output.splitlines()[0] if output else None
+
+
+def repository_revision():
+    try:
+        result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
+                                text=True, timeout=10, check=False)
+        revision = result.stdout.strip() if result.returncode == 0 else None
+        dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT,
+                               capture_output=True, text=True, timeout=10, check=False)
+        return {"revision": revision, "dirty": bool(dirty.stdout.strip()) if dirty.returncode == 0 else None}
+    except (OSError, subprocess.TimeoutExpired):
+        return {"revision": None, "dirty": None}
+
+
+def run_metadata(runs, rustc):
+    clang = shutil.which("clang") or "clang"
+    return {
+        "platform": {
+            "system": platform.system(),
+            "release": platform.release(),
+            "machine": platform.machine(),
+            "python": sys.version.split()[0],
+        },
+        "tools": {
+            "clang": {"path": clang, "version": first_version_line(clang)},
+            "rustc": {"path": rustc, "version": first_version_line(rustc)},
+            "z_revision": repository_revision(),
+        },
+        "commands": {
+            "templates": {
+                "z_seed": ["./zc", "<source.z>", "--emit-c", "<generated.c>", "--json"],
+                "z_selfhost": ["./zbootstrap", "<source.z>", "<generated.c>"],
+                "z_native_compile": ["clang", *CLANG_FLAGS, "<generated.c>", "-o", "<binary>"],
+                "C": ["clang", *CLANG_FLAGS, "<source.c>", "-o", "<binary>"],
+                "Rust": [rustc, *RUST_FLAGS, "<source.rs>", "-o", "<binary>"],
+            },
+            "clang_flags": list(CLANG_FLAGS),
+            "rust_flags": list(RUST_FLAGS),
+            "timing": "one correctness run, then the requested timed runs per implementation; timed order is seeded and shuffled",
+        },
+        "runs": runs,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=7)
@@ -61,8 +120,7 @@ def main():
     rustc = shutil.which("rustc") or str(Path.home() / ".cargo/bin/rustc")
     if not (ROOT / "zc").exists() or not (ROOT / "zbootstrap").exists():
         raise SystemExit("Run make bootstrap-compiler first.")
-    clang = ["clang", "-std=c11", "-D_DEFAULT_SOURCE", "-O3", "-march=native",
-             "-flto=thin", "-Wno-parentheses-equality", "-Iruntime"]
+    clang = ["clang", *CLANG_FLAGS]
     results = {}
     rng = random.Random(42)
     with tempfile.TemporaryDirectory(prefix="z-app-comparison-") as directory:
@@ -86,8 +144,7 @@ def main():
                 elif language == "C":
                     run([*clang, APPS / f"{name}.c", "-o", binary])
                 else:
-                    run([rustc, "-C", "opt-level=3", "-C", "target-cpu=native",
-                         "-C", "lto=thin", APPS / f"{name}.rs", "-o", binary])
+                    run([rustc, *RUST_FLAGS, APPS / f"{name}.rs", "-o", binary])
                 build_times[language] = time.perf_counter() - start
                 binaries[language] = binary
                 output, _ = run([binary])
@@ -109,7 +166,7 @@ def main():
                 "median_run_seconds": {k: statistics.median(v) for k, v in samples.items()},
                 "samples_seconds": samples,
             }
-    report = {"runs": args.runs, "applications": results}
+    report = {"metadata": run_metadata(args.runs, rustc), "applications": results}
     encoded = json.dumps(report, indent=2)
     if args.output:
         args.output.write_text(encoded + "\n")
