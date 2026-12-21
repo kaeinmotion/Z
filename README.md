@@ -1,54 +1,104 @@
-# z (`zc`)
+z programming language
+======================
 
-**z** is an AI-agent-native, deterministic, formally verified programming language written in C11 with Python-like syntax and C/LLVM `-O3` native performance.
+z is a statically verified programming language with Python-like syntax.
+The compiler checks supported safety and contract obligations and emits C11
+for native compilation. The z-written compiler can compile its own source.
 
-## Why z?
-- **Built for AI Agents, Not Humans**:
-  - Deterministic semantics (no undefined behavior, no implicit allocations, no GC, no tabs).
-  - Machine-readable JSON proof certificates & counterexamples (`--json`).
-- **Compile-Time Safety and Contract Proofs**:
-  - Built-in **Difference-Bound Matrix (DBM) + 128-bit Interval Formal Prover** (`src/prover.c`).
-  - Proves supported **array/slice bounds**, **integer overflow**, **division by zero**, **`requires`/`ensures` contracts**, **loop `invariant`s**, **loop and recursive-function `decreases` metrics**, and **`assert`ions** before emitting code.
-  - Rejects unprovable programs with structured diagnostics and counterexample ranges when the prover can derive them.
-- **Zero-Overhead Native Performance**:
-  - Once its supported safety and contract obligations are proven, **z** emits `restrict`-qualified C11 with `__builtin_assume(...)` hints from proven invariants and compiles with `clang -O3 -march=native -flto`.
+Quick Start
+-----------
 
-## Quick Start
+* Build the compiler with `make`.
+* Verify a program with `./zc tests/valid_binary_search.z --verify-only --json`.
+* Compile a program with `./zc tests/valid_binary_search.z -o bsearch --json`.
+* Run the test suite with `make test`.
+* Build the self-hosted compiler with `make bootstrap-compiler`.
 
-```bash
-# Build the compiler
-make
+Builds require Clang and Make. The test and bootstrap tools also use Python 3.
+The benchmark suite uses Rust when running the Rust implementations.
 
-# Run positive + negative proof test suite
-make test
+Essential Documentation
+-----------------------
 
-# Run benchmarks (z vs C -O3, plus Rust source)
-make bench
+* [Self-hosting](docs/self-hosting.md) covers the bootstrap procedure and compiler scope.
+* [Hardening](docs/hardening.md) describes verification checks and implementation limits.
+* [Agent guidance](AGENTS.md) documents z syntax, contracts and ownership rules.
+* [Core compiler](bootstrap/CORE_COMPILER.md) describes the historical scalar compiler.
 
-# Compile & verify with JSON proof certificate
-./zc tests/valid_binary_search.z -o bsearch --json
-./bsearch
+Who Are You?
+============
+
+* z Programmer
+* Compiler Developer
+* Verification Engineer
+* Performance Engineer
+* AI Coding Assistant
+
+For Specific Users
+==================
+
+z Programmer
+------------
+
+Source files use the `.z` extension. The compiler accepts `--json` for
+machine-readable diagnostics and proof results.
+
+```sh
+./zc program.z --verify-only --json
+./zc program.z -o program --json
+./zc program.z --emit-c program.c --json
 ```
 
-## Bootstrap development
+Use `requires` and `ensures` for function contracts, `invariant` for loop
+properties, and `decreases` for termination metrics. Examples are in
+[tests](tests/).
 
-```bash
-make bootstrap-compiler
-./zbootstrap tests/bootstrap_executable.z /tmp/example.c
-clang -std=c11 -D_DEFAULT_SOURCE -Iruntime /tmp/example.c -o /tmp/example
-make core-selfhost-check
+Compiler Developer
+-----------------
+
+The seed compiler is in [src](src/). The z compiler is developed in
+[bootstrap](bootstrap/), with its standalone source in
+[bootstrap/selfhost.z](bootstrap/selfhost.z). The native runtime is in
+[runtime](runtime/).
+
+After changing the modular compiler, regenerate the standalone source and
+check the bootstrap.
+
+```sh
+python3 tools/export_selfhost.py
+make composed-check
 make selfhost-check
 ```
 
-The compiler is implemented in z and can compile its own source to C.
-The C implementation of `zc` provides the initial seed. The generated
-programs use the C runtime in `runtime/z_rt.h`.
+Verification Engineer
+---------------------
 
-`make selfhost-check` builds successive compiler stages, compares their
-generated C, and checks positive and negative programs. The checked-in
-`bootstrap/selfhost.z` is generated from the modular sources with
-`python3 tools/export_selfhost.py`. See [self-hosting](docs/self-hosting.md)
-for the bootstrap procedure and current scope.
+Run the proof tests and sanitizer checks.
 
-`make core-selfhost-check` separately tests the historical scalar compiler.
-See [core compiler limitations](bootstrap/CORE_COMPILER.md).
+```sh
+make test
+make hardening-check
+make verify-san
+make verify-smt
+```
+
+Performance Engineer
+--------------------
+
+The [benchmarks](benchmarks/) directory contains z, C and Rust comparisons.
+The [application comparisons](benchmarks/apps/README.md) include independent
+output checks and recorded timings.
+
+```sh
+make bench
+make bootstrap-compiler
+python3 benchmarks/apps/verify_cases.py
+python3 benchmarks/apps/compare.py --runs 7
+```
+
+AI Coding Assistant
+-------------------
+
+Read [AGENTS.md](AGENTS.md) before editing z code. Use `--json` to inspect
+proof results and diagnostics. When changing the compiler, run the
+self-host check as well as the relevant tests.
