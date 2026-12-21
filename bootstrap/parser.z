@@ -94,7 +94,7 @@ def parse_return_literal_between(source: slice[i64], tokens: slice[i64], byte_co
                 expression_start = cursor
                 expression_end = token_end(source, byte_count, cursor)
                 state = 8
-            elif tokens[cursor] == 3 and source[cursor] == 45:
+            elif tokens[cursor] == 3 and (source[cursor] == 43 or source[cursor] == 45):
                 sign_start = cursor
                 state = 7
             else:

@@ -181,8 +181,8 @@ echo "PASS: valid_bootstrap_program_index (functions=$OUT)"
 
 ./zc tests/valid_bootstrap_return.z -o tests/bin/bootstrap_return --json > tests/bin/bootstrap_return.json
 OUT=$(./tests/bin/bootstrap_return | tr '\n' ' ')
-if [ "$OUT" != "true 63 70 false true 31 33 true 31 33 true 67 69 true 37 42 " ]; then
-    echo "FAIL: valid_bootstrap_return output was '$OUT', expected 'true 63 70 false true 31 33 true 31 33 true 67 69 true 37 42 '"
+if [ "$OUT" != "true 63 70 false true 31 33 true 31 33 true 31 33 true 67 69 true 37 42 " ]; then
+    echo "FAIL: valid_bootstrap_return output was '$OUT', expected 'true 63 70 false true 31 33 true 31 33 true 31 33 true 67 69 true 37 42 '"
     exit 1
 fi
 echo "PASS: valid_bootstrap_return (literal span=$OUT)"
