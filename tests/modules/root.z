@@ -1,0 +1,7 @@
+import "nested/leaf.z"
+import "nested/shared.z"
+def root() -> i64:
+    return leaf()
+
+def main() -> i64:
+    return root()

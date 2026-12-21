@@ -2,43 +2,548 @@ import "io.z"
 import "lexer.z"
 import "parser.z"
 import "emitter.z"
+import "program.z"
+import "typecheck.z"
+import "locals.z"
+import "module_loader.z"
+import "counter_loop.z"
+import "constant.z"
+import "decorators.z"
+import "branches.z"
+import "general_scalar.z"
+import "calls.z"
+import "structured.z"
+import "decrement_loop.z"
+import "cli_main.z"
+import "recursive_contract.z"
+import "slice_source.z"
+import "io_loop.z"
+import "typed_calls.z"
+import "typed_range.z"
+import "typed_structured.z"
+import "nested_structured.z"
+import "typed_scalar_range.z"
+import "typed_while.z"
+import "typed_search.z"
+import "relational_contract.z"
+
+# Decorators belong to the following function, not the preceding body.
+def next_definition(source: slice[i64], tokens: slice[i64], definitions: slice[i64], count: i64, current: i64) -> i64:
+    if count < 0 or count > len(source) or count > len(tokens) or count > len(definitions) or current < 0 or current >= count:
+        return count
+    decorator: i64 = -1
+    for cursor in range(0, count):
+        if cursor > current and cursor >= 0 and cursor < len(source) and cursor < len(definitions):
+            if source[cursor] == 64 and cursor > 0 and scan_byte(source, count, cursor - 1) == 10:
+                decorator = cursor
+            if definitions[cursor] == 1:
+                if cursor < count - 1 and scan_byte(tokens, count, cursor + 1) == -4 and decorator > current:
+                    return decorator
+                return cursor
+    return count
+
+def report_rejected_function(source: slice[i64], count: i64, start: i64) -> void:
+    if count < 0 or count > len(source) or start < 0 or start >= count:
+        return
+    line: i64 = 1
+    for i in range(0, start):
+        if i < len(source) and source[i] == 10:
+            if line >= 0 and line < 1000000:
+                line += 1
+    print("rejected function at flattened line")
+    print(line)
+
+def has_scalar_contract(source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    header: mut slice[i64] = alloc_i64(13)
+    valid: bool = parse_signature(source, tokens, count, start, header)
+    found: bool = False
+    if valid:
+        if header[2] >= 1 and header[2] <= 2:
+            colon: bool = False
+            for i in range(0, until):
+                if i >= header[4] and i < count and i < len(tokens) and i < len(source) and tokens[i] > 0:
+                    if not colon:
+                        if source[i] != 58:
+                            break
+                        colon = True
+                    else:
+                        kind: i64 = statement_keyword(source, count, i)
+                        found = kind == 7 or kind == 8
+                        break
+    free_slice(header)
+    return found
+
+def has_slice_allocation(source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 9 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    for i in range(start, until):
+        if i >= 0 and i <= count - 9 and i < len(tokens) and i < len(source):
+            if tokens[i] == 1 and source[i] == 97:
+                if token_length(source, count, i) == 9:
+                    if source[i + 1] == 108 and source[i + 2] == 108 and source[i + 3] == 111 and source[i + 4] == 99 and source[i + 5] == 95 and source[i + 6] == 105 and source[i + 7] == 54 and source[i + 8] == 52:
+                        return True
+    return False
+
+def has_for_loop(source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 3 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    for i in range(start, until):
+        if i >= 0 and i <= count - 3 and i < len(source) and i < len(tokens):
+            if tokens[i] == 1 and source[i] == 102:
+                if token_length(source, count, i) == 3:
+                    if source[i + 1] == 111 and source[i + 2] == 114:
+                        return True
+    return False
+
+# Decorated functions may call only other decorated functions or len.
+# Reject indexed writes. Every decorated definition is checked in this pass.
+def verify_pure_definition(source: slice[i64], tokens: slice[i64], count: i64, definitions: slice[i64], start: i64, until: i64) -> bool:
+    if count < 2 or count > 1000000 or count > len(source) or count > len(tokens) or count > len(definitions) or start < 0 or start >= until or until > count:
+        return False
+    if start >= count - 1 or start >= len(tokens) - 1:
+        return False
+    if tokens[start + 1] != -4:
+        return True
+    header: mut slice[i64] = alloc_i64(517)
+    valid: bool = parse_signature(source, tokens, count, start, header)
+    if valid:
+        if header[3] < 0 or header[3] >= count or signature_word(source, count, header[3]) == 5:
+            valid = False
+        for p in range(0, 128):
+            if p < header[2]:
+                slot: i64 = 5 + p * 4
+                if slot >= 0 and slot < len(header) - 3:
+                    if signature_word(source, count, header[slot + 2]) == 5:
+                        valid = False
+                else:
+                    valid = False
+    signature_end: i64 = -1
+    if valid:
+        signature_end = header[4]
+    previous: i64 = -1
+    brackets: i64 = 0
+    after_index: bool = False
+    if valid:
+        for i in range(start, until):
+            if i >= signature_end and i < count and i < len(tokens) and i < len(source) and tokens[i] > 0:
+                if after_index:
+                    if source[i] == 61:
+                        if i >= count - 1 or i >= len(source) - 1:
+                            valid = False
+                        elif source[i + 1] != 61:
+                            valid = False
+                    elif source[i] == 43 or source[i] == 45 or source[i] == 42 or source[i] == 47 or source[i] == 37:
+                        if i >= 0 and i < count - 1 and i < len(source) - 1:
+                            if source[i + 1] == 61:
+                                valid = False
+                    after_index = False
+                if source[i] == 91:
+                    if brackets >= 0 and brackets < 1000:
+                        brackets += 1
+                    else:
+                        valid = False
+                elif source[i] == 93:
+                    if brackets <= 0 or brackets > 1000:
+                        valid = False
+                    else:
+                        brackets -= 1
+                        after_index = brackets == 0
+                if source[i] == 40 and previous >= 0:
+                    allowed: bool = False
+                    if previous < count:
+                        if statement_keyword(source, count, previous) != 0:
+                            allowed = True
+                        for word in range(1, 4):
+                            if expression_word(source, count, previous, word):
+                                allowed = True
+                        size: i64 = token_length(source, count, previous)
+                        if size == 3 and previous <= count - 3:
+                            allowed = source[previous] == 108 and source[previous + 1] == 101 and source[previous + 2] == 110
+                        for d in range(0, count):
+                            if d < start or d >= until:
+                                if d >= 0 and d < len(definitions) and d < len(tokens) - 1:
+                                    if definitions[d] != 1 or tokens[d + 1] != -4:
+                                        continue
+                                    if parse_signature(source, tokens, count, d, header):
+                                        allowed = allowed or same_name(source, previous, token_end(source, count, previous), header[0], header[1])
+                        if previous <= count - 4:
+                            if source[previous] == 112 and source[previous + 1] == 114 and source[previous + 2] == 105 and source[previous + 3] == 110:
+                                allowed = False
+                            if source[previous] == 102 and source[previous + 1] == 105 and source[previous + 2] == 108 and source[previous + 3] == 101:
+                                allowed = False
+                            if source[previous] == 97 and source[previous + 1] == 114 and source[previous + 2] == 103:
+                                allowed = False
+                            if source[previous] == 97 and source[previous + 1] == 108 and source[previous + 2] == 108 and source[previous + 3] == 111:
+                                allowed = False
+                            if source[previous] == 102 and source[previous + 1] == 114 and source[previous + 2] == 101 and source[previous + 3] == 101:
+                                allowed = False
+                    if not allowed:
+                        valid = False
+                if tokens[i] == 1:
+                    previous = i
+                else:
+                    previous = -1
+            if not valid:
+                break
+    if brackets != 0:
+        valid = False
+    free_slice(header)
+    return valid
+
+def process_decrement_function(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    header: mut slice[i64] = alloc_i64(13)
+    body: mut slice[i64] = alloc_i64(2)
+    valid: bool = parse_signature(source, tokens, count, start, header)
+    if valid:
+        if is_main_name(source, count, header[0], header[1]) and header[2] != 0:
+            valid = False
+    if valid:
+        valid = process_decrement_loop(-1, source, tokens, count, header, body, until)
+    if valid and output >= 0:
+        if is_main_name(source, count, header[0], header[1]):
+            valid = file_write_str(output, "int main(int argc, char **argv) { z_set_args(argc, argv); ")
+        else:
+            valid = write_signature(output, source, tokens, count, header)
+            if valid:
+                valid = file_write_str(output, " { ")
+        if valid:
+            valid = process_decrement_loop(output, source, tokens, count, header, body, until)
+        if valid:
+            valid = file_write_str(output, "}\n")
+    free_slice(body)
+    free_slice(header)
+    return valid
+
+def has_prior_definition(source: slice[i64], tokens: slice[i64], count: i64, definitions: slice[i64], start: i64, header: slice[i64]) -> bool:
+    requires count >= 0 and count <= len(source) and count <= len(tokens)
+    requires count <= len(definitions) and len(header) >= 13
+    candidate: mut slice[i64] = alloc_i64(517)
+    duplicate: bool = False
+    for cursor in range(0, count):
+        if cursor < start and definitions[cursor] == 1:
+            if cursor >= 0 and cursor < count:
+                if parse_signature(source, tokens, count, cursor, candidate):
+                    if same_name(source, header[0], header[1], candidate[0], candidate[1]):
+                        duplicate = True
+    free_slice(candidate)
+    return duplicate
+
+def unique_definition(source: slice[i64], tokens: slice[i64], count: i64, definitions: slice[i64], start: i64) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or count > len(definitions) or start < 0 or start >= count:
+        return False
+    header: mut slice[i64] = alloc_i64(517)
+    valid: bool = False
+    if start >= 0 and start <= count:
+        valid = parse_signature(source, tokens, count, start, header)
+    if valid:
+        valid = typed_binding_safe(source, count, header[0])
+    if valid:
+        if is_main_name(source, count, header[0], header[1]):
+            valid = header[2] == 0 and signature_word(source, count, header[3]) == 1
+    if valid:
+        for p in range(0, 128):
+            if p < header[2] and valid:
+                slot: i64 = 5 + p * 4
+                if slot < 0 or slot > len(header) - 4:
+                    valid = False
+                elif scalar_reserved(source, count, header[slot]):
+                    valid = False
+                else:
+                    for q in range(0, 128):
+                        if q < p:
+                            other: i64 = 5 + q * 4
+                            if other >= 0 and other < len(header) - 3:
+                                if same_name(source, header[slot], header[slot + 1], header[other], header[other + 1]):
+                                    valid = False
+    if valid:
+        valid = not has_prior_definition(source, tokens, count, definitions, start, header)
+    free_slice(header)
+    return valid
+
+def has_while_loop(source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    for i in range(start, until):
+        if i >= 0 and i < count and tokens[i] == 1 and source[i] == 119:
+            if statement_keyword(source, count, i) == 5:
+                return True
+    return False
+
+def process_general(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if has_while_loop(source, tokens, count, start, until):
+        if process_typed_search(-1, source, tokens, count, start, until):
+            if output < 0:
+                return True
+            return process_typed_search(output, source, tokens, count, start, until)
+        if process_typed_while(-1, source, tokens, count, start, until):
+            if output < 0:
+                return True
+            return process_typed_while(output, source, tokens, count, start, until)
+    if has_for_loop(source, tokens, count, start, until):
+        if process_typed_scalar_range(-1, source, tokens, count, start, until):
+            if output < 0:
+                return True
+            return process_typed_scalar_range(output, source, tokens, count, start, until)
+        if process_typed_range(-1, source, tokens, count, start, until):
+            if output < 0:
+                return True
+            return process_typed_range(output, source, tokens, count, start, until)
+    if process_io_loop(-1, source, tokens, count, start, until):
+        if output < 0:
+            return True
+        return process_io_loop(output, source, tokens, count, start, until)
+    if has_slice_allocation(source, tokens, count, start, until):
+        if process_slice_source(-1, source, tokens, count, start, until):
+            if output < 0:
+                return True
+            return process_slice_source(output, source, tokens, count, start, until)
+    if has_scalar_contract(source, tokens, count, start, until):
+        if process_relational_function(-1, source, tokens, count, start, until):
+            if output < 0:
+                return True
+            return process_relational_function(output, source, tokens, count, start, until)
+        if process_countdown_scalar(-1, source, tokens, count, start, until):
+            if output < 0:
+                return True
+            return process_countdown_scalar(output, source, tokens, count, start, until)
+        if process_contracted_scalar(-1, source, tokens, count, start, until):
+            if output < 0:
+                return True
+            return process_contracted_scalar(output, source, tokens, count, start, until)
+    if process_cli_main(-1, source, tokens, count, start, until):
+        if output < 0:
+            return True
+        return process_cli_main(output, source, tokens, count, start, until)
+    if process_scalar_function(-1, source, tokens, count, start, until):
+        if output < 0:
+            return True
+        return process_scalar_function(output, source, tokens, count, start, until)
+    if process_call_function(-1, source, tokens, count, start, until):
+        if output < 0:
+            return True
+        return process_call_function(output, source, tokens, count, start, until)
+    if process_structured_function(-1, source, tokens, count, start, until):
+        if output < 0:
+            return True
+        return process_structured_function(output, source, tokens, count, start, until)
+    if process_decrement_function(-1, source, tokens, count, start, until):
+        if output < 0:
+            return True
+        return process_decrement_function(output, source, tokens, count, start, until)
+    if process_typed_function(-1, source, tokens, count, start, until):
+        if output < 0:
+            return True
+        return process_typed_function(output, source, tokens, count, start, until)
+    if process_typed_structured(-1, source, tokens, count, start, until):
+        if output < 0:
+            return True
+        return process_typed_structured(output, source, tokens, count, start, until)
+    if process_nested_structured(-1, source, tokens, count, start, until):
+        if output < 0:
+            return True
+        return process_nested_structured(output, source, tokens, count, start, until)
+    return False
+
+def validate_function(source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64, header: mut slice[i64], body: mut slice[i64]) -> bool:
+    requires count >= 0 and count <= len(source) and count <= len(tokens)
+    requires len(header) >= 13 and len(body) >= 2
+    if start < 0 or start >= until or until > count:
+        return False
+    parsed: bool = False
+    if count >= 0 and count <= len(source) and count <= len(tokens) and len(header) >= 13 and start >= 0 and start < count:
+        parsed = parse_function_header_at(source, tokens, count, start, header)
+    if parsed:
+        found: bool = False
+        if count >= 0 and count <= len(source) and count <= len(tokens) and start >= 0 and start <= count and until >= start and until <= count and len(body) >= 2:
+            found = parse_return_literal_between(source, tokens, count, start, until, body)
+        if not found:
+            found = locate_return_expression(source, tokens, count, start, until, body)
+        if found:
+            if check_i64_function(source, tokens, count, header, body, until):
+                return True
+            if process_locals(-1, source, tokens, count, header, body, until):
+                return True
+            if process_counter_loop(-1, source, tokens, count, header, body, until):
+                return True
+            if check_constant_function(source, tokens, count, header, body, until):
+                return True
+            if process_branch(-1, source, tokens, count, header, body, until):
+                return True
+    return process_general(-1, source, tokens, count, start, until)
+
+def validate_source(source: slice[i64], tokens: slice[i64], count: i64, definitions: slice[i64], header: mut slice[i64], body: mut slice[i64]) -> bool:
+    requires count >= 0 and count <= len(source)
+    requires count <= len(tokens) and count <= len(definitions)
+    requires len(header) >= 13 and len(body) >= 2
+    seen: bool = False
+    for cursor in range(0, count):
+        if definitions[cursor] == 1:
+            seen = True
+            until: i64 = next_definition(source, tokens, definitions, count, cursor)
+            if not unique_definition(source, tokens, count, definitions, cursor):
+                report_rejected_function(source, count, cursor)
+                return False
+            if not verify_pure_definition(source, tokens, count, definitions, cursor, until):
+                report_rejected_function(source, count, cursor)
+                return False
+            if not validate_function(source, tokens, count, cursor, until, header, body):
+                report_rejected_function(source, count, cursor)
+                return False
+        elif not seen and tokens[cursor] != 0:
+            return False
+    return seen
 
 def inspect_source(source_path: str, output_path: str) -> bool:
-    source: mut slice[i64] = alloc_i64(65536)
-    count: i64 = read_prefix(source_path, source)
-    tokens: mut slice[i64] = alloc_i64(65536)
-    header: mut slice[i64] = alloc_i64(9)
+    input_handle: i64 = file_open(source_path)
+    if input_handle < 0:
+        return False
+    existing_output: i64 = file_open(output_path)
+    same_file: bool = existing_output >= 0 and file_same(input_handle, existing_output)
+    file_close(input_handle)
+    if same_file:
+        file_close(existing_output)
+        return False
+    merged: i64 = file_temp()
+    if merged < 0:
+        file_close(existing_output)
+        return False
+    loaded: bool = flatten_modules_protected(source_path, merged, existing_output)
+    file_close(existing_output)
+    source: mut slice[i64] = alloc_i64(1000000)
+    count: i64 = 0
+    if loaded:
+        count = read_module(merged, source)
+    file_close(merged)
+    if count < 0:
+        count = 0
+    tokens: mut slice[i64] = alloc_i64(1000000)
+    header: mut slice[i64] = alloc_i64(13)
     body: mut slice[i64] = alloc_i64(2)
+    definitions: mut slice[i64] = alloc_i64(1000000)
     lex_bytes(source, count, tokens)
-    parsed: bool = parse_function_header(source, tokens, count, header)
-    has_return: bool = parse_return_literal(source, tokens, count, body)
-    valid: bool = parsed and has_return and header[2] == 0
+    decorators_valid: bool = mask_pure_decorators(source, tokens, count)
+    function_count: i64 = collect_function_def_starts(source, tokens, count, definitions)
+    valid: bool = decorators_valid and function_count > 0 and count < len(source)
     if valid:
-        if header[0] >= 0 and header[0] <= header[1] and header[1] <= count and body[0] >= 0 and body[0] <= body[1] and body[1] <= count:
-            output: i64 = file_create(output_path)
-            if output >= 0:
-                valid = file_write_str(output, "#include <stdint.h>\nint64_t ")
-                if valid:
-                    for cursor in range(0, count):
-                        if cursor >= header[0] and cursor < header[1]:
-                            if not file_write_byte(output, source[cursor]):
+        valid = validate_source(source, tokens, count, definitions, header, body)
+    output: i64 = -1
+    if valid:
+        output = file_create(output_path)
+        valid = output >= 0
+    if valid:
+        valid = file_write_str(output, "#include \"z_rt.h\"\n")
+    for cursor in range(0, count):
+        if definitions[cursor] == 1 and valid:
+            until: i64 = next_definition(source, tokens, definitions, count, cursor)
+            parsed: bool = parse_function_header_at(source, tokens, count, cursor, header)
+            has_return: bool = False
+            if cursor <= until and until <= count:
+                has_return = parse_return_literal_between(source, tokens, count, cursor, until, body)
+                if not has_return:
+                    has_return = locate_return_expression(source, tokens, count, cursor, until, body)
+            valid = parsed and has_return and check_i64_function(source, tokens, count, header, body, until)
+            has_locals: bool = False
+            has_counter: bool = False
+            has_branch: bool = False
+            if parsed and has_return and not valid:
+                has_locals = process_locals(-1, source, tokens, count, header, body, until)
+                valid = has_locals
+                if not valid:
+                    has_counter = process_counter_loop(-1, source, tokens, count, header, body, until)
+                    valid = has_counter
+                if not valid:
+                    valid = check_constant_function(source, tokens, count, header, body, until)
+                if not valid:
+                    has_branch = process_branch(-1, source, tokens, count, header, body, until)
+                    valid = has_branch
+            has_general: bool = False
+            if not valid:
+                has_general = process_general(-1, source, tokens, count, cursor, until)
+                valid = has_general
+            if valid and has_general:
+                valid = process_general(output, source, tokens, count, cursor, until)
+            elif valid:
+                if header[0] >= 0 and header[0] <= header[1] and header[1] <= count and body[0] >= 0 and body[0] <= body[1] and body[1] <= count:
+                    if is_main_name(source, count, header[0], header[1]):
+                        valid = file_write_str(output, "int ")
+                    else:
+                        valid = file_write_str(output, "int64_t z_")
+                    if valid:
+                        for byte in range(0, count):
+                            if byte >= header[0] and byte < header[1]:
+                                if not file_write_byte(output, source[byte]):
+                                    valid = False
+                    if valid:
+                        if header[2] == 0:
+                            if is_main_name(source, count, header[0], header[1]):
+                                valid = file_write_str(output, "(int argc, char **argv) { z_set_args(argc, argv); ")
+                            else:
+                                valid = file_write_str(output, "(void) { ")
+                        else:
+                            valid = file_write_str(output, "(int64_t z_")
+                            if valid and header[5] >= 0 and header[5] <= header[6] and header[6] <= count:
+                                for byte in range(0, count):
+                                    if byte >= header[5] and byte < header[6]:
+                                        if not file_write_byte(output, source[byte]):
+                                            valid = False
+                                if valid and header[2] == 2:
+                                    valid = file_write_str(output, ", int64_t z_")
+                                    if valid and header[9] >= 0 and header[9] <= header[10] and header[10] <= count:
+                                        for byte in range(0, count):
+                                            if byte >= header[9] and byte < header[10]:
+                                                if not file_write_byte(output, source[byte]):
+                                                    valid = False
+                                    else:
+                                        valid = False
+                                if valid:
+                                    valid = file_write_str(output, ") { ")
+                            else:
                                 valid = False
-                if valid:
-                    valid = file_write_str(output, "(void) { return ")
-                if valid:
-                    for cursor in range(0, count):
-                        if cursor >= body[0] and cursor < body[1]:
-                            if not file_write_byte(output, source[cursor]):
-                                valid = False
-                if valid:
-                    valid = file_write_str(output, "; }\n")
-                file_close(output)
-            else:
-                valid = False
-        else:
-            valid = False
+                    if valid and not has_counter and not has_branch:
+                        for clause in range(0, count):
+                            if clause >= header[4] and clause < body[0] and tokens[clause] == 1 and source[clause] == 114 and token_length(source, count, clause) == 8:
+                                valid = file_write_str(output, "if (!( ")
+                                clause_end: i64 = token_end(source, count, clause)
+                                if valid:
+                                    for byte in range(0, len(source)):
+                                        if byte >= count:
+                                            break
+                                        if byte >= clause_end:
+                                            if source[byte] == 10 or source[byte] == 35:
+                                                break
+                                            if byte >= 0 and byte < len(tokens):
+                                                if tokens[byte] == 1:
+                                                    if not file_write_str(output, "z_"):
+                                                        valid = False
+                                            if not file_write_byte(output, source[byte]):
+                                                valid = False
+                                if valid:
+                                    valid = file_write_str(output, ")) abort(); ")
+                    if valid and has_locals:
+                        valid = process_locals(output, source, tokens, count, header, body, until)
+                    if valid and has_counter:
+                        valid = process_counter_loop(output, source, tokens, count, header, body, until)
+                    if valid and has_branch:
+                        valid = process_branch(output, source, tokens, count, header, body, until)
+                    if valid and not has_counter and not has_branch:
+                        valid = file_write_str(output, "return ")
+                    if valid and not has_counter and not has_branch:
+                        valid = write_expression(output, source, tokens, count, body[0], body[1])
+                    if valid:
+                        if has_counter or has_branch:
+                            valid = file_write_str(output, "}\n")
+                        else:
+                            valid = file_write_str(output, "; }\n")
+                else:
+                    valid = False
+    file_close(output)
     free_slice(header)
     free_slice(body)
+    free_slice(definitions)
     free_slice(tokens)
     free_slice(source)
     return valid

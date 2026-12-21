@@ -1,0 +1,12 @@
+import "../bootstrap/control_flow.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(256)
+    count: i64 = read_prefix("tests/control_flow_input.txt", source)
+    end: i64 = 0
+    if count >= 0 and count <= len(source):
+        end = block_end(source, count, 0, 4)
+    print(end)
+    free_slice(source)
+    return 0

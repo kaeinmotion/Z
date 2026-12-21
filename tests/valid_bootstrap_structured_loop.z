@@ -1,0 +1,56 @@
+import "../bootstrap/structured_loop.z"
+import "../bootstrap/io.z"
+
+def verify_loop_file(path: str) -> bool:
+    source: mut slice[i64] = alloc_i64(512)
+    tokens: mut slice[i64] = alloc_i64(512)
+    header: mut slice[i64] = alloc_i64(13)
+    count: i64 = read_prefix(path, source)
+    valid: bool = False
+    if count > 0 and count <= len(source) and count <= len(tokens):
+        lex_bytes(source, count, tokens)
+        if parse_function_header_at(source, tokens, count, 0, header):
+            start: i64 = 0
+            for i in range(0, count):
+                if start == 0 and source[i] == 10 and i >= 0 and i < 1000000:
+                    start = i + 1
+            if start > 0 and start <= count:
+                valid = verify_structured_loop(source, tokens, count, start, count, header)
+    free_slice(header)
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(256)
+    tokens: mut slice[i64] = alloc_i64(256)
+    header: mut slice[i64] = alloc_i64(13)
+    body: mut slice[i64] = alloc_i64(2)
+    count: i64 = read_prefix("tests/structured_loop_input.txt", source)
+    valid: bool = False
+    if count >= 0 and count <= len(source) and count <= len(tokens):
+        lex_bytes(source, count, tokens)
+        if count > 0:
+            if parse_function_header_at(source, tokens, count, 0, header):
+                start: i64 = 0
+                for i in range(0, count):
+                    if start == 0 and source[i] == 10 and i < 1000000:
+                        start = i + 1
+                valid = process_structured_loop(-1, source, tokens, count, start, count, header)
+                output: i64 = file_create("tests/bin/structured-generated.txt")
+                if output >= 0:
+                    if valid:
+                        valid = process_structured_loop(output, source, tokens, count, start, count, header)
+                    file_close(output)
+                else:
+                    valid = False
+    valid = valid and not verify_loop_file("tests/structured_loop_bad_bound.txt")
+    valid = valid and not verify_loop_file("tests/structured_loop_bad_step.txt")
+    valid = valid and not verify_loop_file("tests/structured_loop_bad_metric.txt")
+    valid = valid and not verify_loop_file("tests/structured_loop_bad_initial.txt")
+    print(valid)
+    free_slice(body)
+    free_slice(header)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

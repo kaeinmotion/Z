@@ -1,0 +1,8 @@
+def main() -> i64:
+    i: i64 = 0
+    while i < 10:
+        invariant i >= 0
+        invariant i <= 10
+        decreases 10 - i
+        i = i * 0
+    return i

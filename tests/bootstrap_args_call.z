@@ -1,0 +1,5 @@
+def argc_value() -> i64:
+    return arg_count()
+
+def main() -> i64:
+    return argc_value()

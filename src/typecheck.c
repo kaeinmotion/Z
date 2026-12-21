@@ -261,6 +261,26 @@ static Type *tc_expr(TC *tc, Expr *e) {
         }
         case EXPR_CALL: {
             const char *name = e->u.call.name;
+            if (strcmp(name, "arg_count") == 0 || strcmp(name, "arg_at") == 0) {
+                bool count = strcmp(name, "arg_count") == 0;
+                if (tc->cur_func->is_pure) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_PURE", "@pure function cannot access process arguments", NULL);
+                    return NULL;
+                }
+                if (e->u.call.arg_count != (count ? 0 : 1)) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Process argument function has the wrong number of arguments", name);
+                    return NULL;
+                }
+                if (!count) {
+                    Type *index = tc_expr(tc, e->u.call.args[0]);
+                    if (!index || index->kind != TY_I64) {
+                        diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "arg_at requires an i64 index", NULL);
+                        return NULL;
+                    }
+                }
+                e->type = count ? &ty_i64 : &ty_str;
+                return e->type;
+            }
             if (strcmp(name, "print") == 0) {
                 if (tc->cur_func->is_pure) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_PURE", "@pure function cannot call print()", NULL);
@@ -317,6 +337,49 @@ static Type *tc_expr(TC *tc, Expr *e) {
                 }
                 e->type = &ty_f64;
                 return &ty_f64;
+            }
+            if (strcmp(name, "file_rewind") == 0 || strcmp(name, "file_same") == 0) {
+                int expected = strcmp(name, "file_same") == 0 ? 2 : 1;
+                if (tc->cur_func->is_pure || e->u.call.arg_count != expected) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Invalid file operation", name);
+                    return NULL;
+                }
+                for (int i = 0; i < expected; i++) {
+                    Type *arg = tc_expr(tc, e->u.call.args[i]);
+                    if (!arg || arg->kind != TY_I64) {
+                        diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Invalid file handle", name);
+                        return NULL;
+                    }
+                }
+                e->type = &ty_bool;
+                return e->type;
+            }
+            if (strcmp(name, "file_open_import") == 0 || strcmp(name, "file_open_child") == 0) {
+                if (tc->cur_func->is_pure || e->u.call.arg_count != 4) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Invalid file_open_import call", NULL);
+                    return NULL;
+                }
+                Type *base = tc_expr(tc, e->u.call.args[0]);
+                Type *source = tc_expr(tc, e->u.call.args[1]);
+                Type *start = tc_expr(tc, e->u.call.args[2]);
+                Type *end = tc_expr(tc, e->u.call.args[3]);
+                if (!base || base->kind != (strcmp(name, "file_open_child") == 0 ? TY_I64 : TY_STR) || !source ||
+                    (source->kind != TY_SLICE && source->kind != TY_MUT_SLICE) ||
+                    !source->elem || source->elem->kind != TY_I64 ||
+                    !start || start->kind != TY_I64 || !end || end->kind != TY_I64) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Invalid file_open_import arguments", NULL);
+                    return NULL;
+                }
+                e->type = &ty_i64;
+                return e->type;
+            }
+            if (strcmp(name, "file_temp") == 0) {
+                if (tc->cur_func->is_pure || e->u.call.arg_count != 0) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Invalid file_temp call", NULL);
+                    return NULL;
+                }
+                e->type = &ty_i64;
+                return e->type;
             }
             if (strcmp(name, "file_open") == 0 || strcmp(name, "file_create") == 0 ||
                 strcmp(name, "file_read_byte") == 0 || strcmp(name, "file_write_byte") == 0 ||

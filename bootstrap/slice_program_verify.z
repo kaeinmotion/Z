@@ -1,0 +1,257 @@
+import "ownership.z"
+
+# Conservative straight-line typed IR verifier. Each record has eight fields
+# [operation, destination, source, argument1, argument2, low, high, depth].
+# Slots are unique for the whole program. Types are 1 i64, 2 bool, 3 str,
+# 4 slice[i64], 5 mut slice[i64]. Operations are 1 scalar literal/range,
+# 2 owned allocation, 3 read borrow, 4 write borrow, 5 index read,
+# 6 index write, 7 release, 8 builtin call, 9 scope exit, 10 slice parameter,
+# 11 scalar parameter, 12 return. Builtins are 1 len, 2 alloc_i64,
+# 3 free_slice, 4 file_open, 5 file_read_byte, 6 file_write_byte,
+# 7 file_write_str, 8 file_close, 9 arg_count, 10 arg_at, 11 file_create.
+# A destination of -1 denotes void. All scalar intervals must be established
+# by the caller's expression verifier. This module checks the operations and
+# their effects in order. Branches and loops are unsupported.
+def slice_ir_get(values: slice[i64], slot: i64) -> i64:
+    for i in range(0, len(values)):
+        if i == slot:
+            return values[i]
+    return -1
+
+def slice_ir_set(values: mut slice[i64], slot: i64, value: i64) -> void:
+    for i in range(0, len(values)):
+        if i == slot:
+            values[i] = value
+
+def slice_ir_slot(slot: i64, size: i64) -> bool:
+    return slot >= 0 and slot < size
+
+def slice_ir_builtin(id: i64, first: i64, second: i64) -> i64:
+    if id == 1 and (first == 4 or first == 5) and second == 0:
+        return 1
+    if id == 2 and first == 1 and second == 0:
+        return 5
+    if id == 3 and first == 5 and second == 0:
+        return 7
+    if (id == 4 or id == 11) and first == 3 and second == 0:
+        return 1
+    if id == 5 and first == 1 and second == 0:
+        return 1
+    if id == 6 and first == 1 and second == 1:
+        return 2
+    if id == 7 and first == 1 and second == 3:
+        return 2
+    if id == 8 and first == 1 and second == 0:
+        return 7
+    if id == 9 and first == 0 and second == 0:
+        return 1
+    if id == 10 and first == 1 and second == 0:
+        return 3
+    return 0
+
+def slice_ir_verify_inner(records: slice[i64], count: i64, expected: i64, types: mut slice[i64], lower: mut slice[i64], upper: mut slice[i64], states: mut slice[i64], ids: mut slice[i64], depths: mut slice[i64]) -> bool:
+    size: i64 = len(types)
+    if count < 1 or count > 100000 or count > len(records) // 8 or size > 100000:
+        return False
+    if len(lower) != size or len(upper) != size or len(states) != size or len(ids) != size or len(depths) != size:
+        return False
+    returned: bool = False
+    parameters_open: bool = True
+    for step in range(0, count):
+        base: i64 = step * 8
+        if base < 0 or base > len(records) - 8:
+            return False
+        op: i64 = records[base]
+        dst: i64 = records[base + 1]
+        src: i64 = records[base + 2]
+        arg: i64 = records[base + 3]
+        arg2: i64 = records[base + 4]
+        low: i64 = records[base + 5]
+        high: i64 = records[base + 6]
+        depth: i64 = records[base + 7]
+        if returned or depth < 0 or depth > 100000:
+            return False
+        if op == 10 or op == 11:
+            if not parameters_open:
+                return False
+        else:
+            parameters_open = False
+        if op == 1 or op == 11:
+            if not slice_ir_slot(dst, size) or (src != 1 and src != 2 and src != 3):
+                return False
+            unknown: bool = src == 1 and low == -1000000001 and high == 1000000001
+            if (not unknown and (low < -1000000000 or high > 1000000000 or low > high)) or (src == 2 and (low < 0 or high > 1)):
+                return False
+            for i in range(0, size):
+                if i == dst:
+                    if slice_ir_get(types, i) != 0:
+                        return False
+                    slice_ir_set(types, i, src)
+                    slice_ir_set(lower, i, low)
+                    slice_ir_set(upper, i, high)
+        elif op == 2 or op == 10:
+            if not slice_ir_slot(dst, size):
+                return False
+            if op == 2 and (not slice_ir_slot(src, size)):
+                return False
+            if low < 0 or high < low or high > 1000000000:
+                return False
+            if op == 10 and src != 4 and src != 5:
+                return False
+            if op == 2:
+                for i in range(0, size):
+                    if i == src and (slice_ir_get(types, i) != 1 or slice_ir_get(lower, i) < 0 or slice_ir_get(upper, i) > low or slice_ir_get(lower, i) < low):
+                        return False
+            for i in range(0, size):
+                if i == dst:
+                    if slice_ir_get(types, i) != 0:
+                        return False
+                    slice_ir_set(types, i, 5)
+                    if op == 10:
+                        slice_ir_set(types, i, src)
+                    slice_ir_set(lower, i, low)
+                    slice_ir_set(upper, i, high)
+            if op == 2:
+                if not ownership_allocate(dst, depth, states, ids, depths):
+                    return False
+            else:
+                if not ownership_allocate(dst, 0, states, ids, depths):
+                    return False
+                for i in range(0, size):
+                    if i == dst:
+                        slice_ir_set(states, i, 2)
+                        if src == 5:
+                            slice_ir_set(states, i, 3)
+                        slice_ir_set(depths, i, -1)
+        elif op == 3 or op == 4:
+            if not slice_ir_slot(dst, size) or not slice_ir_slot(src, size):
+                return False
+            for i in range(0, size):
+                if i == src and slice_ir_get(types, i) != 4 and slice_ir_get(types, i) != 5:
+                    return False
+                if i == dst and slice_ir_get(types, i) != 0:
+                    return False
+            if not ownership_borrow(src, dst, depth, op == 4, states, ids, depths):
+                return False
+            for i in range(0, size):
+                if i == src:
+                    for j in range(0, size):
+                        if j == dst:
+                            slice_ir_set(types, j, 4)
+                            if op == 4:
+                                slice_ir_set(types, j, 5)
+                            slice_ir_set(lower, j, slice_ir_get(lower, i))
+                            slice_ir_set(upper, j, slice_ir_get(upper, i))
+        elif op == 5 or op == 6:
+            if not slice_ir_slot(src, size) or not slice_ir_slot(arg, size):
+                return False
+            if op == 5 and not slice_ir_slot(dst, size):
+                return False
+            if op == 6 and not slice_ir_slot(dst, size):
+                return False
+            if not ownership_access(src, op == 6, states, ids, depths):
+                return False
+            for i in range(0, size):
+                if i == src:
+                    if slice_ir_get(types, i) != 4 and slice_ir_get(types, i) != 5 or (op == 6 and slice_ir_get(types, i) != 5):
+                        return False
+                    length: i64 = slice_ir_get(lower, i)
+                    for j in range(0, size):
+                        if j == arg and (slice_ir_get(types, j) != 1 or slice_ir_get(lower, j) < 0 or slice_ir_get(upper, j) >= length):
+                            return False
+                if i == dst:
+                    if op == 5 and slice_ir_get(types, i) != 0 or op == 6 and slice_ir_get(types, i) != 1:
+                        return False
+            if op == 5:
+                for i in range(0, size):
+                    if i == dst:
+                        slice_ir_set(types, i, 1)
+                        slice_ir_set(lower, i, -1000000001)
+                        slice_ir_set(upper, i, 1000000001)
+        elif op == 7:
+            if not slice_ir_slot(src, size):
+                return False
+            for i in range(0, size):
+                if i == src and (slice_ir_get(states, i) < 1 or slice_ir_get(states, i) > 3):
+                    return False
+            if not ownership_release(src, states, ids, depths):
+                return False
+        elif op == 8:
+            first: i64 = 0
+            second: i64 = 0
+            if arg != -1 and not slice_ir_slot(arg, size) or arg2 != -1 and not slice_ir_slot(arg2, size):
+                return False
+            for i in range(0, size):
+                if i == arg:
+                    first = slice_ir_get(types, i)
+                if i == arg2:
+                    second = slice_ir_get(types, i)
+            result: i64 = slice_ir_builtin(src, first, second)
+            if result == 0 or result == 7 and dst != -1:
+                return False
+            if src == 9 and (arg != -1 or arg2 != -1):
+                return False
+            if src != 9 and (arg == -1 or (src == 6 or src == 7) and arg2 == -1):
+                return False
+            if src != 6 and src != 7 and arg2 != -1:
+                return False
+            if result == 5:
+                return False
+            if src == 1 and not ownership_access(arg, False, states, ids, depths):
+                return False
+            if src == 3:
+                for i in range(0, size):
+                    if i == arg and slice_ir_get(states, i) != 1:
+                        return False
+                if not ownership_release(arg, states, ids, depths):
+                    return False
+            if result != 7 and result != 5:
+                if not slice_ir_slot(dst, size):
+                    return False
+                for i in range(0, size):
+                    if i == dst:
+                        if slice_ir_get(types, i) != 0:
+                            return False
+                        slice_ir_set(types, i, result)
+                        slice_ir_set(lower, i, -1000000001)
+                        slice_ir_set(upper, i, 1000000001)
+                        if result == 2:
+                            slice_ir_set(lower, i, 0)
+                            slice_ir_set(upper, i, 1)
+        elif op == 9:
+            if not ownership_scope_clean(depth, states, depths):
+                return False
+        elif op == 12:
+            if expected == 0:
+                if src != -1:
+                    return False
+            else:
+                if not slice_ir_slot(src, size):
+                    return False
+                for i in range(0, size):
+                    if i == src and (slice_ir_get(types, i) != expected or expected > 3):
+                        return False
+            if not ownership_scope_clean(0, states, depths):
+                return False
+            returned = True
+        else:
+            return False
+    return returned
+
+def verify_slice_program(records: slice[i64], count: i64, slots: i64, expected: i64) -> bool:
+    if slots < 1 or slots > 100000 or expected < 0 or expected > 3:
+        return False
+    types: mut slice[i64] = alloc_i64(slots)
+    lower: mut slice[i64] = alloc_i64(slots)
+    upper: mut slice[i64] = alloc_i64(slots)
+    states: mut slice[i64] = alloc_i64(slots)
+    ids: mut slice[i64] = alloc_i64(slots)
+    depths: mut slice[i64] = alloc_i64(slots)
+    valid: bool = slice_ir_verify_inner(records, count, expected, types, lower, upper, states, ids, depths)
+    free_slice(depths)
+    free_slice(ids)
+    free_slice(states)
+    free_slice(upper)
+    free_slice(lower)
+    free_slice(types)
+    return valid

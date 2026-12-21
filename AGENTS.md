@@ -55,3 +55,16 @@ make test         # Run all positive & negative proof tests
 make verify-san   # Differential ASan/UBSan + determinism + SMT-LIB2 export check
 make bench        # Run z vs C vs Rust benchmarks
 ```
+
+## Bootstrap lessons
+
+- Check generated C with clang and execute it. Proving the z implementation
+  alone does not validate its emitted code.
+- Keep module inputs protected from output truncation, including imported files
+  and alternate paths to the same file.
+- Run `make selfhost-check` to verify stage-2/stage-3 agreement. The current
+  bootstrap supports only a subset and this check still fails.
+- Keep restricted core fixed-point checks separate from full self-host checks.
+  Matching generated C does not establish verification of arbitrary z input.
+- Update rejection fixtures when adding language support, and exercise both
+  successful and rejected generated programs.

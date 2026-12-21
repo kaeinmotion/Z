@@ -1,0 +1,132 @@
+import "scalar_symbols.z"
+
+# Metadata uses source-indexed declaration slots, as in scalar_symbols.
+# Slice kinds are 3 (read only) and 4 (mutable). Length bounds describe
+# the slice length. Index bounds must come from a previously verified scalar
+# expression. The supported index syntax is one identifier or integer token.
+# Result slots are expression kind (1 len, 2 index), slice name start,
+# index token start, and exclusive expression end.
+def validate_slice_expression(source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64, symbols: slice[i64], types: slice[i64], length_lower: slice[i64], length_upper: slice[i64], index_low: i64, index_high: i64, write: bool, result: mut slice[i64]) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    if count > len(symbols) or count > len(types) or count > len(length_lower) or count > len(length_upper) or len(result) < 4:
+        return False
+    if start < 0 or end <= start or end > count:
+        return False
+    state: i64 = 0
+    form: i64 = 0
+    name: i64 = -1
+    index: i64 = -1
+    for cursor in range(0, count):
+        if cursor >= start and cursor < end and tokens[cursor] > 0:
+            if state == 0:
+                if tokens[cursor] != 1:
+                    return False
+                if token_length(source, count, cursor) == 3 and cursor <= count - 3:
+                    if source[cursor] == 108 and source[cursor + 1] == 101 and source[cursor + 2] == 110:
+                        form = 1
+                        state = 1
+                    else:
+                        name = cursor
+                        form = 2
+                        state = 4
+                else:
+                    name = cursor
+                    form = 2
+                    state = 4
+            elif state == 1:
+                if source[cursor] != 40:
+                    return False
+                state = 2
+            elif state == 2:
+                if tokens[cursor] != 1:
+                    return False
+                name = cursor
+                state = 3
+            elif state == 3:
+                if source[cursor] != 41:
+                    return False
+                state = 7
+            elif state == 4:
+                if source[cursor] != 91:
+                    return False
+                state = 5
+            elif state == 5:
+                if tokens[cursor] != 1 and tokens[cursor] != 2:
+                    return False
+                index = cursor
+                state = 6
+            elif state == 6:
+                if source[cursor] != 93:
+                    return False
+                state = 7
+            else:
+                return False
+    if state != 7 or name < 0 or name >= count:
+        return False
+    slot: i64 = scalar_lookup(source, tokens, count, name, symbols)
+    if slot < 0 or slot >= count:
+        return False
+    kind: i64 = 0
+    low: i64 = -1
+    high: i64 = -1
+    for cursor in range(0, count):
+        if cursor == slot:
+            kind = types[cursor]
+            low = length_lower[cursor]
+            high = length_upper[cursor]
+    if kind != 3 and kind != 4:
+        return False
+    if low < 0 or high < low or high > 1000000000:
+        return False
+    if write and (form != 2 or kind != 4):
+        return False
+    if form == 2:
+        if index < 0 or index_low < 0 or index_high < index_low or index_high >= low:
+            return False
+    result[0] = form
+    result[1] = name
+    result[2] = index
+    result[3] = end
+    return True
+
+# Emits the validated expression using z_ mangled names and name_len for len.
+# The source and result must remain unchanged since validation.
+def emit_slice_expression(output: i64, source: slice[i64], tokens: slice[i64], count: i64, result: slice[i64]) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or len(result) < 4:
+        return False
+    form: i64 = result[0]
+    name: i64 = result[1]
+    index: i64 = result[2]
+    end: i64 = result[3]
+    if (form != 1 and form != 2) or name < 0 or name >= end or end > count:
+        return False
+    if form == 2 and (index < 0 or index >= end):
+        return False
+    if not file_write_str(output, "z_"):
+        return False
+    name_end: i64 = -1
+    for cursor in range(0, count):
+        if cursor == name:
+            name_end = token_end(source, count, cursor)
+    if name_end <= name:
+        return False
+    for cursor in range(0, count):
+        if cursor >= name and cursor < name_end:
+            if not file_write_byte(output, source[cursor]):
+                return False
+    if form == 1:
+        return file_write_str(output, "_len")
+    if not file_write_str(output, "_ptr["):
+        return False
+    index_end: i64 = -1
+    for cursor in range(0, count):
+        if cursor == index:
+            index_end = token_end(source, count, cursor)
+            if tokens[cursor] == 1:
+                if not file_write_str(output, "z_"):
+                    return False
+        if cursor >= 0 and cursor < len(source) and cursor >= index and cursor < index_end:
+            if not file_write_byte(output, source[cursor]):
+                return False
+    return file_write_str(output, "]")

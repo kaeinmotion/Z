@@ -866,6 +866,17 @@ static void assume_callee_ensures(Prover *pr, DBMState *s, const Expr *call_e, i
 static void assign_var(Prover *pr, DBMState *s, int vid, const Expr *rhs) {
     if (s->infeasible || vid <= 0) return;
 
+    /* A constant-minus-variable metric can only be tracked across linear
+       updates to its variable. Discard the shadow metric for other writes. */
+    if (pr->dec_var > 0 && pr->dec_v1 == 0 && vid == pr->dec_v2) {
+        int rv;
+        i128 offset;
+        if (!as_linear(pr, s, rhs, &rv, &offset)) {
+            dbm_havoc(s, pr->dec_var);
+            pr->dec_var = -1;
+        }
+    }
+
     if (rhs->kind == EXPR_CALL) {
         assume_callee_ensures(pr, s, rhs, vid);
         return;
@@ -1235,6 +1246,12 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 }
 
                 /* Post-loop state: havoc modified vars, assume invariants */
+                if (pr->dec_var > 0 &&
+                    ((pr->dec_v1 > 0 && mod[pr->dec_v1]) ||
+                     (pr->dec_v2 > 0 && mod[pr->dec_v2]))) {
+                    dbm_havoc(s, pr->dec_var);
+                    pr->dec_var = -1;
+                }
                 for (int v = 1; v < pr->vt.count; v++) {
                     if (mod[v]) dbm_havoc(s, v);
                 }
@@ -1299,7 +1316,7 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                         int v1, v2;
                         if (as_linear(pr, &body_s, st->u.while_s.decreases->u.binary.left, &v1, &o1) &&
                             as_linear(pr, &body_s, st->u.while_s.decreases->u.binary.right, &v2, &o2) &&
-                            v1 > 0 && v2 > 0) {
+                            v1 >= 0 && v2 > 0 && v1 != v2) {
                             pr->dec_v1 = v1;
                             pr->dec_v2 = v2;
                             pr->dec_var = vt_get_or_add(pr, &body_s, "$dec_var", &ty_i64_dec);
@@ -1361,6 +1378,12 @@ static bool prove_block(Prover *pr, DBMState *s, Stmt **stmts, int count) {
                 pr->dec_v1 = saved_dv1; pr->dec_v2 = saved_dv2; pr->dec_var = saved_dvar;
 
                 /* Post-loop state */
+                if (pr->dec_var > 0 &&
+                    ((pr->dec_v1 > 0 && mod[pr->dec_v1]) ||
+                     (pr->dec_v2 > 0 && mod[pr->dec_v2]))) {
+                    dbm_havoc(s, pr->dec_var);
+                    pr->dec_var = -1;
+                }
                 for (int v = 1; v < pr->vt.count; v++) {
                     if (mod[v]) dbm_havoc(s, v);
                 }

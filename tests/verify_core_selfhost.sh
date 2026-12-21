@@ -1,0 +1,209 @@
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/z-core-selfhost.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cd "$root"
+
+./zc bootstrap/core_compiler.z -o "$tmp/stage1" --json > "$tmp/stage1.json"
+grep -q '"status": "proven"' "$tmp/stage1.json"
+"$tmp/stage1" bootstrap/core_compiler.z "$tmp/stage2.c"
+clang -std=c11 -O2 -Iruntime "$tmp/stage2.c" -o "$tmp/stage2"
+"$tmp/stage2" bootstrap/core_compiler.z "$tmp/stage3.c"
+clang -std=c11 -O2 -Iruntime "$tmp/stage3.c" -o "$tmp/stage3"
+"$tmp/stage3" bootstrap/core_compiler.z "$tmp/stage4.c"
+cmp "$tmp/stage2.c" "$tmp/stage3.c"
+cmp "$tmp/stage3.c" "$tmp/stage4.c"
+
+./zc tests/core_selfhost_sample.z --verify-only --json > "$tmp/sample.json"
+grep -q '"status": "proven"' "$tmp/sample.json"
+"$tmp/stage2" tests/core_selfhost_sample.z "$tmp/sample2.c"
+"$tmp/stage3" tests/core_selfhost_sample.z "$tmp/sample3.c"
+cmp "$tmp/sample2.c" "$tmp/sample3.c"
+clang -std=c11 -O2 -Iruntime "$tmp/sample3.c" -o "$tmp/sample"
+status=0
+"$tmp/sample" || status=$?
+test "$status" -eq 42
+
+./zc tests/core_selfhost_functions.z --verify-only --json > "$tmp/functions.json"
+grep -q '"status": "proven"' "$tmp/functions.json"
+"$tmp/stage2" tests/core_selfhost_functions.z "$tmp/functions2.c"
+"$tmp/stage3" tests/core_selfhost_functions.z "$tmp/functions3.c"
+cmp "$tmp/functions2.c" "$tmp/functions3.c"
+clang -std=c11 -O2 -Iruntime "$tmp/functions3.c" -o "$tmp/functions"
+status=0
+"$tmp/functions" || status=$?
+test "$status" -eq 42
+
+./zc tests/core_selfhost_slices.z --verify-only --json > "$tmp/slices.json"
+grep -q '"status": "proven"' "$tmp/slices.json"
+"$tmp/stage2" tests/core_selfhost_slices.z "$tmp/slices2.c"
+"$tmp/stage3" tests/core_selfhost_slices.z "$tmp/slices3.c"
+cmp "$tmp/slices2.c" "$tmp/slices3.c"
+clang -std=c11 -O2 -Iruntime "$tmp/slices3.c" -o "$tmp/slices"
+status=0
+"$tmp/slices" || status=$?
+test "$status" -eq 42
+
+# An unchecked input must still trap before an out-of-bounds access.
+"$tmp/stage2" tests/core_selfhost_bounds.z "$tmp/bounds.c"
+grep -q 'z_core_index(items_len, 1)' "$tmp/bounds.c"
+clang -std=c11 -O2 -Iruntime "$tmp/bounds.c" -o "$tmp/bounds"
+(
+    ulimit -c 0
+    if "$tmp/bounds" 2>/dev/null; then
+        echo "Core compiler failed to guard an out-of-bounds access" >&2
+        exit 1
+    fi
+)
+if "$tmp/stage2" tests/core_selfhost_alloc_unsupported.z "$tmp/alloc.c"; then
+    echo "Core compiler accepted an unsupported allocation size" >&2
+    exit 1
+fi
+
+cat > "$tmp/boolean.z" <<'EOF'
+def check(a: bool, b: bool) -> bool:
+    return not a and not (b == True) or not (a and b)
+
+def main() -> i64:
+    if check(True, True):
+        return 0
+    else:
+        if check(False, True) and not (False == True):
+            return 42
+        else:
+            return 0
+EOF
+./zc "$tmp/boolean.z" --verify-only --json > "$tmp/boolean.json"
+grep -q '"status": "proven"' "$tmp/boolean.json"
+"$tmp/stage2" "$tmp/boolean.z" "$tmp/boolean.c"
+"$tmp/stage3" "$tmp/boolean.z" "$tmp/boolean3.c"
+cmp "$tmp/boolean.c" "$tmp/boolean3.c"
+clang -std=c11 -O2 -Iruntime "$tmp/boolean.c" -o "$tmp/boolean"
+status=0
+"$tmp/boolean" || status=$?
+test "$status" -eq 42
+
+# Reject unsupported types and operators instead of silently miscompiling them.
+cat > "$tmp/bad_type.z" <<'EOF'
+def identity(value: f64) -> f64:
+    return value
+
+def main() -> i64:
+    return 0
+EOF
+cat > "$tmp/bad_operator.z" <<'EOF'
+def invert(flag: bool) -> bool:
+    return not flag == True
+
+def main() -> i64:
+    return 0
+EOF
+cat > "$tmp/malformed_not.z" <<'EOF'
+def main() -> i64:
+    return not
+EOF
+for operand in 'not' 'not ()' 'not (True'; do
+    printf 'def main() -> i64:\n    return %s\n' "$operand" > "$tmp/malformed_not.z"
+    if "$tmp/stage2" "$tmp/malformed_not.z" "$tmp/bad.c"; then
+        echo "Core compiler accepted malformed not operand: $operand" >&2
+        exit 1
+    fi
+done
+for input in "$tmp/bad_type.z" "$tmp/bad_operator.z"; do
+    ./zc "$input" --verify-only --json > "$tmp/valid.json"
+    grep -q '"status": "proven"' "$tmp/valid.json"
+    if "$tmp/stage2" "$input" "$tmp/bad.c"; then
+        echo "Core compiler accepted unsupported syntax in $input" >&2
+        exit 1
+    fi
+done
+
+cat > "$tmp/bad_slice.z" <<'EOF'
+def read(values: slice[f64]) -> i64:
+    return 0
+
+def main() -> i64:
+    return 0
+EOF
+cat > "$tmp/bad_local.z" <<'EOF'
+def main() -> i64:
+    values: slice[i64] = alloc_i64(1)
+    return 0
+EOF
+cat > "$tmp/bad_alloc.z" <<'EOF'
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1) + 2
+    free_slice(values)
+    return 0
+EOF
+for input in "$tmp/bad_slice.z" "$tmp/bad_local.z" "$tmp/bad_alloc.z"; do
+    if "$tmp/stage2" "$input" "$tmp/bad.c"; then
+        echo "Core compiler accepted unsupported slice syntax in $input" >&2
+        exit 1
+    fi
+done
+
+# The C adapter rejects incompatible argument types, including read-only slices
+# passed to a function that requires a mutable slice.
+cat > "$tmp/bad_call.z" <<'EOF'
+def mutate(values: mut slice[i64]) -> void:
+    return
+
+def read(values: slice[i64]) -> void:
+    mutate(values)
+    return
+
+def main() -> i64:
+    return 0
+EOF
+"$tmp/stage2" "$tmp/bad_call.z" "$tmp/bad_call.c"
+if clang -std=c11 -O2 -Iruntime "$tmp/bad_call.c" -o "$tmp/bad_call" 2>/dev/null; then
+    echo "C adapter accepted a read-only slice as mutable" >&2
+    exit 1
+fi
+cat > "$tmp/bad_size.z" <<'EOF'
+def main() -> i64:
+    size: bool = True
+    values: mut slice[i64] = alloc_i64(size)
+    free_slice(values)
+    return 0
+EOF
+"$tmp/stage2" "$tmp/bad_size.z" "$tmp/bad_size.c"
+if clang -std=c11 -O2 -Iruntime "$tmp/bad_size.c" -o "$tmp/bad_size" 2>/dev/null; then
+    echo "C adapter accepted a boolean allocation size" >&2
+    exit 1
+fi
+
+cat > "$tmp/bad_scalar_call.z" <<'EOF'
+def identity(value: i64) -> i64:
+    return value
+
+def main() -> i64:
+    return identity(True)
+EOF
+cat > "$tmp/bad_scalar_local.z" <<'EOF'
+def main() -> i64:
+    value: i64 = True
+    return value
+EOF
+for input in "$tmp/bad_scalar_call.z" "$tmp/bad_scalar_local.z"; do
+    "$tmp/stage2" "$input" "$tmp/bad.c"
+    if clang -std=c11 -O2 -Iruntime "$tmp/bad.c" -o "$tmp/bad" 2>/dev/null; then
+        echo "C adapter accepted a boolean as i64 in $input" >&2
+        exit 1
+    fi
+done
+
+cp tests/core_selfhost_sample.z "$tmp/input.z"
+ln "$tmp/input.z" "$tmp/hardlink.z"
+if "$tmp/stage2" "$tmp/input.z" "$tmp/hardlink.z"; then
+    echo "Core compiler accepted an output hardlink to its input" >&2
+    exit 1
+fi
+cmp tests/core_selfhost_sample.z "$tmp/input.z"
+if "$tmp/stage2" tests/core_selfhost_unsupported.z "$tmp/unsupported.c"; then
+    echo "Core compiler accepted an unsupported postcondition" >&2
+    exit 1
+fi
+echo "Core compiler stage 2, 3 and 4 match; generated sample returns 42."

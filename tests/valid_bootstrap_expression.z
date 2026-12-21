@@ -1,0 +1,114 @@
+import "../bootstrap/expression.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(25)
+    tokens: mut slice[i64] = alloc_i64(25)
+    source[0] = 49
+    source[1] = 32
+    source[2] = 43
+    source[3] = 32
+    source[4] = 40
+    source[5] = 50
+    source[6] = 41
+    lex_bytes(source, 7, tokens)
+    print(valid_expression(source, tokens, 7, 0, 7))
+    source[0] = 97
+    source[1] = 91
+    source[2] = 48
+    source[3] = 93
+    source[4] = 32
+    source[5] = 60
+    source[6] = 61
+    source[7] = 32
+    source[8] = 102
+    source[9] = 40
+    source[10] = 49
+    source[11] = 44
+    source[12] = 32
+    source[13] = 50
+    source[14] = 41
+    source[15] = 32
+    source[16] = 97
+    source[17] = 110
+    source[18] = 100
+    source[19] = 32
+    source[20] = 110
+    source[21] = 111
+    source[22] = 116
+    source[23] = 32
+    source[24] = 120
+    lex_bytes(source, 25, tokens)
+    print(valid_expression(source, tokens, 25, 0, 25))
+    source[0] = 102
+    source[1] = 40
+    source[2] = 41
+    lex_bytes(source, 3, tokens)
+    print(valid_expression(source, tokens, 3, 0, 3))
+    source[0] = 102
+    source[1] = 40
+    source[2] = 49
+    source[3] = 44
+    source[4] = 41
+    lex_bytes(source, 5, tokens)
+    print(valid_expression(source, tokens, 5, 0, 5))
+    source[0] = 97
+    source[1] = 91
+    source[2] = 93
+    lex_bytes(source, 3, tokens)
+    print(valid_expression(source, tokens, 3, 0, 3))
+    source[0] = 97
+    source[1] = 32
+    source[2] = 43
+    source[3] = 32
+    source[4] = 42
+    source[5] = 32
+    source[6] = 98
+    lex_bytes(source, 7, tokens)
+    print(valid_expression(source, tokens, 7, 0, 7))
+    source[0] = 97
+    source[1] = 32
+    source[2] = 98
+    lex_bytes(source, 3, tokens)
+    print(valid_expression(source, tokens, 3, 0, 3))
+    source[0] = 97
+    source[1] = 32
+    source[2] = 60
+    source[3] = 32
+    source[4] = 61
+    source[5] = 32
+    source[6] = 98
+    lex_bytes(source, 7, tokens)
+    print(valid_expression(source, tokens, 7, 0, 7))
+    source[0] = 97
+    source[1] = 32
+    source[2] = 33
+    source[3] = 61
+    source[4] = 32
+    source[5] = 98
+    lex_bytes(source, 6, tokens)
+    print(valid_expression(source, tokens, 6, 0, 6))
+    source[0] = 40
+    source[1] = 97
+    source[2] = 44
+    source[3] = 98
+    source[4] = 41
+    lex_bytes(source, 5, tokens)
+    print(valid_expression(source, tokens, 5, 0, 5))
+    source[0] = 49
+    source[1] = 40
+    source[2] = 50
+    source[3] = 41
+    lex_bytes(source, 4, tokens)
+    print(valid_expression(source, tokens, 4, 0, 4))
+    source[0] = 97
+    source[1] = 91
+    source[2] = 48
+    source[3] = 93
+    source[4] = 91
+    source[5] = 49
+    source[6] = 93
+    lex_bytes(source, 7, tokens)
+    print(valid_expression(source, tokens, 7, 0, 7))
+    free_slice(tokens)
+    free_slice(source)
+    return 0

@@ -1,0 +1,3 @@
+@pure
+def bad() -> i64:
+    return arg_count()

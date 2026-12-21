@@ -1,0 +1,138 @@
+import "lexer.z"
+
+@pure
+def scan_at(source: slice[i64], count: i64, index: i64) -> i64:
+    if count < 0 or count > len(source) or index < 0 or index >= count:
+        return -1
+    return source[index]
+
+@pure
+def statement_keyword(source: slice[i64], count: i64, start: i64) -> i64:
+    if count < 0 or count > len(source) or start < 0 or start >= count:
+        return 0
+    size: i64 = token_length(source, count, start)
+    if size == 6 and start <= count - 6:
+        if scan_at(source, count, start + 0) == 114 and scan_at(source, count, start + 1) == 101 and scan_at(source, count, start + 2) == 116 and scan_at(source, count, start + 3) == 117 and scan_at(source, count, start + 4) == 114 and scan_at(source, count, start + 5) == 110:
+            return 1
+    if size == 2 and start <= count - 2:
+        if scan_at(source, count, start + 0) == 105 and scan_at(source, count, start + 1) == 102:
+            return 2
+    if size == 4 and start <= count - 4:
+        if scan_at(source, count, start + 0) == 101 and scan_at(source, count, start + 1) == 108 and scan_at(source, count, start + 2) == 105 and scan_at(source, count, start + 3) == 102:
+            return 3
+    if size == 4 and start <= count - 4:
+        if scan_at(source, count, start + 0) == 101 and scan_at(source, count, start + 1) == 108 and scan_at(source, count, start + 2) == 115 and scan_at(source, count, start + 3) == 101:
+            return 4
+    if size == 5 and start <= count - 5:
+        if scan_at(source, count, start + 0) == 119 and scan_at(source, count, start + 1) == 104 and scan_at(source, count, start + 2) == 105 and scan_at(source, count, start + 3) == 108 and scan_at(source, count, start + 4) == 101:
+            return 5
+    if size == 3 and start <= count - 3:
+        if scan_at(source, count, start + 0) == 102 and scan_at(source, count, start + 1) == 111 and scan_at(source, count, start + 2) == 114:
+            return 6
+    if size == 8 and start <= count - 8:
+        if scan_at(source, count, start + 0) == 114 and scan_at(source, count, start + 1) == 101 and scan_at(source, count, start + 2) == 113 and scan_at(source, count, start + 3) == 117 and scan_at(source, count, start + 4) == 105 and scan_at(source, count, start + 5) == 114 and scan_at(source, count, start + 6) == 101 and scan_at(source, count, start + 7) == 115:
+            return 7
+    if size == 7 and start <= count - 7:
+        if scan_at(source, count, start + 0) == 101 and scan_at(source, count, start + 1) == 110 and scan_at(source, count, start + 2) == 115 and scan_at(source, count, start + 3) == 117 and scan_at(source, count, start + 4) == 114 and scan_at(source, count, start + 5) == 101 and scan_at(source, count, start + 6) == 115:
+            return 8
+    if size == 9 and start <= count - 9:
+        if scan_at(source, count, start + 0) == 105 and scan_at(source, count, start + 1) == 110 and scan_at(source, count, start + 2) == 118 and scan_at(source, count, start + 3) == 97 and scan_at(source, count, start + 4) == 114 and scan_at(source, count, start + 5) == 105 and scan_at(source, count, start + 6) == 97 and scan_at(source, count, start + 7) == 110 and scan_at(source, count, start + 8) == 116:
+            return 9
+    if size == 9 and start <= count - 9:
+        if scan_at(source, count, start + 0) == 100 and scan_at(source, count, start + 1) == 101 and scan_at(source, count, start + 2) == 99 and scan_at(source, count, start + 3) == 114 and scan_at(source, count, start + 4) == 101 and scan_at(source, count, start + 5) == 97 and scan_at(source, count, start + 6) == 115 and scan_at(source, count, start + 7) == 101 and scan_at(source, count, start + 8) == 115:
+            return 10
+    if size == 6 and start <= count - 6:
+        if scan_at(source, count, start + 0) == 97 and scan_at(source, count, start + 1) == 115 and scan_at(source, count, start + 2) == 115 and scan_at(source, count, start + 3) == 101 and scan_at(source, count, start + 4) == 114 and scan_at(source, count, start + 5) == 116:
+            return 11
+    if size == 5 and start <= count - 5:
+        if scan_at(source, count, start + 0) == 98 and scan_at(source, count, start + 1) == 114 and scan_at(source, count, start + 2) == 101 and scan_at(source, count, start + 3) == 97 and scan_at(source, count, start + 4) == 107:
+            return 12
+    if size == 8 and start <= count - 8:
+        if scan_at(source, count, start + 0) == 99 and scan_at(source, count, start + 1) == 111 and scan_at(source, count, start + 2) == 110 and scan_at(source, count, start + 3) == 116 and scan_at(source, count, start + 4) == 105 and scan_at(source, count, start + 5) == 110 and scan_at(source, count, start + 6) == 117 and scan_at(source, count, start + 7) == 101:
+            return 13
+    if size == 4 and start <= count - 4:
+        if scan_at(source, count, start + 0) == 112 and scan_at(source, count, start + 1) == 97 and scan_at(source, count, start + 2) == 115 and scan_at(source, count, start + 3) == 115:
+            return 14
+    return 0
+
+# Record kinds 1 through 14 follow statement_keyword. Kind 15 is a
+# declaration, 16 an assignment, and 17 an expression statement.
+def record_statement(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, indent: i64, records: mut slice[i64], slot: i64) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > count:
+        return False
+    if indent < 0 or indent % 4 != 0 or slot < 0 or slot > len(records) - 4:
+        return False
+    kind: i64 = statement_keyword(source, count, first)
+    if kind == 0:
+        kind = 17
+        for cursor in range(0, count):
+            if cursor > first and cursor < last and tokens[cursor] == 3:
+                if source[cursor] == 58:
+                    kind = 15
+                    break
+                if source[cursor] == 61:
+                    kind = 16
+                    break
+    records[slot] = kind
+    records[slot + 1] = indent
+    records[slot + 2] = first
+    records[slot + 3] = last
+    return True
+
+# Scan complete source lines within [start, end). Records contain kind,
+# indentation in spaces, and the half-open span excluding comments.
+def scan_statements(source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64, records: mut slice[i64]) -> i64:
+    if count < 0 or count > len(source) or count > len(tokens) or start < 0 or start > end or end > count:
+        return -1
+    first: i64 = -1
+    last: i64 = -1
+    indent: i64 = 0
+    slot: i64 = 0
+    comment: bool = False
+    quoted: bool = False
+    escaped: bool = False
+    for cursor in range(0, count):
+        if cursor >= start and cursor < end:
+            byte: i64 = source[cursor]
+            if byte == 9:
+                return -1
+            if byte == 10:
+                if quoted:
+                    return -1
+                if first >= 0:
+                    if not record_statement(source, tokens, count, first, last, indent, records, slot):
+                        return -1
+                    if slot < 0 or slot > len(records) - 4:
+                        return -1
+                    slot += 4
+                first = -1
+                last = -1
+                indent = 0
+                comment = False
+                escaped = False
+            elif not comment:
+                if byte == 35 and not quoted:
+                    comment = True
+                elif byte == 32 and first < 0:
+                    if indent >= 0 and indent < count:
+                        indent += 1
+                elif byte != 32 or quoted:
+                    if first < 0:
+                        first = cursor
+                    if cursor >= 0 and cursor < count:
+                        last = cursor + 1
+                    if byte == 34 and not escaped:
+                        quoted = not quoted
+                    if quoted and byte == 92 and not escaped:
+                        escaped = True
+                    else:
+                        escaped = False
+    if quoted:
+        return -1
+    if first >= 0:
+        if not record_statement(source, tokens, count, first, last, indent, records, slot):
+            return -1
+        if slot < 0 or slot > len(records) - 4:
+            return -1
+        slot += 4
+    return slot // 4

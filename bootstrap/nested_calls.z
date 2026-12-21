@@ -1,0 +1,225 @@
+import "typed_calls.z"
+
+# Direct and nested calls with atomic arguments. Nested calls must be pure
+# and contract-free. The enclosing compiler verifies prior definitions first.
+@pure
+def nested_slot(frame: i64, argument: i64) -> i64:
+    if frame < 0 or frame >= 16 or argument < 0 or argument >= 128:
+        return -1
+    return frame * 128 + argument
+
+def nested_set(table: mut slice[i64], slot: i64, value: i64) -> bool:
+    if slot < 0 or slot >= len(table):
+        return False
+    for i in range(0, len(table)):
+        if i == slot:
+            table[i] = value
+            return True
+    return False
+
+def nested_prior_pure(source: slice[i64], tokens: slice[i64], count: i64, name: i64, start: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or name < 0 or name >= count:
+        return False
+    header: mut slice[i64] = alloc_i64(517)
+    found: bool = False
+    for i in range(0, count):
+        if i >= 0 and i < start and i < count - 1 and i < len(tokens):
+            if tokens[i] == 1 and typed_def(source, count, i):
+                if scan_at(tokens, count, i + 1) == -4:
+                    if parse_signature(source, tokens, count, i, header):
+                        if same_name(source, name, scalar_end(source, count, name), header[0], header[1]):
+                            found = True
+    free_slice(header)
+    return found
+
+@pure
+def nested_compatible(expected: i64, actual: i64) -> bool:
+    return expected == actual or (expected == 4 and actual == 5)
+
+def nested_slice_duplicate(source: slice[i64], count: i64, seen: slice[i64], frame: i64, argument: i64, pos: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return True
+    for i in range(0, 128):
+        if i < argument:
+            previous: i64 = typed_position(seen, nested_slot(frame, i))
+            if previous > 0:
+                prior: i64 = previous - 1
+                if prior >= 0 and prior < count:
+                    if same_name(source, prior, scalar_end(source, count, prior), pos, scalar_end(source, count, pos)):
+                        return True
+    return False
+
+# Result is the scalar return type, or zero on failure. The caller supplies
+# source spans, symbol/type tables and prior verified function definitions.
+def nested_call_pass(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, first: i64, last: i64, symbols: slice[i64], types: slice[i64]) -> i64:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or count > len(symbols) or count > len(types):
+        return 0
+    if start < 0 or start >= count or first < 0 or first >= last or last > count:
+        return 0
+    positions: mut slice[i64] = alloc_i64(1024)
+    expected: mut slice[i64] = alloc_i64(2048)
+    seen: mut slice[i64] = alloc_i64(2048)
+    returns: mut slice[i64] = alloc_i64(16)
+    arities: mut slice[i64] = alloc_i64(16)
+    consumed: mut slice[i64] = alloc_i64(16)
+    wants: mut slice[i64] = alloc_i64(16)
+    callee: mut slice[i64] = alloc_i64(517)
+    size: i64 = 0
+    valid: bool = True
+    for i in range(0, count):
+        if i >= first and i < last and i >= 0 and i < len(tokens):
+            if tokens[i] > 0:
+                if size < 0 or size >= len(positions):
+                    valid = False
+                    break
+                if not nested_set(positions, size, i):
+                    valid = False
+                    break
+                if size >= 0 and size < 1024:
+                    size += 1
+                else:
+                    valid = False
+                    break
+    depth: i64 = 0
+    skip: i64 = 0
+    result: i64 = 0
+    for p in range(0, 1024):
+        if valid and p < size and p >= skip:
+            pos: i64 = typed_position(positions, p)
+            next: i64 = typed_position(positions, p + 1)
+            byte: i64 = scan_at(source, count, pos)
+            if pos < 0 or pos >= count:
+                valid = False
+            elif byte == 41:
+                if depth <= 0 or depth > 16:
+                    valid = False
+                else:
+                    frame: i64 = depth - 1
+                    argc: i64 = typed_position(consumed, frame)
+                    arity: i64 = typed_position(arities, frame)
+                    want: i64 = typed_position(wants, frame)
+                    result = typed_position(returns, frame)
+                    if argc != arity or (want == 1 and argc > 0):
+                        valid = False
+                    depth = frame
+                    if valid and output >= 0:
+                        valid = file_write_str(output, ")")
+                    if valid and depth > 0:
+                        parent: i64 = depth - 1
+                        arg: i64 = typed_position(consumed, parent)
+                        slot: i64 = nested_slot(parent, arg)
+                        if arg < 0 or arg >= 128 or slot < 0 or result == 6 or not nested_compatible(typed_position(expected, slot), result):
+                            valid = False
+                        else:
+                            valid = nested_set(seen, slot, 0) and nested_set(consumed, parent, nested_next_arg(arg)) and nested_set(wants, parent, 0)
+                    elif valid and p + 1 != size:
+                        valid = False
+            elif byte == 44:
+                if depth <= 0 or depth > 16:
+                    valid = False
+                else:
+                    frame: i64 = depth - 1
+                    if typed_position(wants, frame) != 0:
+                        valid = False
+                    else:
+                        valid = nested_set(wants, frame, 1)
+                        if valid and output >= 0:
+                            valid = file_write_str(output, ", ")
+            elif scan_at(source, count, next) == 40:
+                if depth >= 16 or depth < 0:
+                    valid = False
+                elif depth > 0 and typed_position(wants, depth - 1) != 1:
+                    valid = False
+                elif scalar_lookup(source, tokens, count, pos, symbols) >= 0:
+                    valid = False
+                else:
+                    builtin: i64 = typed_builtin(source, count, pos)
+                    pure: bool = builtin == 8 or builtin == 9
+                    if builtin == 0:
+                        pure = nested_prior_pure(source, tokens, count, pos, start)
+                    if depth > 0 and not pure:
+                        valid = False
+                    if builtin == 7:
+                        valid = False
+                    if valid:
+                        frame: i64 = depth
+                        result_type: i64 = 0
+                        arity: i64 = 0
+                        if builtin != 0:
+                            result_type = typed_builtin_result(builtin)
+                            for a in range(0, 3):
+                                if typed_builtin_arg(builtin, a) != 0:
+                                    arity = nested_next_arg(arity)
+                        else:
+                            valid = typed_prior(source, tokens, count, pos, start, callee)
+                            if valid:
+                                result_type = typed_signature_kind(source, count, callee[3], callee[4])
+                                arity = callee[2]
+                        if result_type != 1 and result_type != 2 and result_type != 3 and result_type != 6:
+                            valid = False
+                        if arity < 0 or arity > 128:
+                            valid = False
+                        if valid:
+                            valid = nested_set(returns, frame, result_type) and nested_set(arities, frame, arity) and nested_set(consumed, frame, 0) and nested_set(wants, frame, 1)
+                        for a in range(0, 128):
+                            if valid and a < arity:
+                                kind: i64 = 0
+                                if builtin != 0:
+                                    kind = typed_builtin_arg(builtin, a)
+                                else:
+                                    field: i64 = 5 + a * 4
+                                    if field >= 0 and field <= len(callee) - 4:
+                                        kind = typed_signature_kind(source, count, callee[field + 2], callee[field + 3])
+                                valid = kind > 0 and nested_set(expected, nested_slot(frame, a), kind)
+                        if valid and output >= 0:
+                            end_name: i64 = scalar_end(source, count, pos)
+                            valid = write_expression(output, source, tokens, count, pos, end_name)
+                            if valid:
+                                valid = file_write_str(output, "(")
+                        if valid:
+                            depth += 1
+                            skip = p + 2
+            else:
+                if depth <= 0 or depth > 16:
+                    valid = False
+                else:
+                    frame: i64 = depth - 1
+                    arg: i64 = typed_position(consumed, frame)
+                    slot: i64 = nested_slot(frame, arg)
+                    actual: i64 = typed_atom_kind(source, tokens, count, pos, symbols, types)
+                    if typed_position(wants, frame) != 1 or slot < 0 or arg >= typed_position(arities, frame) or not nested_compatible(typed_position(expected, slot), actual) or actual == 0:
+                        valid = False
+                    elif actual == 6 or ((actual == 4 or actual == 5) and nested_slice_duplicate(source, count, seen, frame, arg, pos)):
+                        valid = False
+                    else:
+                        if actual == 4 or actual == 5:
+                            valid = nested_set(seen, slot, pos + 1)
+                        else:
+                            valid = nested_set(seen, slot, 0)
+                        if output >= 0:
+                            valid = valid and typed_emit_atom(output, source, tokens, count, pos, actual)
+                        if valid:
+                            valid = nested_set(consumed, frame, nested_next_arg(arg)) and nested_set(wants, frame, 0)
+    free_slice(callee)
+    free_slice(wants)
+    free_slice(consumed)
+    free_slice(arities)
+    free_slice(seen)
+    free_slice(returns)
+    free_slice(expected)
+    free_slice(positions)
+    if not valid or depth != 0:
+        return 0
+    return result
+
+# Validate the complete expression before writing any C.
+def lower_nested_call(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, first: i64, last: i64, symbols: slice[i64], types: slice[i64]) -> i64:
+    result: i64 = nested_call_pass(-1, source, tokens, count, start, first, last, symbols, types)
+    if result == 0 or output < 0:
+        return result
+    return nested_call_pass(output, source, tokens, count, start, first, last, symbols, types)
+@pure
+def nested_next_arg(arg: i64) -> i64:
+    if arg >= 0 and arg < 128:
+        return arg + 1
+    return -1

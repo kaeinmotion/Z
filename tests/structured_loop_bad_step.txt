@@ -1,0 +1,9 @@
+def count_up() -> i64:
+    seed: i64 = 3
+    i: i64 = seed + 1
+    while i < 8:
+        invariant i >= 0
+        invariant i <= 8
+        decreases 8 - i
+        i = i + 2
+    return i + 1

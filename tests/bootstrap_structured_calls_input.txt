@@ -1,0 +1,22 @@
+@pure
+def positive(value: i64) -> bool:
+    return value > 0
+
+@pure
+def identity(value: i64) -> i64:
+    return value
+
+def classify(data: slice[i64]) -> bool:
+    if len(data) > 0:
+        return positive(data[0])
+    return False
+
+def chained(value: i64) -> i64:
+    local: i64 = identity(value)
+    local = identity(identity(local))
+    return local
+
+def flag(value: i64) -> bool:
+    answer: bool = positive(value)
+    answer = positive(value)
+    return answer

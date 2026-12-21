@@ -1,0 +1,6 @@
+def countdown(x: i64) -> i64:
+    requires x >= 0
+    decreases x
+    if x == 0:
+        return 0
+    return countdown(x - 1)

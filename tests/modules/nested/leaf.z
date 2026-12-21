@@ -1,0 +1,3 @@
+import "shared.z"
+def leaf() -> i64:
+    return 2

@@ -1,0 +1,556 @@
+import "abi.z"
+import "scalar_symbols.z"
+import "general_scalar.z"
+import "statement_scan.z"
+import "scalar_body.z"
+
+# Types use 1 i64, 2 bool, 3 str, 4 slice[i64], 5 mut slice[i64], 6 void.
+@pure
+def typed_word(source: slice[i64], count: i64, pos: i64, code: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    size: i64 = token_length(source, count, pos)
+    if code == 1 and size == 9 and pos <= count - 9:
+        return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 111 and scan_byte(source, count, pos + 6) == 112 and scan_byte(source, count, pos + 7) == 101 and scan_byte(source, count, pos + 8) == 110
+    if code == 2 and size == 11 and pos <= count - 11:
+        return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 99 and scan_byte(source, count, pos + 6) == 114 and scan_byte(source, count, pos + 7) == 101 and scan_byte(source, count, pos + 8) == 97 and scan_byte(source, count, pos + 9) == 116 and scan_byte(source, count, pos + 10) == 101
+    if code == 3 and size == 14 and pos <= count - 14:
+        return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 114 and scan_byte(source, count, pos + 6) == 101 and scan_byte(source, count, pos + 7) == 97 and scan_byte(source, count, pos + 8) == 100 and scan_byte(source, count, pos + 9) == 95 and scan_byte(source, count, pos + 10) == 98 and scan_byte(source, count, pos + 11) == 121 and scan_byte(source, count, pos + 12) == 116 and scan_byte(source, count, pos + 13) == 101
+    if code == 4 and size == 15 and pos <= count - 15:
+        return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 119 and scan_byte(source, count, pos + 6) == 114 and scan_byte(source, count, pos + 7) == 105 and scan_byte(source, count, pos + 8) == 116 and scan_byte(source, count, pos + 9) == 101 and scan_byte(source, count, pos + 10) == 95 and scan_byte(source, count, pos + 11) == 98 and scan_byte(source, count, pos + 12) == 121 and scan_byte(source, count, pos + 13) == 116 and scan_byte(source, count, pos + 14) == 101
+    if code == 5 and size == 14 and pos <= count - 14:
+        return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 119 and scan_byte(source, count, pos + 6) == 114 and scan_byte(source, count, pos + 7) == 105 and scan_byte(source, count, pos + 8) == 116 and scan_byte(source, count, pos + 9) == 101 and scan_byte(source, count, pos + 10) == 95 and scan_byte(source, count, pos + 11) == 115 and scan_byte(source, count, pos + 12) == 116 and scan_byte(source, count, pos + 13) == 114
+    if code == 6 and size == 10 and pos <= count - 10:
+        return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 99 and scan_byte(source, count, pos + 6) == 108 and scan_byte(source, count, pos + 7) == 111 and scan_byte(source, count, pos + 8) == 115 and scan_byte(source, count, pos + 9) == 101
+    if code == 7 and size == 5 and pos <= count - 5:
+        return scan_byte(source, count, pos + 0) == 112 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 105 and scan_byte(source, count, pos + 3) == 110 and scan_byte(source, count, pos + 4) == 116
+    if code == 8 and size == 9 and pos <= count - 9:
+        return scan_byte(source, count, pos + 0) == 97 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 103 and scan_byte(source, count, pos + 3) == 95 and scan_byte(source, count, pos + 4) == 99 and scan_byte(source, count, pos + 5) == 111 and scan_byte(source, count, pos + 6) == 117 and scan_byte(source, count, pos + 7) == 110 and scan_byte(source, count, pos + 8) == 116
+    if code == 9 and size == 6 and pos <= count - 6:
+        return scan_byte(source, count, pos + 0) == 97 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 103 and scan_byte(source, count, pos + 3) == 95 and scan_byte(source, count, pos + 4) == 97 and scan_byte(source, count, pos + 5) == 116
+    return False
+
+@pure
+def scan_byte(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count:
+        return -1
+    return source[pos]
+
+@pure
+def typed_builtin(source: slice[i64], count: i64, pos: i64) -> i64:
+    for code in range(1, 10):
+        if typed_word(source, count, pos, code):
+            return code
+    return 0
+
+@pure
+def typed_builtin_result(code: i64) -> i64:
+    if code == 1 or code == 2 or code == 3 or code == 8:
+        return 1
+    if code == 4 or code == 5:
+        return 2
+    if code == 6 or code == 7:
+        return 6
+    if code == 9:
+        return 3
+    return 0
+
+@pure
+def typed_builtin_arg(code: i64, index: i64) -> i64:
+    if code == 1 or code == 2:
+        if index == 0:
+            return 3
+    if code == 3 or code == 6:
+        if index == 0:
+            return 1
+    if code == 4 or code == 5:
+        if index == 0:
+            return 1
+        if index == 1:
+            if code == 4:
+                return 1
+            return 3
+    if code == 7 and index == 0:
+        return -1
+    if code == 9 and index == 0:
+        return 1
+    return 0
+
+@pure
+def typed_signature_kind(source: slice[i64], count: i64, first: i64, last: i64) -> i64:
+    if count < 0 or count > 1000000 or count > len(source) or first < 0 or first >= last or last > count:
+        return 0
+    word: i64 = signature_word(source, count, first)
+    if word == 1:
+        return 1
+    if word == 6:
+        return 2
+    if word == 4:
+        return 3
+    if word == 7:
+        return 6
+    if word == 5 or word == 8:
+        for i in range(0, count):
+            if i > first and i < last and scan_byte(source, count, i) == 105:
+                if signature_word(source, count, i) == 1:
+                    if word == 5:
+                        return 5
+                    return 4
+    return 0
+
+# A quoted argument is restricted to a single line of unescaped ASCII.
+def typed_string_end(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return -1
+    for i in range(0, count):
+        if i > pos:
+            b: i64 = scan_byte(source, count, i)
+            if b == 34:
+                return i + 1
+            if b < 32 or b > 126 or b == 92 or b == 63:
+                return -1
+    return -1
+
+# Reject names that collide with the C slice ABI or runtime namespace.
+def typed_binding_safe(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    if scalar_reserved(source, count, pos) or typed_builtin(source, count, pos) != 0:
+        return False
+    if pos >= 0 and pos < 1000000:
+        end: i64 = token_end(source, count, pos)
+        if end >= 4:
+            if scan_byte(source, count, end - 4) == 95 and scan_byte(source, count, end - 3) == 112 and scan_byte(source, count, end - 2) == 116 and scan_byte(source, count, end - 1) == 114:
+                return False
+            if scan_byte(source, count, end - 4) == 95 and scan_byte(source, count, end - 3) == 108 and scan_byte(source, count, end - 2) == 101 and scan_byte(source, count, end - 1) == 110:
+                return False
+        if end - pos >= 5 and scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95:
+            return False
+        if end - pos >= 6 and scan_byte(source, count, pos + 0) == 112 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 105 and scan_byte(source, count, pos + 3) == 110 and scan_byte(source, count, pos + 4) == 116 and scan_byte(source, count, pos + 5) == 95:
+            return False
+        if end - pos >= 4 and scan_byte(source, count, pos + 0) == 97 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 103 and scan_byte(source, count, pos + 3) == 95:
+            return False
+        if end - pos >= 6 and scan_byte(source, count, pos + 0) == 97 and scan_byte(source, count, pos + 1) == 108 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 111 and scan_byte(source, count, pos + 4) == 99 and scan_byte(source, count, pos + 5) == 95:
+            return False
+        if end - pos >= 4 and scan_byte(source, count, pos + 0) == 115 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 116 and scan_byte(source, count, pos + 3) == 95:
+            return False
+        if end - pos == 12:
+            if scan_byte(source, count, pos + 0) == 112 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 111 and scan_byte(source, count, pos + 3) == 99 and scan_byte(source, count, pos + 4) == 101 and scan_byte(source, count, pos + 5) == 115 and scan_byte(source, count, pos + 6) == 115 and scan_byte(source, count, pos + 7) == 95 and scan_byte(source, count, pos + 8) == 97 and scan_byte(source, count, pos + 9) == 114 and scan_byte(source, count, pos + 10) == 103:
+                if scan_byte(source, count, pos + 11) == 99 or scan_byte(source, count, pos + 11) == 118:
+                    return False
+        if end - pos >= 5 and scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 101 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95:
+            return False
+        if end - pos >= 3 and scan_byte(source, count, pos + 0) == 108 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 110:
+            return False
+        if end - pos >= 6 and scan_byte(source, count, pos + 0) == 116 and scan_byte(source, count, pos + 1) == 111 and scan_byte(source, count, pos + 2) == 95 and scan_byte(source, count, pos + 3) == 102 and scan_byte(source, count, pos + 4) == 54 and scan_byte(source, count, pos + 5) == 52:
+            return False
+    return True
+
+def typed_atom_kind(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, symbols: slice[i64], types: slice[i64]) -> i64:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or count > len(symbols) or count > len(types):
+        return 0
+    if pos < 0 or pos >= count:
+        return 0
+    for i in range(0, count):
+        if i == pos and i >= 0 and i < len(tokens) and i < len(source):
+            if tokens[i] == 2:
+                size: i64 = token_length(source, count, i)
+                if size >= 1 and size <= 9 and (size == 1 or source[i] != 48):
+                    return 1
+            elif tokens[i] == 3 and source[i] == 34:
+                if typed_string_end(source, count, i) > i:
+                    return 3
+            elif tokens[i] == 1:
+                if scalar_boolean_word(source, count, i) != 0:
+                    return 2
+                slot: i64 = scalar_lookup(source, tokens, count, i, symbols)
+                if slot >= 0 and slot < count:
+                    for j in range(0, count):
+                        if j == slot and j >= 0 and j < len(types):
+                            return types[j]
+    return 0
+
+def typed_emit_atom(output: i64, source: slice[i64], tokens: slice[i64], count: i64, pos: i64, kind: i64) -> bool:
+    if output < 0:
+        return True
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or pos < 0 or pos >= count:
+        return False
+    if kind == 3 and scan_byte(source, count, pos) == 34:
+        end: i64 = typed_string_end(source, count, pos)
+        if end <= pos:
+            return False
+        for i in range(0, count):
+            if i >= pos and i < end:
+                if not file_write_byte(output, source[i]):
+                    return False
+        return True
+    word: i64 = scalar_boolean_word(source, count, pos)
+    if kind == 2 and word != 0:
+        if word == 1:
+            return file_write_str(output, "true")
+        return file_write_str(output, "false")
+    end: i64 = pos
+    for i in range(0, count):
+        if i == pos and i >= 0 and i < count:
+            end = token_end(source, count, i)
+    if end <= pos:
+        return False
+    if not write_expression(output, source, tokens, count, pos, end):
+        return False
+    if kind == 4 or kind == 5:
+        if not file_write_str(output, "_ptr, "):
+            return False
+        if not write_expression(output, source, tokens, count, pos, end):
+            return False
+        return file_write_str(output, "_len")
+    return True
+
+@pure
+def typed_position(positions: slice[i64], index: i64) -> i64:
+    if index < 0 or index >= len(positions):
+        return -1
+    return positions[index]
+
+@pure
+def typed_decreases(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 9 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    if pos >= 0 and pos < 1000000:
+        return token_length(source, count, pos) == 9 and scan_byte(source, count, pos) == 100 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 99 and scan_byte(source, count, pos + 3) == 114 and scan_byte(source, count, pos + 4) == 101 and scan_byte(source, count, pos + 5) == 97 and scan_byte(source, count, pos + 6) == 115 and scan_byte(source, count, pos + 7) == 101 and scan_byte(source, count, pos + 8) == 115
+    return False
+
+def typed_def(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 3 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    if pos >= 0 and pos <= 1000000:
+        return token_length(source, count, pos) == 3 and scan_byte(source, count, pos) == 100 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 102
+    return False
+
+# Prior callees must be independently verified and contract-free.
+def typed_prior(source: slice[i64], tokens: slice[i64], count: i64, name: i64, start: i64, header: mut slice[i64]) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or len(header) < 517:
+        return False
+    if name < 0 or name >= count or start < 0 or start > count:
+        return False
+    candidate: mut slice[i64] = alloc_i64(517)
+    found: bool = False
+    for i in range(0, count):
+        if i < start and i >= 0 and i < len(tokens) and tokens[i] == 1 and typed_def(source, count, i):
+            if parse_signature(source, tokens, count, i, candidate):
+                if same_name(source, name, token_end(source, count, name), candidate[0], candidate[1]):
+                    clean: bool = False
+                    colon: bool = False
+                    for j in range(0, count):
+                        if j >= candidate[4] and j >= 0 and j < len(tokens) and tokens[j] > 0 and not clean:
+                            if not colon:
+                                if source[j] != 58:
+                                    break
+                                colon = True
+                            else:
+                                if statement_keyword(source, count, j) != 7 and statement_keyword(source, count, j) != 8 and not typed_decreases(source, count, j):
+                                    clean = True
+                                else:
+                                    break
+                    if clean:
+                        for j in range(0, 517):
+                            if j < len(header):
+                                header[j] = candidate[j]
+                        found = True
+    free_slice(candidate)
+    return found
+
+def typed_call(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, positions: slice[i64], first: i64, last: i64, symbols: slice[i64], types: slice[i64]) -> i64:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > len(positions) or last > 260:
+        return 0
+    name: i64 = typed_position(positions, first)
+    opening: i64 = typed_position(positions, first + 1)
+    closing: i64 = typed_position(positions, last - 1)
+    if name < 0 or name >= count or scan_byte(source, count, opening) != 40 or scan_byte(source, count, closing) != 41:
+        return 0
+    if scalar_lookup(source, tokens, count, name, symbols) >= 0:
+        return 0
+    builtin: i64 = typed_builtin(source, count, name)
+    callee: mut slice[i64] = alloc_i64(517)
+    valid: bool = True
+    result: i64 = 0
+    if builtin == 0:
+        valid = typed_prior(source, tokens, count, name, start, callee)
+        if valid:
+            result = typed_signature_kind(source, count, callee[3], callee[4])
+            if result != 1 and result != 2 and result != 3 and result != 6:
+                valid = False
+    else:
+        result = typed_builtin_result(builtin)
+    if valid and output >= 0:
+        if builtin == 7:
+            argument: i64 = typed_position(positions, first + 2)
+            kind: i64 = typed_atom_kind(source, tokens, count, argument, symbols, types)
+            if kind == 1:
+                valid = file_write_str(output, "z_print_i64")
+            elif kind == 2:
+                valid = file_write_str(output, "z_print_bool")
+            elif kind == 3:
+                valid = file_write_str(output, "z_print_str")
+            else:
+                valid = False
+        else:
+            end_name: i64 = name
+            for i in range(0, count):
+                if i == name and i >= 0 and i < count:
+                    end_name = token_end(source, count, i)
+            if end_name > name:
+                valid = write_expression(output, source, tokens, count, name, end_name)
+            else:
+                valid = False
+        if valid:
+            valid = file_write_str(output, "(")
+    index: i64 = 0
+    need_arg: bool = True
+    for p in range(0, 260):
+        if valid and p >= first + 2 and p < last - 1:
+            pos: i64 = typed_position(positions, p)
+            if need_arg:
+                kind: i64 = typed_atom_kind(source, tokens, count, pos, symbols, types)
+                expected: i64 = 0
+                if builtin != 0:
+                    expected = typed_builtin_arg(builtin, index)
+                elif index >= 0 and index < callee[2] and index < 128:
+                    slot: i64 = 5 + index * 4
+                    if slot >= 0 and slot <= len(callee) - 4:
+                        expected = typed_signature_kind(source, count, callee[slot + 2], callee[slot + 3])
+                if kind == 0 or expected == 0 or (expected != -1 and expected != kind and not (expected == 4 and kind == 5)):
+                    valid = False
+                elif builtin == 7 and kind != 1 and kind != 2 and kind != 3:
+                    valid = False
+                if valid and (kind == 4 or kind == 5):
+                    for q in range(0, 260):
+                        if q >= first + 2 and q < p:
+                            previous: i64 = typed_position(positions, q)
+                            if previous >= 0 and previous < count and pos >= 0 and pos < count:
+                                if same_name(source, previous, token_end(source, count, previous), pos, token_end(source, count, pos)):
+                                    valid = False
+                if valid and output >= 0:
+                    if index > 0:
+                        valid = file_write_str(output, ", ")
+                    if valid:
+                        valid = typed_emit_atom(output, source, tokens, count, pos, kind)
+                if index >= 0 and index < 128:
+                    index += 1
+                else:
+                    valid = False
+                need_arg = False
+            else:
+                if scan_byte(source, count, pos) != 44:
+                    valid = False
+                need_arg = True
+    if need_arg and index > 0:
+        valid = False
+    if builtin != 0:
+        if typed_builtin_arg(builtin, index) != 0:
+            valid = False
+    elif index != callee[2]:
+        valid = False
+    if valid and output >= 0:
+        valid = file_write_str(output, ")")
+    free_slice(callee)
+    if valid:
+        return result
+    return 0
+
+# Compile a single atom or direct call.
+def typed_rhs(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, positions: slice[i64], first: i64, last: i64, symbols: slice[i64], types: slice[i64]) -> i64:
+    if first < 0 or first >= last or last > 260 or last > len(positions):
+        return 0
+    if last == first + 1:
+        pos: i64 = typed_position(positions, first)
+        kind: i64 = typed_atom_kind(source, tokens, count, pos, symbols, types)
+        if kind == 0:
+            return 0
+        if not typed_emit_atom(output, source, tokens, count, pos, kind):
+            return 0
+        return kind
+    return typed_call(output, source, tokens, count, start, positions, first, last, symbols, types)
+
+# Return 0 on failure, 1 for a statement, 2 for a terminal return.
+def typed_line(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, positions: slice[i64], size: i64, result_type: i64, symbols: mut slice[i64], types: mut slice[i64]) -> i64:
+    if size < 1 or size > 260 or size > len(positions) or count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or count > len(symbols) or count > len(types):
+        return 0
+    first: i64 = typed_position(positions, 0)
+    if first < 0 or first >= count:
+        return 0
+    if scan_byte(tokens, count, first) != 1:
+        return 0
+    keyword: i64 = statement_keyword(source, count, first)
+    if keyword == 1:
+        if size == 1 and result_type == 6:
+            if output >= 0 and not file_write_str(output, "return; "):
+                return 0
+            return 2
+        if size < 2:
+            return 0
+        if output >= 0 and not file_write_str(output, "return "):
+            return 0
+        kind: i64 = typed_rhs(output, source, tokens, count, start, positions, 1, size, symbols, types)
+        if kind != result_type or kind == 0 or kind >= 4:
+            return 0
+        if output >= 0 and not file_write_str(output, "; "):
+            return 0
+        return 2
+    second: i64 = typed_position(positions, 1)
+    if scan_byte(source, count, second) == 58:
+        if size < 5 or not typed_binding_safe(source, count, first) or scalar_lookup(source, tokens, count, first, symbols) >= 0:
+            return 0
+        typ: i64 = typed_position(positions, 2)
+        typ_end: i64 = typ
+        for i in range(0, count):
+            if i == typ and i >= 0 and i < count:
+                typ_end = token_end(source, count, i)
+        kind: i64 = typed_signature_kind(source, count, typ, typ_end)
+        if kind < 1 or kind > 3 or scan_byte(source, count, typed_position(positions, 3)) != 61:
+            return 0
+        if output >= 0:
+            word: i64 = 1
+            if kind == 2:
+                word = 6
+            elif kind == 3:
+                word = 4
+            if not write_c_type(output, word) or not file_write_str(output, " "):
+                return 0
+            if not typed_emit_atom(output, source, tokens, count, first, kind) or not file_write_str(output, " = "):
+                return 0
+        actual: i64 = typed_rhs(output, source, tokens, count, start, positions, 4, size, symbols, types)
+        if actual != kind:
+            return 0
+        if output >= 0 and not file_write_str(output, "; "):
+            return 0
+        for i in range(0, count):
+            if i == first and i >= 0 and i < len(symbols) and i < len(types):
+                symbols[i] = token_end(source, count, i)
+                types[i] = kind
+        return 1
+    kind: i64 = typed_call(output, source, tokens, count, start, positions, 0, size, symbols, types)
+    if kind == 0:
+        return 0
+    if output >= 0 and not file_write_str(output, "; "):
+        return 0
+    return 1
+
+@pure
+def typed_indent(source: slice[i64], count: i64, line: i64, first: i64) -> bool:
+    if count < 4 or count > 1000000 or count > len(source) or line < 0 or line >= count:
+        return False
+    if line >= 0 and line < 1000000 and line <= count - 4:
+        return first == line + 4 and scan_byte(source, count, line) == 32 and scan_byte(source, count, line + 1) == 32 and scan_byte(source, count, line + 2) == 32 and scan_byte(source, count, line + 3) == 32
+    return False
+
+def typed_function_pass(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    header: mut slice[i64] = alloc_i64(517)
+    symbols: mut slice[i64] = alloc_i64(count)
+    types: mut slice[i64] = alloc_i64(count)
+    positions: mut slice[i64] = alloc_i64(260)
+    valid: bool = parse_signature(source, tokens, count, start, header)
+    result: i64 = 0
+    if valid:
+        result = typed_signature_kind(source, count, header[3], header[4])
+        valid = result == 1 or result == 2 or result == 3 or result == 6
+        if is_main_name(source, count, header[0], header[1]):
+            valid = False
+        if not typed_binding_safe(source, count, header[0]):
+            valid = False
+    # The module loader marks masked @pure definitions at start + 1.
+    # This straight-line subset conservatively excludes all calls in pure bodies.
+    pure: bool = False
+    if start >= 0 and start < count - 1:
+        pure = scan_byte(tokens, count, start + 1) == -4
+    if valid and pure:
+        for i in range(0, count):
+            if i >= header[4] and i < until and i >= 0 and i < len(tokens) and i < len(source):
+                if tokens[i] > 0 and source[i] == 40:
+                    valid = False
+    if valid:
+        for p in range(0, 128):
+            if p < header[2] and valid:
+                slot: i64 = 5 + p * 4
+                if slot < 0 or slot > len(header) - 4:
+                    valid = False
+                else:
+                    name: i64 = header[slot]
+                    kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
+                    if name < 0 or name >= count or kind < 1 or kind > 5 or (pure and kind == 5):
+                        valid = False
+                    elif not typed_binding_safe(source, count, name) or scalar_lookup(source, tokens, count, name, symbols) >= 0:
+                        valid = False
+                    else:
+                        for i in range(0, count):
+                            if i == name and i >= 0 and i < len(symbols) and i < len(types):
+                                symbols[i] = header[slot + 1]
+                                types[i] = kind
+    if valid and output >= 0:
+        valid = write_signature(output, source, tokens, count, header)
+        if valid:
+            valid = file_write_str(output, " { ")
+    colon: bool = False
+    body: bool = False
+    terminal: bool = False
+    line_start: i64 = 0
+    size: i64 = 0
+    for i in range(0, count):
+        if valid and i >= header[4] and i < until and i >= 0 and i < len(source) and i < len(tokens):
+            if not body:
+                if tokens[i] > 0:
+                    if colon or source[i] != 58:
+                        valid = False
+                    colon = True
+                if source[i] == 10:
+                    if not colon:
+                        valid = False
+                    body = True
+                    if i < 1000000:
+                        line_start = i + 1
+            else:
+                if source[i] == 10:
+                    if size > 0:
+                        if line_start < 0 or line_start > 1000000:
+                            valid = False
+                        elif terminal or not typed_indent(source, count, line_start, typed_position(positions, 0)):
+                            valid = False
+                        else:
+                            status: i64 = typed_line(output, source, tokens, count, start, positions, size, result, symbols, types)
+                            if status == 0:
+                                valid = False
+                            elif status == 2:
+                                terminal = True
+                    size = 0
+                    if i < 1000000:
+                        line_start = i + 1
+                elif tokens[i] > 0:
+                    if size >= 0 and size < len(positions):
+                        positions[size] = i
+                        size += 1
+                    else:
+                        valid = False
+    if size > 0:
+        if line_start < 0 or line_start > 1000000:
+            valid = False
+        elif terminal or not typed_indent(source, count, line_start, typed_position(positions, 0)):
+            valid = False
+        elif valid:
+            terminal = typed_line(output, source, tokens, count, start, positions, size, result, symbols, types) == 2
+    valid = valid and terminal and body
+    if valid and output >= 0:
+        valid = file_write_str(output, "}\n")
+    free_slice(positions)
+    free_slice(types)
+    free_slice(symbols)
+    free_slice(header)
+    return valid
+
+# Validate first, then emit. Prior functions must have already passed verification.
+def process_typed_function(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if not typed_function_pass(-1, source, tokens, count, start, until):
+        return False
+    if output < 0:
+        return True
+    return typed_function_pass(output, source, tokens, count, start, until)

@@ -1,0 +1,392 @@
+import "slice_program_verify.z"
+import "scalar_symbols.z"
+import "signature.z"
+import "statement_scan.z"
+import "typecheck.z"
+import "parser.z"
+
+# Straight-line, no-argument i64 functions. Supports i64 atoms,
+# mut slice[i64] allocations, indexing, free_slice and return.
+def slice_source_word(source: slice[i64], count: i64, pos: i64, word: i64) -> bool:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    size: i64 = token_length(source, count, pos)
+    state: i64 = 0
+    for i in range(0, count):
+        if i >= pos and i - pos < size:
+            byte: i64 = source[i]
+            if word == 1:
+                if state == 0 and byte == 97:
+                    state = 1
+                elif state == 1 and byte == 108:
+                    state = 2
+                elif state == 2 and byte == 108:
+                    state = 3
+                elif state == 3 and byte == 111:
+                    state = 4
+                elif state == 4 and byte == 99:
+                    state = 5
+                elif state == 5 and byte == 95:
+                    state = 6
+                elif state == 6 and byte == 105:
+                    state = 7
+                elif state == 7 and byte == 54:
+                    state = 8
+                elif state == 8 and byte == 52:
+                    state = 9
+                else:
+                    return False
+            elif word == 2:
+                if state == 0 and byte == 102:
+                    state = 1
+                elif state == 1 and byte == 114:
+                    state = 2
+                elif state == 2 and byte == 101:
+                    state = 3
+                elif state == 3 and byte == 101:
+                    state = 4
+                elif state == 4 and byte == 95:
+                    state = 5
+                elif state == 5 and byte == 115:
+                    state = 6
+                elif state == 6 and byte == 108:
+                    state = 7
+                elif state == 7 and byte == 105:
+                    state = 8
+                elif state == 8 and byte == 99:
+                    state = 9
+                elif state == 9 and byte == 101:
+                    state = 10
+                else:
+                    return False
+            else:
+                return False
+    return (word == 1 and state == 9) or (word == 2 and state == 10)
+
+def slice_source_push(ir: mut slice[i64], counter: mut slice[i64], op: i64, dst: i64, src: i64, arg: i64, low: i64, high: i64) -> bool:
+    if len(counter) < 1:
+        return False
+    row: i64 = counter[0]
+    if row < 0 or row >= len(ir) // 8 or row >= 500:
+        return False
+    if row >= 0 and row < 500:
+        base: i64 = row * 8
+        slice_ir_set(ir, base, op)
+        slice_ir_set(ir, base + 1, dst)
+        slice_ir_set(ir, base + 2, src)
+        slice_ir_set(ir, base + 3, arg)
+        slice_ir_set(ir, base + 4, -1)
+        slice_ir_set(ir, base + 5, low)
+        slice_ir_set(ir, base + 6, high)
+        slice_ir_set(ir, base + 7, 0)
+        counter[0] = row + 1
+        return True
+    return False
+
+# Scalar atoms are one decimal digit or a previously declared identifier.
+def slice_source_atom(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, symbols: slice[i64], ir: mut slice[i64], counter: mut slice[i64]) -> i64:
+    if count < 0 or count > len(source) or count > len(tokens) or pos < 0 or pos >= count:
+        return -1
+    if pos >= 0 and pos < len(tokens) and pos < len(source):
+        if tokens[pos] == 1:
+            return scalar_lookup(source, tokens, count, pos, symbols)
+        if tokens[pos] == 2 and token_length(source, count, pos) == 1:
+            byte: i64 = source[pos]
+            if byte >= 48 and byte <= 57:
+                value: i64 = byte - 48
+                if slice_source_push(ir, counter, 1, pos, 1, -1, value, value):
+                    return pos
+    return -1
+
+# Return token starts for a single statement. Negative means malformed.
+def slice_source_tokens(source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64, positions: mut slice[i64]) -> i64:
+    if count < 0 or count > len(source) or count > len(tokens) or start < 0 or start >= end or end > count:
+        return -1
+    n: i64 = 0
+    for i in range(0, count):
+        if i >= start and i < end and tokens[i] > 0:
+            if n >= len(positions) or n < 0:
+                return -1
+            slice_ir_set(positions, n, i)
+            if n < 16:
+                n += 1
+            else:
+                return -1
+    return n
+
+def slice_source_byte(source: slice[i64], pos: i64) -> i64:
+    for i in range(0, len(source)):
+        if i == pos:
+            return source[i]
+    return -1
+
+def slice_source_token(positions: slice[i64], index: i64) -> i64:
+    return slice_ir_get(positions, index)
+
+def slice_source_char(source: slice[i64], positions: slice[i64], index: i64, byte: i64) -> bool:
+    pos: i64 = slice_source_token(positions, index)
+    return slice_source_byte(source, pos) == byte
+
+def slice_source_lower_atom(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, symbols: slice[i64], ir: mut slice[i64], counter: mut slice[i64], lows: mut slice[i64], highs: mut slice[i64]) -> i64:
+    slot: i64 = slice_source_atom(source, tokens, count, pos, symbols, ir, counter)
+    if slot < 0 or slot >= count:
+        return -1
+    if slot == pos:
+        byte: i64 = slice_source_byte(source, pos)
+        if byte >= 48 and byte <= 57:
+            value: i64 = byte - 48
+            slice_ir_set(lows, slot, value)
+            slice_ir_set(highs, slot, value)
+        else:
+            return -1
+    return slot
+
+def slice_source_declare(source: slice[i64], tokens: slice[i64], count: i64, name: i64, symbols: mut slice[i64]) -> bool:
+    if name < 0 or name >= count or count > len(symbols):
+        return False
+    if scalar_lookup(source, tokens, count, name, symbols) >= 0:
+        return False
+    for i in range(0, count):
+        if i >= 0 and i < count and i < len(tokens) and i == name:
+            if tokens[i] != 1 or statement_keyword(source, count, i) != 0:
+                return False
+            if slice_source_word(source, count, i, 1) or slice_source_word(source, count, i, 2):
+                return False
+            if count >= 0 and count <= len(source) and i >= 0 and i < count:
+                end: i64 = token_end(source, count, i)
+                slice_ir_set(symbols, name, end)
+                return True
+    return False
+
+def slice_source_statement(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], n: i64, symbols: mut slice[i64], lows: mut slice[i64], highs: mut slice[i64], ir: mut slice[i64], counter: mut slice[i64]) -> bool:
+    first: i64 = slice_source_token(positions, 0)
+    if n == 2 and statement_keyword(source, count, first) == 1:
+        value: i64 = slice_source_lower_atom(source, tokens, count, slice_source_token(positions, 1), symbols, ir, counter, lows, highs)
+        return value >= 0 and slice_source_push(ir, counter, 12, -1, value, -1, 0, 0)
+    if n == 4 and slice_source_word(source, count, first, 2):
+        if not slice_source_char(source, positions, 1, 40) or not slice_source_char(source, positions, 3, 41):
+            return False
+        slot: i64 = scalar_lookup(source, tokens, count, slice_source_token(positions, 2), symbols)
+        return slot >= 0 and slice_source_push(ir, counter, 8, -1, 3, slot, 0, 0)
+    if n == 12:
+        if not slice_source_char(source, positions, 1, 58) or not slice_source_char(source, positions, 4, 91) or not slice_source_char(source, positions, 6, 93) or not slice_source_char(source, positions, 7, 61) or not slice_source_char(source, positions, 9, 40) or not slice_source_char(source, positions, 11, 41):
+            return False
+        if signature_word(source, count, slice_source_token(positions, 2)) != 5 or signature_word(source, count, slice_source_token(positions, 3)) != 8 or signature_word(source, count, slice_source_token(positions, 5)) != 1:
+            return False
+        if not slice_source_word(source, count, slice_source_token(positions, 8), 1):
+            return False
+        size_slot: i64 = slice_source_lower_atom(source, tokens, count, slice_source_token(positions, 10), symbols, ir, counter, lows, highs)
+        if size_slot < 0 or not slice_source_declare(source, tokens, count, first, symbols):
+            return False
+        return slice_source_push(ir, counter, 2, first, size_slot, -1, slice_ir_get(lows, size_slot), slice_ir_get(highs, size_slot))
+    if n == 5:
+        if not slice_source_char(source, positions, 1, 58) or not slice_source_char(source, positions, 3, 61):
+            return False
+        if signature_word(source, count, slice_source_token(positions, 2)) != 1:
+            return False
+        value: i64 = slice_source_lower_atom(source, tokens, count, slice_source_token(positions, 4), symbols, ir, counter, lows, highs)
+        if value < 0 or not slice_source_declare(source, tokens, count, first, symbols):
+            return False
+        slice_ir_set(lows, first, slice_ir_get(lows, value))
+        slice_ir_set(highs, first, slice_ir_get(highs, value))
+        return slice_source_push(ir, counter, 1, first, 1, -1, slice_ir_get(lows, value), slice_ir_get(highs, value))
+    if n == 6:
+        if not slice_source_char(source, positions, 1, 91) or not slice_source_char(source, positions, 3, 93) or not slice_source_char(source, positions, 4, 61):
+            return False
+        slot: i64 = scalar_lookup(source, tokens, count, first, symbols)
+        index: i64 = slice_source_lower_atom(source, tokens, count, slice_source_token(positions, 2), symbols, ir, counter, lows, highs)
+        value: i64 = slice_source_lower_atom(source, tokens, count, slice_source_token(positions, 5), symbols, ir, counter, lows, highs)
+        return slot >= 0 and index >= 0 and value >= 0 and slice_source_push(ir, counter, 6, value, slot, index, 0, 0)
+    if n == 8:
+        if not slice_source_char(source, positions, 1, 58) or not slice_source_char(source, positions, 3, 61) or not slice_source_char(source, positions, 5, 91) or not slice_source_char(source, positions, 7, 93):
+            return False
+        if signature_word(source, count, slice_source_token(positions, 2)) != 1:
+            return False
+        slot: i64 = scalar_lookup(source, tokens, count, slice_source_token(positions, 4), symbols)
+        index: i64 = slice_source_lower_atom(source, tokens, count, slice_source_token(positions, 6), symbols, ir, counter, lows, highs)
+        if slot < 0 or index < 0 or not slice_source_declare(source, tokens, count, first, symbols):
+            return False
+        slice_ir_set(lows, first, -1000000001)
+        slice_ir_set(highs, first, 1000000001)
+        return slice_source_push(ir, counter, 5, first, slot, index, 0, 0)
+    return False
+
+def process_slice_source(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    header: mut slice[i64] = alloc_i64(517)
+    records: mut slice[i64] = alloc_i64(512)
+    positions: mut slice[i64] = alloc_i64(16)
+    symbols: mut slice[i64] = alloc_i64(count)
+    lows: mut slice[i64] = alloc_i64(count)
+    highs: mut slice[i64] = alloc_i64(count)
+    ir: mut slice[i64] = alloc_i64(4000)
+    counter: mut slice[i64] = alloc_i64(1)
+    valid: bool = parse_signature(source, tokens, count, start, header)
+    if valid:
+        valid = header[2] == 0 and signature_word(source, count, header[3]) == 1
+    body: i64 = -1
+    colon: bool = False
+    if valid:
+        for i in range(0, count):
+            if i >= header[4] and i < until and body < 0:
+                if source[i] == 58 and not colon:
+                    colon = True
+                elif source[i] == 10 and colon:
+                    if i >= 0 and i < count:
+                        body = i + 1
+                elif source[i] != 32:
+                    valid = False
+    rows: i64 = -1
+    if valid and body >= 0 and body < until:
+        rows = scan_statements(source, tokens, count, body, until, records)
+        valid = rows >= 1 and rows <= 128
+    else:
+        valid = False
+    if valid:
+        for row in range(0, 128):
+            if row < rows and valid:
+                indent: i64 = slice_ir_get(records, row * 4 + 1)
+                first: i64 = slice_ir_get(records, row * 4 + 2)
+                last: i64 = slice_ir_get(records, row * 4 + 3)
+                if indent != 4:
+                    valid = False
+                else:
+                    n: i64 = slice_source_tokens(source, tokens, count, first, last, positions)
+                    valid = slice_source_statement(source, tokens, count, positions, n, symbols, lows, highs, ir, counter)
+    if valid:
+        valid = verify_slice_program(ir, counter[0], count, 1)
+    if valid and output >= 0:
+        valid = emit_slice_source_ir(output, source, count, header, ir, counter[0])
+    free_slice(counter)
+    free_slice(ir)
+    free_slice(highs)
+    free_slice(lows)
+    free_slice(symbols)
+    free_slice(positions)
+    free_slice(records)
+    free_slice(header)
+    return valid
+
+def verify_slice_source(source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    return process_slice_source(-1, source, tokens, count, start, until)
+
+def slice_source_emit_slot(output: i64, source: slice[i64], count: i64, slot: i64, kind: i64) -> bool:
+    if count < 0 or count > len(source) or slot < 0 or slot >= count:
+        return False
+    byte: i64 = slice_source_byte(source, slot)
+    if kind == 1 and byte >= 48 and byte <= 57:
+        return file_write_byte(output, byte)
+    if kind == 1:
+        if not file_write_str(output, "zv_"):
+            return False
+    elif kind == 2:
+        if not file_write_str(output, "zs_"):
+            return False
+    elif kind == 3:
+        if not file_write_str(output, "zfn_"):
+            return False
+    else:
+        return False
+    end: i64 = -1
+    for i in range(0, count):
+        if i >= 0 and i < count and i == slot:
+            end = token_end(source, count, i)
+    if end <= slot:
+        return False
+    for i in range(0, count):
+        if i >= slot and i < end:
+            if not file_write_byte(output, source[i]):
+                return False
+    if kind == 2:
+        return file_write_str(output, "_ptr")
+    return True
+
+def slice_source_field(ir: slice[i64], row: i64, field: i64) -> i64:
+    if row >= 0 and row < 500 and field >= 0 and field < 8:
+        base: i64 = row * 8
+        if base >= 0 and base <= 3992:
+            return slice_ir_get(ir, base + field)
+    return -1
+
+# Emit only after successful verification. The caller owns the output handle.
+def emit_slice_source_ir(output: i64, source: slice[i64], count: i64, header: slice[i64], ir: slice[i64], rows: i64) -> bool:
+    if output < 0 or count < 1 or count > 1000000 or count > len(source) or len(header) < 5 or rows < 1 or rows > 500 or rows > len(ir) // 8:
+        return False
+    for row in range(0, 500):
+        if row < rows:
+            op: i64 = slice_source_field(ir, row, 0)
+            dst: i64 = slice_source_field(ir, row, 1)
+            low: i64 = slice_source_field(ir, row, 5)
+            high: i64 = slice_source_field(ir, row, 6)
+            if op == 1:
+                byte: i64 = slice_source_byte(source, dst)
+                if byte < 48 or byte > 57:
+                    if low < 0 or high > 9 or low != high:
+                        return False
+            elif op != 2 and op != 5 and op != 6 and op != 8 and op != 12:
+                return False
+    if not file_write_str(output, "#include \"z_rt.h\"\n"):
+        return False
+    main: bool = is_main_name(source, count, header[0], header[1])
+    if main:
+        if not file_write_str(output, "int main(int argc, char **argv) { z_set_args(argc, argv);\n"):
+            return False
+    else:
+        if not file_write_str(output, "int64_t "):
+            return False
+        if not slice_source_emit_slot(output, source, count, header[0], 3):
+            return False
+        if not file_write_str(output, "(void) {\n"):
+            return False
+    for row in range(0, 500):
+        if row < rows:
+            op: i64 = slice_source_field(ir, row, 0)
+            dst: i64 = slice_source_field(ir, row, 1)
+            src: i64 = slice_source_field(ir, row, 2)
+            arg: i64 = slice_source_field(ir, row, 3)
+            low: i64 = slice_source_field(ir, row, 5)
+            if op == 1:
+                byte: i64 = slice_source_byte(source, dst)
+                if byte < 48 or byte > 57:
+                    if not file_write_str(output, "int64_t "):
+                        return False
+                    if not slice_source_emit_slot(output, source, count, dst, 1) or not file_write_str(output, " = "):
+                        return False
+                    if low >= 0 and low <= 9:
+                        if not file_write_byte(output, low + 48):
+                            return False
+                    else:
+                        return False
+                    if not file_write_str(output, ";\n"):
+                        return False
+            elif op == 2:
+                if not file_write_str(output, "int64_t *"):
+                    return False
+                if not slice_source_emit_slot(output, source, count, dst, 2) or not file_write_str(output, " = z_alloc_aligned_zero("):
+                    return False
+                if not slice_source_emit_slot(output, source, count, src, 1) or not file_write_str(output, ", sizeof(int64_t));\n"):
+                    return False
+            elif op == 5:
+                if not file_write_str(output, "int64_t "):
+                    return False
+                if not slice_source_emit_slot(output, source, count, dst, 1) or not file_write_str(output, " = "):
+                    return False
+                if not slice_source_emit_slot(output, source, count, src, 2) or not file_write_str(output, "["):
+                    return False
+                if not slice_source_emit_slot(output, source, count, arg, 1) or not file_write_str(output, "];\n"):
+                    return False
+            elif op == 6:
+                if not slice_source_emit_slot(output, source, count, src, 2) or not file_write_str(output, "["):
+                    return False
+                if not slice_source_emit_slot(output, source, count, arg, 1) or not file_write_str(output, "] = "):
+                    return False
+                if not slice_source_emit_slot(output, source, count, dst, 1) or not file_write_str(output, ";\n"):
+                    return False
+            elif op == 8:
+                if not file_write_str(output, "free(") or not slice_source_emit_slot(output, source, count, arg, 2) or not file_write_str(output, ");\n"):
+                    return False
+            elif op == 12:
+                if not file_write_str(output, "return ") or not slice_source_emit_slot(output, source, count, src, 1) or not file_write_str(output, ";\n"):
+                    return False
+    return file_write_str(output, "}\n")

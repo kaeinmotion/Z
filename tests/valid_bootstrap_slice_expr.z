@@ -1,0 +1,35 @@
+import "../bootstrap/slice_expr.z"
+import "../bootstrap/io.z"
+
+def check_slice(path: str, kind: i64, low: i64, high: i64, write: bool) -> bool:
+    source: mut slice[i64] = alloc_i64(128)
+    tokens: mut slice[i64] = alloc_i64(128)
+    symbols: mut slice[i64] = alloc_i64(128)
+    types: mut slice[i64] = alloc_i64(128)
+    lengths_low: mut slice[i64] = alloc_i64(128)
+    lengths_high: mut slice[i64] = alloc_i64(128)
+    result: mut slice[i64] = alloc_i64(4)
+    count: i64 = read_prefix(path, source)
+    lex_bytes(source, count, tokens)
+    for i in range(0, count):
+        if tokens[i] == 1 and source[i] == 97:
+            symbols[i] = i + 1
+            types[i] = kind
+            lengths_low[i] = 3
+            lengths_high[i] = 4
+    valid: bool = validate_slice_expression(source, tokens, count, 0, count, symbols, types, lengths_low, lengths_high, low, high, write, result)
+    free_slice(result)
+    free_slice(lengths_high)
+    free_slice(lengths_low)
+    free_slice(types)
+    free_slice(symbols)
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def main() -> i64:
+    print(check_slice("tests/expressions/slice_len.txt", 3, 0, 0, False))
+    print(check_slice("tests/expressions/slice_index.txt", 4, 1, 1, True))
+    print(check_slice("tests/expressions/slice_index.txt", 3, 1, 1, True))
+    print(check_slice("tests/expressions/slice_oob.txt", 4, 3, 3, False))
+    return 0

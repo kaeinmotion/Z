@@ -353,7 +353,7 @@ bool codegen_c(const Program *prog, const char *out_c_path, const char *rt_heade
     }
 
     if (main_fn) {
-        fprintf(f, "int main(void) {\n");
+        fprintf(f, "int main(int argc, char **argv) {\n    z_set_args(argc, argv);\n");
         if (main_fn->ret_type->kind == TY_VOID) {
             fprintf(f, "    z_main();\n    return 0;\n");
         } else {

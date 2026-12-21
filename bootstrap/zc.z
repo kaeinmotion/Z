@@ -1,0 +1,10 @@
+import "driver.z"
+
+def main() -> i64:
+    if arg_count() != 3:
+        print("usage: zbootstrap input.z output.c")
+        return 1
+    if not inspect_source(arg_at(1), arg_at(2)):
+        print("compilation failed")
+        return 1
+    return 0

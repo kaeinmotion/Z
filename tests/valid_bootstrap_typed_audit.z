@@ -1,0 +1,22 @@
+import "../bootstrap/typed_calls.z"
+import "../bootstrap/io.z"
+import "../bootstrap/decorators.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(2048)
+    tokens: mut slice[i64] = alloc_i64(2048)
+    count: i64 = read_prefix("tests/bootstrap_typed_rejections.z", source)
+    lex_bytes(source, count, tokens)
+    if not mask_pure_decorators(source, tokens, count):
+        free_slice(tokens)
+        free_slice(source)
+        return 1
+    start: i64 = 0
+    for i in range(1, count):
+        if i >= 0 and i < count and tokens[i] == 1 and typed_def(source, count, i):
+            print(process_typed_function(-1, source, tokens, count, start, i))
+            start = i
+    print(process_typed_function(-1, source, tokens, count, start, count))
+    free_slice(tokens)
+    free_slice(source)
+    return 0

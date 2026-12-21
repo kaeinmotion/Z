@@ -1,0 +1,29 @@
+import "../bootstrap/evaluate.z"
+import "../bootstrap/io.z"
+
+def evaluate_file(path: str) -> i64:
+    source: mut slice[i64] = alloc_i64(1024)
+    tokens: mut slice[i64] = alloc_i64(1024)
+    nodes: mut slice[i64] = alloc_i64(1024)
+    result: mut slice[i64] = alloc_i64(3)
+    count: i64 = read_prefix(path, source)
+    lex_bytes(source, count, tokens)
+    n: i64 = compile_postfix(source, tokens, count, 0, count, nodes)
+    answer: i64 = -1
+    if evaluate_postfix(source, tokens, count, nodes, n, result):
+        if result[0] == result[1]:
+            answer = result[0]
+    free_slice(result)
+    free_slice(nodes)
+    free_slice(tokens)
+    free_slice(source)
+    return answer
+
+def main() -> i64:
+    print(evaluate_file("tests/expressions/arithmetic.txt"))
+    print(evaluate_file("tests/expressions/boolean.txt"))
+    print(evaluate_file("tests/expressions/zero.txt"))
+    print(evaluate_file("tests/expressions/overflow.txt"))
+    print(evaluate_file("tests/expressions/name.txt"))
+    print(evaluate_file("tests/expressions/type.txt"))
+    return 0

@@ -1,0 +1,16 @@
+import "../bootstrap/structured.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(2048)
+    tokens: mut slice[i64] = alloc_i64(2048)
+    count: i64 = read_prefix("tests/bootstrap_logic_classify.txt", source)
+    lex_bytes(source, count, tokens)
+    print(process_structured_function(-1, source, tokens, count, 0, count))
+    handle: i64 = file_create("tests/bin/bootstrap-classify.c")
+    if handle >= 0:
+        print(process_structured_function(handle, source, tokens, count, 0, count))
+        file_close(handle)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

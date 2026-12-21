@@ -1,0 +1,99 @@
+import "lexer.z"
+
+def scalar_enter_scope(depth: i64) -> i64:
+    if depth < 0 or depth >= 1000000:
+        return -1
+    return depth + 1
+
+# All tables are indexed by the source offset of a declaration name.
+# A zero end offset denotes an unused slot. Types are 1 for i64 and 2 for bool.
+def scalar_lookup(source: slice[i64], tokens: slice[i64], count: i64, name: i64, symbols: slice[i64]) -> i64:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or count > len(symbols):
+        return -1
+    if name < 0 or name >= count:
+        return -1
+    if name >= 0 and name < len(tokens):
+        if tokens[name] != 1:
+            return -1
+    size: i64 = token_length(source, count, name)
+    found: i64 = -1
+    for candidate in range(0, count):
+        end: i64 = symbols[candidate]
+        if end > candidate and end <= count and tokens[candidate] == 1:
+            if end - candidate == size and token_length(source, count, candidate) == size:
+                offset: i64 = 0
+                equal: bool = True
+                for cursor in range(0, count):
+                    if cursor >= candidate and cursor < end:
+                        if offset >= 0 and offset < size:
+                            if name >= 0 and name <= 1000000 and offset >= 0 and offset <= 1000000:
+                                target: i64 = name + offset
+                                if target >= 0 and target < len(source):
+                                    if source[cursor] != source[target]:
+                                        equal = False
+                                else:
+                                    equal = False
+                            else:
+                                equal = False
+                            if offset < 1000000:
+                                offset += 1
+                        else:
+                            equal = False
+                if equal:
+                    if found >= 0:
+                        return -1
+                    found = candidate
+    return found
+
+def scalar_declare(source: slice[i64], tokens: slice[i64], count: i64, name: i64, depth: i64, kind: i64, low: i64, high: i64, symbols: mut slice[i64], lower: mut slice[i64], upper: mut slice[i64], types: mut slice[i64], depths: mut slice[i64]) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    if count > len(symbols) or count > len(lower) or count > len(upper) or count > len(types) or count > len(depths):
+        return False
+    unknown: bool = kind == 1 and low == -1000000001 and high == 1000000001
+    if name < 0 or name >= count or depth < 0 or (not unknown and (low < -1000000000 or high > 1000000000 or low > high)):
+        return False
+    if kind != 1 and kind != 2:
+        return False
+    if kind == 2 and (low < 0 or high > 1):
+        return False
+    if scalar_lookup(source, tokens, count, name, symbols) >= 0:
+        return False
+    for cursor in range(0, count):
+        if cursor == name and tokens[cursor] == 1:
+            if symbols[cursor] != 0:
+                return False
+            end: i64 = token_end(source, count, cursor)
+            symbols[cursor] = end
+            lower[cursor] = low
+            upper[cursor] = high
+            types[cursor] = kind
+            depths[cursor] = depth
+            return True
+    return False
+
+def scalar_assign(slot: i64, kind: i64, low: i64, high: i64, symbols: slice[i64], lower: mut slice[i64], upper: mut slice[i64], types: slice[i64]) -> bool:
+    if slot < 0 or slot >= len(symbols) or slot >= len(lower) or slot >= len(upper) or slot >= len(types):
+        return False
+    unknown: bool = kind == 1 and low == -1000000001 and high == 1000000001
+    if (not unknown and (low < -1000000000 or high > 1000000000 or low > high)) or (kind != 1 and kind != 2):
+        return False
+    if kind == 2 and (low < 0 or high > 1):
+        return False
+    for i in range(0, len(symbols)):
+        if i == slot:
+            if symbols[i] <= i or types[i] != kind:
+                return False
+            lower[i] = low
+            upper[i] = high
+            return True
+    return False
+
+def scalar_leave_scope(depth: i64, symbols: mut slice[i64], depths: slice[i64]) -> bool:
+    if depth < 0 or len(depths) < len(symbols):
+        return False
+    for i in range(0, len(symbols)):
+        if symbols[i] > i:
+            if depths[i] >= depth:
+                symbols[i] = 0
+    return True

@@ -1,0 +1,137 @@
+import "lexer.z"
+
+@pure
+def expression_word(source: slice[i64], count: i64, pos: i64, word: i64) -> bool:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    if pos >= 0 and pos < count:
+        return expression_word_at(source, count, pos, word)
+    return False
+
+@pure
+def expression_word_at(source: slice[i64], count: i64, pos: i64, word: i64) -> bool:
+    requires count >= 0 and count <= len(source)
+    requires pos >= 0 and pos < count
+    requires count >= 0 and count <= len(source)
+    requires pos >= 0 and pos < count
+    size: i64 = token_length(source, count, pos)
+    if word == 4 and size == 4 and pos <= count - 4:
+        return source[pos] == 84 and source[pos + 1] == 114 and source[pos + 2] == 117 and source[pos + 3] == 101
+    if word == 5 and size == 5 and pos <= count - 5:
+        return source[pos] == 70 and source[pos + 1] == 97 and source[pos + 2] == 108 and source[pos + 3] == 115 and source[pos + 4] == 101
+    if word == 1 and size == 3:
+        if pos <= count - 3:
+            return source[pos] == 110 and source[pos + 1] == 111 and source[pos + 2] == 116
+    if word == 2 and size == 3:
+        if pos <= count - 3:
+            return source[pos] == 97 and source[pos + 1] == 110 and source[pos + 2] == 100
+    if word == 3 and size == 2:
+        if pos <= count - 2:
+            return source[pos] == 111 and source[pos + 1] == 114
+    return False
+
+# Stack entries distinguish grouping, calls and indexing.
+def valid_expression(source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64) -> bool:
+    requires count >= 0 and count <= len(source) and count <= len(tokens)
+    requires start >= 0 and start <= end and end <= count
+    stack: mut slice[i64] = alloc_i64(count)
+    depth: i64 = 0
+    operand: bool = True
+    valid: bool = True
+    previous: i64 = 0
+    skip: bool = False
+    for i in range(0, count):
+        if i >= start and i < end and valid:
+            if tokens[i] > 0:
+                b: i64 = source[i]
+                if skip and tokens[i] == 3 and b == 61:
+                    skip = False
+                else:
+                    skip = False
+                    if tokens[i] == 1 or tokens[i] == 2:
+                        if expression_word(source, count, i, 1):
+                            if not operand:
+                                valid = False
+                        elif expression_word(source, count, i, 2) or expression_word(source, count, i, 3):
+                            if operand:
+                                valid = False
+                            operand = True
+                        else:
+                            if not operand:
+                                valid = False
+                            operand = False
+                            if tokens[i] == 1:
+                                previous = 1
+                            else:
+                                previous = 5
+                    elif b == 40 or b == 91:
+                        if b == 91 and operand:
+                            valid = False
+                        elif not operand and previous != 1 and previous != 3:
+                            valid = False
+                        elif depth >= 0 and depth < len(stack):
+                            if b == 91:
+                                stack[depth] = 3
+                            elif operand:
+                                stack[depth] = 1
+                            else:
+                                stack[depth] = 2
+                            depth += 1
+                            operand = True
+                            previous = 2
+                        else:
+                            valid = False
+                    elif b == 41 or b == 93:
+                        if depth > 0 and depth <= len(stack):
+                            depth -= 1
+                            if depth >= 0 and depth < len(stack):
+                                kind: i64 = stack[depth]
+                                if (b == 93 and kind != 3) or (b == 41 and kind == 3):
+                                    valid = False
+                                if operand and not (kind == 2 and previous == 2):
+                                    valid = False
+                                operand = False
+                                previous = 3
+                            else:
+                                valid = False
+                        else:
+                            valid = False
+                    elif b == 44:
+                        if depth > 0 and depth <= len(stack) and not operand:
+                            if depth - 1 >= 0 and depth - 1 < len(stack):
+                                if stack[depth - 1] != 2:
+                                    valid = False
+                            operand = True
+                            previous = 4
+                        else:
+                            valid = False
+                    elif b == 43 or b == 45:
+                        operand = True
+                        previous = 4
+                    elif b == 42 or b == 47 or b == 37:
+                        if operand:
+                            valid = False
+                        operand = True
+                        previous = 4
+                    elif b == 60 or b == 62 or b == 61 or b == 33:
+                        if operand:
+                            valid = False
+                        paired: bool = False
+                        if i < end - 1 and i < count - 1:
+                            if i + 1 >= 0 and i + 1 < count:
+                                paired = source[i + 1] == 61
+                        if b == 33 or b == 61:
+                            if not paired:
+                                valid = False
+                        skip = paired
+                        operand = True
+                        previous = 4
+                    else:
+                        valid = False
+                    if tokens[i] > 0 and source[i] == 44:
+                        previous = 4
+            elif skip:
+                if source[i] == 32 or source[i] == 9:
+                    skip = False
+    free_slice(stack)
+    return valid and depth == 0 and not operand and not skip

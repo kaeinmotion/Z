@@ -1,0 +1,116 @@
+import "counter_loop.z"
+
+@pure
+def branch_word(source: slice[i64], count: i64, start: i64, kind: i64) -> bool:
+    size: i64 = counter_size(source, count, start)
+    if start < 0 or count < 0 or count > len(source) or start >= count:
+        return False
+    if kind == 1 and size == 2 and start <= count - 2:
+        return counter_at(source, count, start + 0) == 105 and counter_at(source, count, start + 1) == 102
+    if kind == 2 and size == 4 and start <= count - 4:
+        return counter_at(source, count, start + 0) == 101 and counter_at(source, count, start + 1) == 108 and counter_at(source, count, start + 2) == 115 and counter_at(source, count, start + 3) == 101
+    if kind == 3 and size == 6 and start <= count - 6:
+        return counter_at(source, count, start + 0) == 114 and counter_at(source, count, start + 1) == 101 and counter_at(source, count, start + 2) == 116 and counter_at(source, count, start + 3) == 117 and counter_at(source, count, start + 4) == 114 and counter_at(source, count, start + 5) == 110
+    return False
+
+def branch_value(source: slice[i64], tokens: slice[i64], count: i64, header: slice[i64], start: i64) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or len(header) < 13 or start < 0 or start >= count:
+        return False
+    if counter_at(tokens, count, start) == 2:
+        size: i64 = counter_size(source, count, start)
+        return size > 0 and size <= 6 and (size == 1 or counter_at(source, count, start) != 48)
+    if counter_at(tokens, count, start) != 1:
+        return False
+    end: i64 = counter_end(source, count, start)
+    if header[2] >= 1 and same_name(source, start, end, header[5], header[6]):
+        return True
+    return header[2] == 2 and same_name(source, start, end, header[9], header[10])
+
+def process_branch(output: i64, source: slice[i64], tokens: slice[i64], count: i64, header: slice[i64], body: mut slice[i64], until: i64) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or until < 0 or until > count or len(header) < 13 or len(body) < 2:
+        return False
+    if header[2] < 1 or header[2] > 2 or not is_i64_type(source, count, header[3], header[4]):
+        return False
+    if not is_i64_type(source, count, header[7], header[8]):
+        return False
+    if header[2] == 2:
+        if not is_i64_type(source, count, header[11], header[12]) or same_name(source, header[5], header[6], header[9], header[10]):
+            return False
+    if is_main_name(source, count, header[0], header[1]):
+        return False
+    positions: mut slice[i64] = alloc_i64(16)
+    size: i64 = 0
+    started: bool = False
+    for cursor in range(0, count):
+        if cursor >= header[4] and cursor < until and tokens[cursor] > 0 and not started:
+            if source[cursor] != 58:
+                free_slice(positions)
+                return False
+            started = True
+        elif started and cursor < until and tokens[cursor] > 0:
+            if size < 0 or size >= 16:
+                free_slice(positions)
+                return False
+            positions[size] = cursor
+            size += 1
+    valid: bool = size == 11 or size == 12
+    comparison: i64 = 0
+    if valid:
+        comparison = counter_at(source, count, positions[2])
+        valid = branch_word(source, count, positions[0], 1) and counter_at(tokens, count, positions[1]) == 1
+    if valid:
+        if size == 12:
+            if (comparison != 60 and comparison != 62 and comparison != 61 and comparison != 33) or counter_at(source, count, positions[3]) != 61 or counter_end(source, count, positions[2]) != positions[3]:
+                valid = False
+            else:
+                for cursor in range(0, 12):
+                    if cursor >= 3 and cursor < 11:
+                        positions[cursor] = positions[cursor + 1]
+        elif comparison != 60 and comparison != 62:
+            valid = False
+    if valid:
+        valid = counter_at(tokens, count, positions[3]) == 2 and counter_at(source, count, positions[4]) == 58
+        valid = valid and branch_word(source, count, positions[5], 3) and branch_word(source, count, positions[7], 2)
+        valid = valid and counter_at(source, count, positions[8]) == 58 and branch_word(source, count, positions[9], 3)
+    if valid:
+        valid = branch_value(source, tokens, count, header, positions[1]) and branch_value(source, tokens, count, header, positions[3])
+        valid = valid and branch_value(source, tokens, count, header, positions[6]) and branch_value(source, tokens, count, header, positions[10])
+        valid = valid and counter_at(tokens, count, positions[1]) == 1
+    if valid:
+        valid = counter_same_line(source, count, positions[0], positions[4]) and counter_same_line(source, count, positions[5], positions[6])
+        valid = valid and counter_same_line(source, count, positions[7], positions[8]) and counter_same_line(source, count, positions[9], positions[10])
+        outer: i64 = counter_indent(source, count, positions[0])
+        inner: i64 = counter_indent(source, count, positions[5])
+        valid = valid and outer > 0 and inner > outer and counter_indent(source, count, positions[7]) == outer and counter_indent(source, count, positions[9]) == inner
+    if valid and output >= 0:
+        valid = file_write_str(output, "if (")
+        if valid:
+            valid = write_expression(output, source, tokens, count, positions[1], counter_end(source, count, positions[1]))
+        if valid:
+            if size == 12:
+                if comparison == 60:
+                    valid = file_write_str(output, " <= ")
+                elif comparison == 62:
+                    valid = file_write_str(output, " >= ")
+                elif comparison == 61:
+                    valid = file_write_str(output, " == ")
+                else:
+                    valid = file_write_str(output, " != ")
+            elif comparison == 60:
+                valid = file_write_str(output, " < ")
+            else:
+                valid = file_write_str(output, " > ")
+        if valid:
+            valid = write_expression(output, source, tokens, count, positions[3], counter_end(source, count, positions[3]))
+        if valid:
+            valid = file_write_str(output, ") { return ")
+        if valid:
+            valid = write_expression(output, source, tokens, count, positions[6], counter_end(source, count, positions[6]))
+        if valid:
+            valid = file_write_str(output, "; } else { return ")
+        if valid:
+            valid = write_expression(output, source, tokens, count, positions[10], counter_end(source, count, positions[10]))
+        if valid:
+            valid = file_write_str(output, "; } ")
+    free_slice(positions)
+    return valid

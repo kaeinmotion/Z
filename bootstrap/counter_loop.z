@@ -1,0 +1,275 @@
+import "lexer.z"
+import "parser.z"
+import "typecheck.z"
+import "emitter.z"
+
+@pure
+def counter_word(source: slice[i64], count: i64, start: i64, kind: i64) -> bool:
+    requires count >= 0 and count <= len(source)
+    if start < 0 or start >= count or start > count - 6:
+        return False
+    size: i64 = token_length(source, count, start)
+    if kind == 1 and size == 3:
+        return source[start] == 105 and source[start + 1] == 54 and source[start + 2] == 52
+    if kind == 2 and size == 5:
+        return source[start] == 119 and source[start + 1] == 104 and source[start + 2] == 105 and source[start + 3] == 108 and source[start + 4] == 101
+    if kind == 3 and size == 6:
+        return source[start] == 114 and source[start + 1] == 101 and source[start + 2] == 116 and source[start + 3] == 117 and source[start + 4] == 114 and source[start + 5] == 110
+    return False
+
+@pure
+def counter_at(source: slice[i64], count: i64, index: i64) -> i64:
+    requires count >= 0 and count <= len(source)
+    if index < 0 or index >= count:
+        return -1
+    return source[index]
+
+@pure
+def counter_size(source: slice[i64], count: i64, index: i64) -> i64:
+    if count < 0 or count > len(source) or index < 0 or index >= count:
+        return 0
+    return token_length(source, count, index)
+
+@pure
+def counter_end(source: slice[i64], count: i64, index: i64) -> i64:
+    if count < 0 or count > len(source) or index < 0 or index >= count:
+        return 0
+    return token_end(source, count, index)
+
+def write_counter_token(output: i64, source: slice[i64], count: i64, start: i64) -> bool:
+    if count < 0 or count > len(source) or start < 0 or start >= count:
+        return False
+    size: i64 = counter_size(source, count, start)
+    for cursor in range(0, count):
+        if cursor >= start and cursor - start < size:
+            if not file_write_byte(output, source[cursor]):
+                return False
+    return size > 0
+
+@pure
+def counter_indent(source: slice[i64], count: i64, start: i64) -> i64:
+    if count < 0 or count > len(source) or start < 0 or start >= count:
+        return -1
+    indent: i64 = 0
+    clean: bool = True
+    for cursor in range(0, count):
+        if cursor < start:
+            if source[cursor] == 10:
+                indent = 0
+                clean = True
+            elif source[cursor] == 32 and clean:
+                if indent >= 0 and indent < count:
+                    indent += 1
+            else:
+                clean = False
+    if clean:
+        return indent
+    return -1
+
+@pure
+def counter_proof_word(source: slice[i64], count: i64, start: i64, kind: i64) -> bool:
+    if count < 0 or count > len(source) or start < 0 or start >= count:
+        return False
+    size: i64 = counter_size(source, count, start)
+    matched: i64 = 0
+    for cursor in range(0, count):
+        if cursor >= start and cursor - start < size:
+            offset: i64 = cursor - start
+            if kind == 1:
+                if offset == 0 and source[cursor] == 105:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 1 and source[cursor] == 110:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 2 and source[cursor] == 118:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 3 and source[cursor] == 97:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 4 and source[cursor] == 114:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 5 and source[cursor] == 105:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 6 and source[cursor] == 97:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 7 and source[cursor] == 110:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 8 and source[cursor] == 116:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+            if kind == 2:
+                if offset == 0 and source[cursor] == 100:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 1 and source[cursor] == 101:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 2 and source[cursor] == 99:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 3 and source[cursor] == 114:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 4 and source[cursor] == 101:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 5 and source[cursor] == 97:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 6 and source[cursor] == 115:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 7 and source[cursor] == 101:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+                if offset == 8 and source[cursor] == 115:
+                    if matched >= 0 and matched < 9:
+                        matched += 1
+    return (kind == 1 and size == 9 and matched == 9) or (kind == 2 and size == 9 and matched == 9)
+
+@pure
+def counter_same_line(source: slice[i64], count: i64, first: i64, last: i64) -> bool:
+    if count < 0 or count > len(source) or first < 0 or last < first or last >= count:
+        return False
+    for cursor in range(0, count):
+        if cursor >= first and cursor <= last and source[cursor] == 10:
+            return False
+    return True
+
+def normalize_counter_proofs(source: slice[i64], tokens: slice[i64], count: i64, positions: mut slice[i64], size: i64) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or len(positions) < 32 or size != 31:
+        return False
+    if not counter_same_line(source, count, positions[29], positions[30]):
+        return False
+    if not counter_same_line(source, count, positions[24], positions[28]):
+        return False
+    if not counter_same_line(source, count, positions[20], positions[23]):
+        return False
+    if not counter_same_line(source, count, positions[15], positions[19]):
+        return False
+    if not counter_same_line(source, count, positions[10], positions[14]):
+        return False
+    if not counter_proof_word(source, count, positions[10], 1) or not counter_proof_word(source, count, positions[15], 1) or not counter_proof_word(source, count, positions[20], 2):
+        return False
+    if counter_at(source, count, positions[12]) != 62 or counter_at(source, count, positions[13]) != 61 or counter_at(source, count, positions[14]) != 48:
+        return False
+    if counter_at(source, count, positions[17]) != 60 or counter_at(source, count, positions[18]) != 61 or counter_at(source, count, positions[22]) != 45:
+        return False
+    if counter_size(source, count, positions[14]) != 1:
+        return False
+    if not same_name(source, positions[0], counter_end(source, count, positions[0]), positions[11], counter_end(source, count, positions[11])):
+        return False
+    if not same_name(source, positions[0], counter_end(source, count, positions[0]), positions[16], counter_end(source, count, positions[16])):
+        return False
+    if not same_name(source, positions[0], counter_end(source, count, positions[0]), positions[23], counter_end(source, count, positions[23])):
+        return False
+    if not same_name(source, positions[8], counter_end(source, count, positions[8]), positions[19], counter_end(source, count, positions[19])):
+        return False
+    if not same_name(source, positions[8], counter_end(source, count, positions[8]), positions[21], counter_end(source, count, positions[21])):
+        return False
+    indent: i64 = counter_indent(source, count, positions[24])
+    outer: i64 = counter_indent(source, count, positions[0])
+    if indent <= outer or counter_indent(source, count, positions[10]) != indent or counter_indent(source, count, positions[15]) != indent or counter_indent(source, count, positions[20]) != indent:
+        return False
+    positions[10] = positions[24]
+    positions[11] = positions[25]
+    positions[12] = positions[26]
+    positions[13] = positions[27]
+    positions[14] = positions[28]
+    positions[15] = positions[29]
+    positions[16] = positions[30]
+    return True
+
+def process_counter_loop(output: i64, source: slice[i64], tokens: slice[i64], count: i64, header: slice[i64], body: mut slice[i64], until: i64) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or until < 0 or until > count or len(header) < 13 or len(body) < 2:
+        return False
+    if header[2] != 0:
+        return False
+    if not is_i64_type(source, count, header[3], header[4]):
+        return False
+    positions: mut slice[i64] = alloc_i64(32)
+    size: i64 = 0
+    started: bool = False
+    for cursor in range(0, count):
+        if cursor >= header[4] and cursor < until and tokens[cursor] > 0 and not started:
+            if source[cursor] != 58:
+                free_slice(positions)
+                return False
+            started = True
+        elif started and cursor < until and tokens[cursor] > 0:
+            if size < 0 or size >= 32:
+                free_slice(positions)
+                return False
+            positions[size] = cursor
+            size += 1
+    valid: bool = size == 17
+    if size == 31:
+        valid = normalize_counter_proofs(source, tokens, count, positions, size)
+    if valid:
+        valid = counter_at(tokens, count, positions[0]) == 1 and counter_at(tokens, count, positions[1]) == 3 and counter_at(source, count, positions[1]) == 58
+    if valid:
+        valid = counter_word(source, count, positions[2], 1) and counter_at(source, count, positions[3]) == 61 and counter_at(tokens, count, positions[4]) == 2
+    if valid:
+        valid = counter_word(source, count, positions[5], 2) and counter_at(tokens, count, positions[6]) == 1 and counter_at(source, count, positions[7]) == 60
+    if valid:
+        valid = counter_at(tokens, count, positions[8]) == 2 and counter_at(source, count, positions[9]) == 58 and counter_at(tokens, count, positions[10]) == 1
+    if valid:
+        valid = counter_at(source, count, positions[11]) == 61 and counter_at(tokens, count, positions[12]) == 1 and counter_at(source, count, positions[13]) == 43
+    if valid:
+        valid = counter_at(tokens, count, positions[14]) == 2 and counter_word(source, count, positions[15], 3) and counter_at(tokens, count, positions[16]) == 1
+    if valid:
+        valid = counter_size(source, count, positions[4]) <= 6 and counter_size(source, count, positions[8]) <= 6
+        valid = valid and counter_size(source, count, positions[14]) == 1 and counter_at(source, count, positions[14]) == 49
+    if valid:
+        if counter_size(source, count, positions[4]) > 1 and counter_at(source, count, positions[4]) == 48:
+            valid = False
+        if counter_size(source, count, positions[8]) > 1 and counter_at(source, count, positions[8]) == 48:
+            valid = False
+    if valid:
+        valid = same_name(source, positions[0], counter_end(source, count, positions[0]), positions[6], counter_end(source, count, positions[6]))
+        valid = valid and same_name(source, positions[0], counter_end(source, count, positions[0]), positions[10], counter_end(source, count, positions[10]))
+        valid = valid and same_name(source, positions[0], counter_end(source, count, positions[0]), positions[12], counter_end(source, count, positions[12]))
+        valid = valid and same_name(source, positions[0], counter_end(source, count, positions[0]), positions[16], counter_end(source, count, positions[16]))
+    if valid:
+        local_indent: i64 = counter_indent(source, count, positions[0])
+        loop_indent: i64 = counter_indent(source, count, positions[5])
+        inner_indent: i64 = counter_indent(source, count, positions[10])
+        return_indent: i64 = counter_indent(source, count, positions[15])
+        valid = local_indent > 0 and loop_indent == local_indent and inner_indent > local_indent and return_indent == local_indent
+    if valid:
+        valid = counter_same_line(source, count, positions[0], positions[4]) and counter_same_line(source, count, positions[5], positions[9])
+        valid = valid and counter_same_line(source, count, positions[10], positions[14]) and counter_same_line(source, count, positions[15], positions[16])
+    if valid and output >= 0:
+        valid = file_write_str(output, "int64_t z_")
+        if valid:
+            valid = write_counter_token(output, source, count, positions[0])
+        if valid:
+            valid = file_write_str(output, " = ")
+        if valid:
+            valid = write_counter_token(output, source, count, positions[4])
+        if valid:
+            valid = file_write_str(output, "LL; while (z_")
+        if valid:
+            valid = write_counter_token(output, source, count, positions[0])
+        if valid:
+            valid = file_write_str(output, " < ")
+        if valid:
+            valid = write_counter_token(output, source, count, positions[8])
+        if valid:
+            valid = file_write_str(output, "LL) { z_")
+        if valid:
+            valid = write_counter_token(output, source, count, positions[0])
+        if valid:
+            valid = file_write_str(output, " += 1; } return z_")
+        if valid:
+            valid = write_counter_token(output, source, count, positions[0])
+        if valid:
+            valid = file_write_str(output, "; ")
+    free_slice(positions)
+    return valid

@@ -1,0 +1,56 @@
+# Conservative integer ranges used by the bootstrap verifier.
+# Values outside the supported range are left unproven.
+def interval_binary(op: i64, left_low: i64, left_high: i64, right_low: i64, right_high: i64, result: mut slice[i64]) -> bool:
+    requires len(result) >= 2
+    if left_low < -1000000000 or left_high > 1000000000 or left_low > left_high:
+        return False
+    if right_low < -1000000000 or right_high > 1000000000 or right_low > right_high:
+        return False
+    low: i64 = 0
+    high: i64 = 0
+    if op == 43:
+        low = left_low + right_low
+        high = left_high + right_high
+    elif op == 45:
+        low = left_low - right_high
+        high = left_high - right_low
+    elif op == 42:
+        a: i64 = left_low * right_low
+        b: i64 = left_low * right_high
+        c: i64 = left_high * right_low
+        d: i64 = left_high * right_high
+        low = a
+        high = a
+        if b < low:
+            low = b
+        if c < low:
+            low = c
+        if d < low:
+            low = d
+        if b > high:
+            high = b
+        if c > high:
+            high = c
+        if d > high:
+            high = d
+    elif op == 47 or op == 37:
+        if right_low <= 0 and right_high >= 0:
+            return False
+        magnitude: i64 = 1000000000
+        low = -magnitude
+        high = magnitude
+        if left_low >= 0 and right_low > 0:
+            low = 0
+        if left_high <= 0 and right_low > 0:
+            high = 0
+        if left_low >= 0 and right_high < 0 and op == 47:
+            high = 0
+        if left_high <= 0 and right_high < 0 and op == 47:
+            low = 0
+    else:
+        return False
+    if low < -1000000000 or high > 1000000000:
+        return False
+    result[0] = low
+    result[1] = high
+    return True

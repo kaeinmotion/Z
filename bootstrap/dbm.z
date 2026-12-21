@@ -1,0 +1,197 @@
+# Difference-bound matrices. Entry (a,b) bounds x_a - x_b.
+# Variable zero represents the constant zero. Bounds outside this deliberately
+# small range are weakened to infinity or the lowest representable bound.
+# A failed close/assume means the state must be discarded.
+@pure
+def dbm_index(size: i64, row: i64, col: i64) -> i64:
+    if size < 1 or size > 64 or row < 0 or row >= size or col < 0 or col >= size:
+        return -1
+    return row * size + col
+
+@pure
+def dbm_get(matrix: slice[i64], size: i64, row: i64, col: i64) -> i64:
+    index: i64 = dbm_index(size, row, col)
+    if index < 0 or index >= len(matrix):
+        return 1000000000
+    return matrix[index]
+
+def dbm_set(matrix: mut slice[i64], size: i64, row: i64, col: i64, bound: i64) -> bool:
+    index: i64 = dbm_index(size, row, col)
+    if index < 0 or index >= len(matrix) or bound < -999999999 or bound > 1000000000:
+        return False
+    matrix[index] = bound
+    return True
+
+def dbm_init(matrix: mut slice[i64], size: i64) -> bool:
+    if size < 1 or size > 64:
+        return False
+    if len(matrix) < size * size:
+        return False
+    for row in range(0, size):
+        for col in range(0, size):
+            bound: i64 = 1000000000
+            if row == col:
+                bound = 0
+            if not dbm_set(matrix, size, row, col, bound):
+                return False
+    return True
+
+# Floyd-Warshall closure. Saturation weakens bounds, preserving soundness.
+def dbm_close(matrix: mut slice[i64], size: i64) -> bool:
+    if size < 1 or size > 64:
+        return False
+    if len(matrix) < size * size:
+        return False
+    for k in range(0, size):
+        for i in range(0, size):
+            for j in range(0, size):
+                a: i64 = dbm_get(matrix, size, i, k)
+                b: i64 = dbm_get(matrix, size, k, j)
+                if a < -999999999 or a > 1000000000 or b < -999999999 or b > 1000000000:
+                    return False
+                if a < 1000000000 and b < 1000000000:
+                    sum: i64 = a + b
+                    if sum < -999999999:
+                        sum = -999999999
+                    if sum > 1000000000:
+                        sum = 1000000000
+                    if sum < dbm_get(matrix, size, i, j):
+                        if not dbm_set(matrix, size, i, j, sum):
+                            return False
+    for i in range(0, size):
+        if dbm_get(matrix, size, i, i) < 0:
+            return False
+    return True
+
+def dbm_assume(matrix: mut slice[i64], size: i64, row: i64, col: i64, bound: i64) -> bool:
+    if bound < -999999999 or bound >= 1000000000:
+        return False
+    index: i64 = dbm_index(size, row, col)
+    if index < 0 or index >= len(matrix):
+        return False
+    if bound < matrix[index]:
+        matrix[index] = bound
+    return dbm_close(matrix, size)
+
+@pure
+def dbm_entails(matrix: slice[i64], size: i64, row: i64, col: i64, bound: i64) -> bool:
+    if bound < -999999999 or bound >= 1000000000:
+        return False
+    index: i64 = dbm_index(size, row, col)
+    if index < 0 or index >= len(matrix):
+        return False
+    actual: i64 = matrix[index]
+    return actual >= -999999999 and actual < 1000000000 and actual <= bound
+
+# Forget a variable after closure, retaining implied relations among others.
+def dbm_forget(matrix: mut slice[i64], size: i64, variable: i64) -> bool:
+    if size < 1 or size > 64 or variable < 1 or variable >= size:
+        return False
+    if len(matrix) < size * size:
+        return False
+    for i in range(0, size):
+        if i != variable:
+            if not dbm_set(matrix, size, variable, i, 1000000000):
+                return False
+            if not dbm_set(matrix, size, i, variable, 1000000000):
+                return False
+    return dbm_set(matrix, size, variable, variable, 0)
+
+@pure
+def dbm_weaken_bound(bound: i64) -> i64:
+    if bound < -999999999:
+        return -999999999
+    if bound > 1000000000:
+        return 1000000000
+    return bound
+
+# Model variable := source + offset over mathematical integers.
+# The caller separately checks machine arithmetic overflow.
+def dbm_assign(matrix: mut slice[i64], size: i64, variable: i64, source: i64, offset: i64) -> bool:
+    if size < 1 or size > 64 or variable < 1 or variable >= size or source < 0 or source >= size:
+        return False
+    if offset < -999999999 or offset > 999999999 or len(matrix) < size * size:
+        return False
+    if variable == source:
+        for i in range(0, size):
+            if i != variable:
+                upper: i64 = dbm_get(matrix, size, variable, i)
+                lower: i64 = dbm_get(matrix, size, i, variable)
+                if upper < -999999999 or upper > 1000000000 or lower < -999999999 or lower > 1000000000:
+                    return False
+                if upper < 1000000000:
+                    upper = dbm_weaken_bound(upper + offset)
+                if lower < 1000000000:
+                    lower = dbm_weaken_bound(lower - offset)
+                if not dbm_set(matrix, size, variable, i, upper) or not dbm_set(matrix, size, i, variable, lower):
+                    return False
+        return dbm_close(matrix, size)
+    if not dbm_forget(matrix, size, variable):
+        return False
+    if not dbm_set(matrix, size, variable, source, offset):
+        return False
+    if not dbm_set(matrix, size, source, variable, -offset):
+        return False
+    return dbm_close(matrix, size)
+
+# Compare x_left + left_offset with x_right + right_offset.
+# Operators are 1 <=, 2 <, 3 ==, 4 >=, 5 >, 6 !=.
+# Offsets are bounded so all intermediate arithmetic is representable.
+@pure
+def dbm_proves(matrix: slice[i64], size: i64, left: i64, left_offset: i64, op: i64, right: i64, right_offset: i64) -> bool:
+    if left_offset < -100000000 or left_offset > 100000000 or right_offset < -100000000 or right_offset > 100000000:
+        return False
+    delta: i64 = right_offset - left_offset
+    if op == 1:
+        return dbm_entails(matrix, size, left, right, delta)
+    if op == 2:
+        return dbm_entails(matrix, size, left, right, delta - 1)
+    if op == 3:
+        return dbm_entails(matrix, size, left, right, delta) and dbm_entails(matrix, size, right, left, -delta)
+    if op == 4:
+        return dbm_entails(matrix, size, right, left, -delta)
+    if op == 5:
+        return dbm_entails(matrix, size, right, left, -delta - 1)
+    if op == 6:
+        return dbm_entails(matrix, size, left, right, delta - 1) or dbm_entails(matrix, size, right, left, -delta - 1)
+    return False
+
+# A disequality cannot generally be represented by one matrix. Accept it
+# only when already proven. On failure, discard the matrix.
+def dbm_assume_comparison(matrix: mut slice[i64], size: i64, left: i64, left_offset: i64, op: i64, right: i64, right_offset: i64) -> bool:
+    if left_offset < -100000000 or left_offset > 100000000 or right_offset < -100000000 or right_offset > 100000000:
+        return False
+    delta: i64 = right_offset - left_offset
+    if op == 1:
+        return dbm_assume(matrix, size, left, right, delta)
+    if op == 2:
+        return dbm_assume(matrix, size, left, right, delta - 1)
+    if op == 3:
+        if not dbm_assume(matrix, size, left, right, delta):
+            return False
+        return dbm_assume(matrix, size, right, left, -delta)
+    if op == 4:
+        return dbm_assume(matrix, size, right, left, -delta)
+    if op == 5:
+        return dbm_assume(matrix, size, right, left, -delta - 1)
+    if op == 6:
+        return dbm_proves(matrix, size, left, left_offset, op, right, right_offset)
+    return False
+
+# Join closed states by taking the weaker bound at each entry.
+def dbm_join(destination: mut slice[i64], left: slice[i64], right: slice[i64], size: i64) -> bool:
+    if size < 1 or size > 64:
+        return False
+    if len(destination) < size * size or len(left) < size * size or len(right) < size * size:
+        return False
+    for i in range(0, size):
+        for j in range(0, size):
+            a: i64 = dbm_get(left, size, i, j)
+            b: i64 = dbm_get(right, size, i, j)
+            if a < -999999999 or a > 1000000000 or b < -999999999 or b > 1000000000:
+                return False
+            if b > a:
+                a = b
+            if not dbm_set(destination, size, i, j, a):
+                return False
+    return True

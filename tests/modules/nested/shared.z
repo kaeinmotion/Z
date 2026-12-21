@@ -1,0 +1,2 @@
+def shared() -> i64:
+    return 3

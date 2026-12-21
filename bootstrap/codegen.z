@@ -35,3 +35,96 @@ def emit_i64_return_function(output: i64, source: slice[i64], name_start: i64, n
         wrote = file_write_str(output, "; }\n")
     return wrote
 
+def emit_i64_identity_function(output: i64, source: slice[i64], name_start: i64, name_end: i64, param_start: i64, param_end: i64) -> bool:
+    requires name_start >= 0 and name_start <= name_end
+    requires name_end <= len(source)
+    requires param_start >= 0 and param_start <= param_end
+    requires param_end <= len(source)
+    wrote: bool = file_write_str(output, "#include <stdint.h>\nint64_t ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= name_start and cursor < name_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, "(int64_t ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= param_start and cursor < param_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, ") { return ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= param_start and cursor < param_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, "; }\n")
+    return wrote
+
+def emit_i64_param_expr_function(output: i64, source: slice[i64], name_start: i64, name_end: i64, param_start: i64, param_end: i64, expr_start: i64, expr_end: i64) -> bool:
+    requires name_start >= 0 and name_start <= name_end and name_end <= len(source)
+    requires param_start >= 0 and param_start <= param_end and param_end <= len(source)
+    requires expr_start >= 0 and expr_start <= expr_end and expr_end <= len(source)
+    wrote: bool = file_write_str(output, "#include <stdint.h>\nint64_t ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= name_start and cursor < name_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, "(int64_t ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= param_start and cursor < param_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, ") { return ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= expr_start and cursor < expr_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, "; }\n")
+    return wrote
+
+def emit_i64_two_param_expr_function(output: i64, source: slice[i64], name_start: i64, name_end: i64, first_start: i64, first_end: i64, second_start: i64, second_end: i64, expr_start: i64, expr_end: i64) -> bool:
+    requires name_start >= 0 and name_start <= name_end and name_end <= len(source)
+    requires first_start >= 0 and first_start <= first_end and first_end <= len(source)
+    requires second_start >= 0 and second_start <= second_end and second_end <= len(source)
+    requires expr_start >= 0 and expr_start <= expr_end and expr_end <= len(source)
+    wrote: bool = file_write_str(output, "#include <stdint.h>\nint64_t ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= name_start and cursor < name_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, "(int64_t ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= first_start and cursor < first_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, ", int64_t ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= second_start and cursor < second_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, ") { return ")
+    if wrote:
+        for cursor in range(0, len(source)):
+            if cursor >= expr_start and cursor < expr_end:
+                if not file_write_byte(output, source[cursor]):
+                    wrote = False
+    if wrote:
+        wrote = file_write_str(output, "; }\n")
+    return wrote
+

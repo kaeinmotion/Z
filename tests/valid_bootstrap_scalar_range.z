@@ -1,0 +1,55 @@
+import "../bootstrap/typed_scalar_range.z"
+import "../bootstrap/io.z"
+
+def check_scalar_range(path: str, output: i64) -> bool:
+    source: mut slice[i64] = alloc_i64(8192)
+    tokens: mut slice[i64] = alloc_i64(8192)
+    count: i64 = read_prefix(path, source)
+    lex_bytes(source, count, tokens)
+    valid: bool = process_typed_scalar_range(output, source, tokens, count, 0, count)
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def check_lex_bytes(output: i64) -> bool:
+    source: mut slice[i64] = alloc_i64(8192)
+    tokens: mut slice[i64] = alloc_i64(8192)
+    count: i64 = read_prefix("bootstrap/lexer.z", source)
+    lex_bytes(source, count, tokens)
+    start: i64 = -1
+    found: i64 = 0
+    for i in range(0, count):
+        if typed_def(source, count, i) and found >= 0 and found < 2:
+            found += 1
+            if found == 2:
+                start = i
+    until: i64 = count
+    for i in range(0, count):
+        if i > start and until == count and i >= 0 and i < len(source):
+            if source[i] == 64:
+                until = i
+    valid: bool = process_typed_scalar_range(output, source, tokens, count, start, until)
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def main() -> i64:
+    output: i64 = file_create("tests/bin/scalar-range-emitted.c")
+    file_write_str(output, "#include \"z_rt.h\"\n")
+    print(check_scalar_range("tests/expressions/typed_scalar_range_copy.txt", output))
+    file_close(output)
+    lex_output: i64 = file_create("tests/bin/scalar-range-lex.c")
+    file_write_str(lex_output, "#include \"z_rt.h\"\n")
+    print(check_lex_bytes(lex_output))
+    file_close(lex_output)
+    print(check_scalar_range("tests/expressions/typed_scalar_range_missing_bound.txt", -1))
+    print(check_scalar_range("tests/expressions/typed_scalar_range_negative.txt", -1))
+    print(check_scalar_range("tests/expressions/typed_scalar_range_readonly.txt", -1))
+    print(check_scalar_range("tests/expressions/typed_scalar_range_wrong_index.txt", -1))
+    print(check_scalar_range("tests/expressions/typed_scalar_range_change_bound.txt", -1))
+    print(check_scalar_range("tests/expressions/typed_scalar_range_change_index.txt", -1))
+    print(check_scalar_range("tests/expressions/typed_scalar_range_wrong_source.txt", -1))
+    print(check_scalar_range("tests/expressions/typed_scalar_range_unsupported.txt", -1))
+    print(check_scalar_range("tests/expressions/typed_scalar_range_reverse.txt", -1))
+    print(check_scalar_range("tests/expressions/typed_scalar_range_invalid_type.txt", -1))
+    return 0

@@ -1,0 +1,1 @@
+def inspect(values: slice[i64], target: mut slice[f64], flag: bool, path: str) -> i64:

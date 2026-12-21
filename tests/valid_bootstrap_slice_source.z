@@ -1,0 +1,27 @@
+import "../bootstrap/slice_source.z"
+import "../bootstrap/io.z"
+
+def check(path: str) -> bool:
+    source: mut slice[i64] = alloc_i64(8192)
+    tokens: mut slice[i64] = alloc_i64(8192)
+    count: i64 = read_prefix(path, source)
+    lex_bytes(source, count, tokens)
+    valid: bool = verify_slice_source(source, tokens, count, 0, count)
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def main() -> i64:
+    print(check("tests/expressions/slice_source_valid.txt"))
+    print(check("tests/expressions/slice_source_oob.txt"))
+    print(check("tests/expressions/slice_source_leak.txt"))
+    source: mut slice[i64] = alloc_i64(8192)
+    tokens: mut slice[i64] = alloc_i64(8192)
+    count: i64 = read_prefix("tests/expressions/slice_source_valid.txt", source)
+    lex_bytes(source, count, tokens)
+    output: i64 = file_create("tests/bin/slice-emitted.c")
+    print(process_slice_source(output, source, tokens, count, 0, count))
+    file_close(output)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

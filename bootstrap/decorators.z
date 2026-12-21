@@ -1,0 +1,48 @@
+import "lexer.z"
+
+# All functions accepted by the scalar bootstrap are effect-free.
+def mask_pure_decorators(source: slice[i64], tokens: mut slice[i64], count: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    line_start: bool = True
+    for cursor in range(0, count):
+        if cursor >= 0 and cursor < len(source) and cursor < len(tokens):
+            byte: i64 = source[cursor]
+            if byte == 9:
+                return False
+            if tokens[cursor] == 3 and byte == 64:
+                if not line_start or cursor > count - 6:
+                    return False
+                if cursor >= 0 and cursor <= count - 6:
+                    if source[cursor + 1] != 112 or source[cursor + 2] != 117 or source[cursor + 3] != 114 or source[cursor + 4] != 101:
+                        return False
+                    if source[cursor + 5] != 10 and source[cursor + 5] != 13:
+                        return False
+                else:
+                    return False
+                next_is_def: bool = False
+                definition: i64 = -1
+                for position in range(cursor, count):
+                    if position > cursor and position - cursor >= 5 and position >= 0 and position < len(tokens) and position < len(source):
+                        if tokens[position] > 0:
+                            if tokens[position] == 1 and source[position] == 100:
+                                if position >= 0 and position < count and token_length(source, count, position) == 3:
+                                    if position <= count - 3:
+                                        next_is_def = source[position + 1] == 101 and source[position + 2] == 102
+                                        definition = position
+                            break
+                if not next_is_def:
+                    return False
+                for position in range(cursor, count):
+                    if position - cursor >= 5:
+                        break
+                    if position >= cursor and position - cursor < 5 and position >= 0 and position < len(tokens):
+                        tokens[position] = 0
+                if definition < 0 or definition >= count - 1 or definition >= len(tokens) - 1:
+                    return False
+                tokens[definition + 1] = -4
+            if byte == 10:
+                line_start = True
+            else:
+                line_start = False
+    return True

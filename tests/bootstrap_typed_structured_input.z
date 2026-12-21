@@ -1,0 +1,23 @@
+def first(data: slice[i64]) -> i64:
+    if len(data) != 0:
+        return data[0]
+    else:
+        return 0
+    return 0
+
+def update_first(data: mut slice[i64], value: i64) -> i64:
+    if len(data) != 0:
+        data[0] = value
+        return data[0]
+    return 0
+
+def local(value: i64) -> i64:
+    result_value: i64 = 1
+    result_value = result_value + 2
+    if value == 0:
+        return result_value
+    elif value > 0:
+        return value
+    else:
+        return 0
+    return 0

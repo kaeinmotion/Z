@@ -1,0 +1,403 @@
+import "slice_program_verify.z"
+import "typecheck.z"
+import "parser.z"
+import "statement_scan.z"
+import "signature.z"
+import "emitter.z"
+
+# Recognizes the canonical byte-reader loop with arbitrary function and local names.
+# Exact line structure and indentation are required. The function must be the
+# entire [start, until) span. The six bindings must have distinct names.
+def io_pattern_fixed(source: slice[i64], count: i64, pos: i64, code: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    size: i64 = token_length(source, count, pos)
+    if code == 128:
+        if size != 3:
+            return False
+        return scan_at(source, count, pos + 0) == 100 and scan_at(source, count, pos + 1) == 101 and scan_at(source, count, pos + 2) == 102
+    if code == 129:
+        if size != 3:
+            return False
+        return scan_at(source, count, pos + 0) == 115 and scan_at(source, count, pos + 1) == 116 and scan_at(source, count, pos + 2) == 114
+    if code == 130:
+        if size != 3:
+            return False
+        return scan_at(source, count, pos + 0) == 109 and scan_at(source, count, pos + 1) == 117 and scan_at(source, count, pos + 2) == 116
+    if code == 131:
+        if size != 5:
+            return False
+        return scan_at(source, count, pos + 0) == 115 and scan_at(source, count, pos + 1) == 108 and scan_at(source, count, pos + 2) == 105 and scan_at(source, count, pos + 3) == 99 and scan_at(source, count, pos + 4) == 101
+    if code == 132:
+        if size != 3:
+            return False
+        return scan_at(source, count, pos + 0) == 105 and scan_at(source, count, pos + 1) == 54 and scan_at(source, count, pos + 2) == 52
+    if code == 133:
+        if size != 7:
+            return False
+        return scan_at(source, count, pos + 0) == 101 and scan_at(source, count, pos + 1) == 110 and scan_at(source, count, pos + 2) == 115 and scan_at(source, count, pos + 3) == 117 and scan_at(source, count, pos + 4) == 114 and scan_at(source, count, pos + 5) == 101 and scan_at(source, count, pos + 6) == 115
+    if code == 134:
+        if size != 6:
+            return False
+        return scan_at(source, count, pos + 0) == 114 and scan_at(source, count, pos + 1) == 101 and scan_at(source, count, pos + 2) == 115 and scan_at(source, count, pos + 3) == 117 and scan_at(source, count, pos + 4) == 108 and scan_at(source, count, pos + 5) == 116
+    if code == 135:
+        if size != 1:
+            return False
+        return scan_at(source, count, pos + 0) == 48
+    if code == 136:
+        if size != 3:
+            return False
+        return scan_at(source, count, pos + 0) == 97 and scan_at(source, count, pos + 1) == 110 and scan_at(source, count, pos + 2) == 100
+    if code == 137:
+        if size != 3:
+            return False
+        return scan_at(source, count, pos + 0) == 108 and scan_at(source, count, pos + 1) == 101 and scan_at(source, count, pos + 2) == 110
+    if code == 138:
+        if size != 9:
+            return False
+        return scan_at(source, count, pos + 0) == 102 and scan_at(source, count, pos + 1) == 105 and scan_at(source, count, pos + 2) == 108 and scan_at(source, count, pos + 3) == 101 and scan_at(source, count, pos + 4) == 95 and scan_at(source, count, pos + 5) == 111 and scan_at(source, count, pos + 6) == 112 and scan_at(source, count, pos + 7) == 101 and scan_at(source, count, pos + 8) == 110
+    if code == 139:
+        if size != 3:
+            return False
+        return scan_at(source, count, pos + 0) == 102 and scan_at(source, count, pos + 1) == 111 and scan_at(source, count, pos + 2) == 114
+    if code == 140:
+        if size != 2:
+            return False
+        return scan_at(source, count, pos + 0) == 105 and scan_at(source, count, pos + 1) == 110
+    if code == 141:
+        if size != 5:
+            return False
+        return scan_at(source, count, pos + 0) == 114 and scan_at(source, count, pos + 1) == 97 and scan_at(source, count, pos + 2) == 110 and scan_at(source, count, pos + 3) == 103 and scan_at(source, count, pos + 4) == 101
+    if code == 142:
+        if size != 14:
+            return False
+        return scan_at(source, count, pos + 0) == 102 and scan_at(source, count, pos + 1) == 105 and scan_at(source, count, pos + 2) == 108 and scan_at(source, count, pos + 3) == 101 and scan_at(source, count, pos + 4) == 95 and scan_at(source, count, pos + 5) == 114 and scan_at(source, count, pos + 6) == 101 and scan_at(source, count, pos + 7) == 97 and scan_at(source, count, pos + 8) == 100 and scan_at(source, count, pos + 9) == 95 and scan_at(source, count, pos + 10) == 98 and scan_at(source, count, pos + 11) == 121 and scan_at(source, count, pos + 12) == 116 and scan_at(source, count, pos + 13) == 101
+    if code == 143:
+        if size != 2:
+            return False
+        return scan_at(source, count, pos + 0) == 105 and scan_at(source, count, pos + 1) == 102
+    if code == 144:
+        if size != 1:
+            return False
+        return scan_at(source, count, pos + 0) == 49
+    if code == 145:
+        if size != 10:
+            return False
+        return scan_at(source, count, pos + 0) == 102 and scan_at(source, count, pos + 1) == 105 and scan_at(source, count, pos + 2) == 108 and scan_at(source, count, pos + 3) == 101 and scan_at(source, count, pos + 4) == 95 and scan_at(source, count, pos + 5) == 99 and scan_at(source, count, pos + 6) == 108 and scan_at(source, count, pos + 7) == 111 and scan_at(source, count, pos + 8) == 115 and scan_at(source, count, pos + 9) == 101
+    if code == 146:
+        if size != 6:
+            return False
+        return scan_at(source, count, pos + 0) == 114 and scan_at(source, count, pos + 1) == 101 and scan_at(source, count, pos + 2) == 116 and scan_at(source, count, pos + 3) == 117 and scan_at(source, count, pos + 4) == 114 and scan_at(source, count, pos + 5) == 110
+    if code > 0 and code < 128 and size == 1:
+        return scan_at(source, count, pos) == code
+    return False
+
+def io_pattern_code(ordinal: i64) -> i64:
+    if ordinal == 0:
+        return 128
+    if ordinal == 1:
+        return 200
+    if ordinal == 2:
+        return 40
+    if ordinal == 3:
+        return 201
+    if ordinal == 4:
+        return 58
+    if ordinal == 5:
+        return 129
+    if ordinal == 6:
+        return 44
+    if ordinal == 7:
+        return 202
+    if ordinal == 8:
+        return 58
+    if ordinal == 9:
+        return 130
+    if ordinal == 10:
+        return 131
+    if ordinal == 11:
+        return 91
+    if ordinal == 12:
+        return 132
+    if ordinal == 13:
+        return 93
+    if ordinal == 14:
+        return 41
+    if ordinal == 15:
+        return 45
+    if ordinal == 16:
+        return 62
+    if ordinal == 17:
+        return 132
+    if ordinal == 18:
+        return 58
+    if ordinal == 19:
+        return 389
+    if ordinal == 20:
+        return 390
+    if ordinal == 21:
+        return 318
+    if ordinal == 22:
+        return 317
+    if ordinal == 23:
+        return 391
+    if ordinal == 24:
+        return 392
+    if ordinal == 25:
+        return 390
+    if ordinal == 26:
+        return 316
+    if ordinal == 27:
+        return 317
+    if ordinal == 28:
+        return 393
+    if ordinal == 29:
+        return 296
+    if ordinal == 30:
+        return 458
+    if ordinal == 31:
+        return 297
+    if ordinal == 32:
+        return 715
+    if ordinal == 33:
+        return 570
+    if ordinal == 34:
+        return 644
+    if ordinal == 35:
+        return 573
+    if ordinal == 36:
+        return 650
+    if ordinal == 37:
+        return 552
+    if ordinal == 38:
+        return 713
+    if ordinal == 39:
+        return 553
+    if ordinal == 40:
+        return 907
+    if ordinal == 41:
+        return 972
+    if ordinal == 42:
+        return 908
+    if ordinal == 43:
+        return 909
+    if ordinal == 44:
+        return 808
+    if ordinal == 45:
+        return 903
+    if ordinal == 46:
+        return 812
+    if ordinal == 47:
+        return 905
+    if ordinal == 48:
+        return 808
+    if ordinal == 49:
+        return 970
+    if ordinal == 50:
+        return 809
+    if ordinal == 51:
+        return 809
+    if ordinal == 52:
+        return 826
+    if ordinal == 53:
+        return 1229
+    if ordinal == 54:
+        return 1082
+    if ordinal == 55:
+        return 1156
+    if ordinal == 56:
+        return 1085
+    if ordinal == 57:
+        return 1166
+    if ordinal == 58:
+        return 1064
+    if ordinal == 59:
+        return 1227
+    if ordinal == 60:
+        return 1065
+    if ordinal == 61:
+        return 1423
+    if ordinal == 62:
+        return 1485
+    if ordinal == 63:
+        return 1341
+    if ordinal == 64:
+        return 1341
+    if ordinal == 65:
+        return 1325
+    if ordinal == 66:
+        return 1424
+    if ordinal == 67:
+        return 1338
+    if ordinal == 68:
+        return 1681
+    if ordinal == 69:
+        return 1576
+    if ordinal == 70:
+        return 1739
+    if ordinal == 71:
+        return 1577
+    if ordinal == 72:
+        return 1938
+    if ordinal == 73:
+        return 1996
+    if ordinal == 74:
+        return 2250
+    if ordinal == 75:
+        return 2139
+    if ordinal == 76:
+        return 2252
+    if ordinal == 77:
+        return 2141
+    if ordinal == 78:
+        return 2109
+    if ordinal == 79:
+        return 2253
+    if ordinal == 80:
+        return 2449
+    if ordinal == 81:
+        return 2344
+    if ordinal == 82:
+        return 2507
+    if ordinal == 83:
+        return 2345
+    if ordinal == 84:
+        return 2706
+    if ordinal == 85:
+        return 2697
+    if ordinal == 86:
+        return 2600
+    if ordinal == 87:
+        return 2762
+    if ordinal == 88:
+        return 2601
+    return -1
+
+def io_same_binding(source: slice[i64], count: i64, first: i64, second: i64) -> bool:
+    if count < 0 or count > len(source) or first < 0 or first >= count or second < 0 or second >= count:
+        return False
+    if first >= 0 and first < count and second >= 0 and second < count:
+        return same_name(source, first, token_end(source, count, first), second, token_end(source, count, second))
+    return False
+
+def io_pattern_match(source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64, names: mut slice[i64]) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count or len(names) < 6:
+        return False
+    if start > 0 and scan_at(source, count, start - 1) != 10:
+        return False
+    ordinal: i64 = 0
+    line: i64 = 0
+    indent: i64 = 0
+    at_start: bool = True
+    for pos in range(0, count):
+        if pos >= start and pos < until:
+            if source[pos] == 35 or source[pos] == 34 or source[pos] == 9:
+                return False
+            if source[pos] == 10:
+                if line >= 0 and line < 1000000:
+                    line += 1
+                else:
+                    return False
+                indent = 0
+                at_start = True
+            elif at_start and source[pos] == 32:
+                if indent >= 0 and indent < 1000000:
+                    indent += 1
+                else:
+                    return False
+            elif tokens[pos] > 0:
+                if ordinal == 16 or ordinal == 22 or ordinal == 27 or ordinal == 64:
+                    expected: i64 = 45
+                    if ordinal == 22:
+                        expected = 62
+                    elif ordinal == 27:
+                        expected = 60
+                    elif ordinal == 64:
+                        expected = 61
+                    if pos <= 0 or scan_at(source, count, pos - 1) != expected:
+                        return False
+                encoded: i64 = io_pattern_code(ordinal)
+                if encoded < 0 or encoded // 256 != line:
+                    return False
+                expected_indent: i64 = 0
+                if line > 0 and line <= 10:
+                    expected_indent = 4
+                if line == 4 or line == 5 or line == 8:
+                    expected_indent = 8
+                if line == 6 or line == 7:
+                    expected_indent = 12
+                if at_start and indent != expected_indent:
+                    return False
+                at_start = False
+                code: i64 = encoded % 256
+                if code >= 200 and code <= 205:
+                    if tokens[pos] != 1:
+                        return False
+                    for fixed in range(128, 147):
+                        if io_pattern_fixed(source, count, pos, fixed):
+                            return False
+                    if statement_keyword(source, count, pos) != 0 or signature_word(source, count, pos) != 0:
+                        return False
+                    binding: i64 = code - 200
+                    previous: i64 = slice_ir_get(names, binding)
+                    if previous == 0:
+                        for other in range(0, 6):
+                            previous_other: i64 = slice_ir_get(names, other)
+                            if previous_other >= 1 and previous_other <= 1000000:
+                                other_pos: i64 = previous_other - 1
+                                if io_same_binding(source, count, pos, other_pos):
+                                    return False
+                        if pos < 1000000:
+                            slice_ir_set(names, binding, pos + 1)
+                        else:
+                            return False
+                    else:
+                        if previous < 1 or previous > 1000000:
+                            return False
+                        if previous >= 1 and previous <= 1000000:
+                            other_pos: i64 = previous - 1
+                            if not io_same_binding(source, count, pos, other_pos):
+                                return False
+                elif not io_pattern_fixed(source, count, pos, code):
+                    return False
+                if ordinal >= 0 and ordinal < 1000:
+                    ordinal += 1
+                else:
+                    return False
+    return ordinal == 89
+
+# Emit the recognized function with the same pointer/length ABI as write_signature.
+# The output handle may be negative for verification only.
+def process_io_loop(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    names: mut slice[i64] = alloc_i64(6)
+    valid: bool = io_pattern_match(source, tokens, count, start, until, names)
+    if valid and output >= 0:
+        first: i64 = -1
+        encoded: i64 = names[0]
+        if encoded >= 1 and encoded <= 1000000:
+            first = encoded - 1
+        if first < 0 or first >= count:
+            valid = False
+        else:
+            end: i64 = -1
+            for i in range(0, count):
+                if count >= 0 and count <= len(source) and i >= 0 and i < count and i == first:
+                    end = token_end(source, count, i)
+            valid = file_write_str(output, "#include \"z_rt.h\"\nint64_t ")
+            if valid:
+                if count >= 0 and count <= len(source) and count <= len(tokens) and first >= 0 and first < end and end <= count:
+                    valid = write_expression(output, source, tokens, count, first, end)
+                else:
+                    valid = False
+            if valid:
+                valid = file_write_str(output, "(const char *z_path, int64_t *restrict z_output_ptr, int64_t z_output_len) {\n")
+            if valid:
+                valid = file_write_str(output, "if (z_output_len < 0) abort();\nint64_t z_handle = z_file_open(z_path);\n")
+            if valid:
+                valid = file_write_str(output, "for (int64_t z_index = 0; z_index < z_output_len; ++z_index) {\n")
+            if valid:
+                valid = file_write_str(output, "int64_t z_byte = z_file_read_byte(z_handle);\nif (z_byte == -1) { z_file_close(z_handle); return z_index; }\n")
+            if valid:
+                valid = file_write_str(output, "z_output_ptr[z_index] = z_byte;\n}\nz_file_close(z_handle);\nreturn z_output_len;\n}\n")
+    free_slice(names)
+    return valid

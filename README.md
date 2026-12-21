@@ -29,3 +29,25 @@ make bench
 ./zc tests/valid_binary_search.z -o bsearch --json
 ./bsearch
 ```
+
+## Bootstrap development
+
+```bash
+make bootstrap-compiler
+./zbootstrap tests/bootstrap_executable.z /tmp/example.c
+clang -Iruntime /tmp/example.c -o /tmp/example
+make core-selfhost-check
+make selfhost-check
+```
+
+The z-written bootstrap currently compiles a restricted scalar subset, including
+relative imports, simple functions, local assignments and a bounded counter loop.
+The full compiler and prover remain in C. The self-host check requires the
+bootstrap to compile its own source and produce identical C in the next stage.
+It currently fails while the language implementation is being ported.
+The bootstrap includes restricted scalar, contract, loop, slice, and I/O
+compilation paths. Generated C requires `-Iruntime`.
+
+`make core-selfhost-check` separately verifies a small, trusted-input
+compiler written in z through stages 2–4. It lacks the full language and
+proof checker. See [core compiler limitations](bootstrap/CORE_COMPILER.md).

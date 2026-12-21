@@ -1,0 +1,498 @@
+import "typed_calls.z"
+import "slice_program_verify.z"
+
+# Conservative typed compiler for straight-line code surrounding one
+# range(0, len(slice)) loop. The loop may access that same slice at its
+# induction variable. A nested equality-to-minus-one branch may return.
+def range_word(source: slice[i64], count: i64, pos: i64, word: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    size: i64 = token_length(source, count, pos)
+    if word == 1 and size == 5 and pos <= count - 5:
+        return scan_byte(source, count, pos) == 114 and scan_byte(source, count, pos + 1) == 97 and scan_byte(source, count, pos + 2) == 110 and scan_byte(source, count, pos + 3) == 103 and scan_byte(source, count, pos + 4) == 101
+    if word == 2 and size == 3 and pos <= count - 3:
+        return scan_byte(source, count, pos) == 108 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 110
+    if word == 3 and size == 2 and pos <= count - 2:
+        return scan_byte(source, count, pos) == 105 and scan_byte(source, count, pos + 1) == 110
+    if word == 4 and size == 7 and pos <= count - 7:
+        return scan_byte(source, count, pos) == 101 and scan_byte(source, count, pos + 1) == 110 and scan_byte(source, count, pos + 2) == 115 and scan_byte(source, count, pos + 3) == 117 and scan_byte(source, count, pos + 4) == 114 and scan_byte(source, count, pos + 5) == 101 and scan_byte(source, count, pos + 6) == 115
+    if word == 5 and size == 6 and pos <= count - 6:
+        return scan_byte(source, count, pos) == 114 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 115 and scan_byte(source, count, pos + 3) == 117 and scan_byte(source, count, pos + 4) == 108 and scan_byte(source, count, pos + 5) == 116
+    return False
+
+def range_and(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    if token_length(source, count, pos) != 3:
+        return False
+    return scan_byte(source, count, pos) == 97 and scan_byte(source, count, pos + 1) == 110 and scan_byte(source, count, pos + 2) == 100
+
+def range_adjacent(positions: slice[i64], first: i64, second: i64) -> bool:
+    a: i64 = typed_position(positions, first)
+    b: i64 = typed_position(positions, second)
+    if a >= 0 and a <= 1000000 and b > a and b <= 1000000:
+        return b - a == 1
+    return False
+
+def range_collect(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, positions: mut slice[i64]) -> i64:
+    if count < 0 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > count:
+        return -1
+    n: i64 = 0
+    for i in range(0, count):
+        if i >= first and i < last and tokens[i] > 0:
+            if n < 0 or n >= len(positions) or n >= 32:
+                return -1
+            slice_ir_set(positions, n, i)
+            if n >= 0 and n < 32:
+                n += 1
+    return n
+
+def range_slot(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], n: i64, symbols: slice[i64]) -> i64:
+    return scalar_lookup(source, tokens, count, typed_position(positions, n), symbols)
+
+def range_kind(slot: i64, types: slice[i64]) -> i64:
+    return slice_ir_get(types, slot)
+
+def range_bind(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, kind: i64, symbols: mut slice[i64], types: mut slice[i64]) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or count > len(symbols) or count > len(types):
+        return False
+    if pos < 0 or pos >= count or not typed_binding_safe(source, count, pos) or range_word(source, count, pos, 1) or range_word(source, count, pos, 2) or scalar_lookup(source, tokens, count, pos, symbols) >= 0:
+        return False
+    for i in range(0, count):
+        if count >= 0 and count <= len(source) and i >= 0 and i < count and i == pos:
+            if tokens[i] != 1:
+                return False
+            slice_ir_set(symbols, i, token_end(source, count, i))
+            slice_ir_set(types, i, kind)
+            return True
+    return False
+
+def range_contract(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], n: i64, symbols: slice[i64], types: slice[i64]) -> i64:
+    if n != 13 or not range_word(source, count, typed_position(positions, 0), 4):
+        return -1
+    if not range_word(source, count, typed_position(positions, 1), 5) or not range_word(source, count, typed_position(positions, 6), 5) or not range_word(source, count, typed_position(positions, 9), 2):
+        return -1
+    if scan_byte(source, count, typed_position(positions, 2)) != 62 or scan_byte(source, count, typed_position(positions, 3)) != 61 or scan_byte(source, count, typed_position(positions, 4)) != 48:
+        return -1
+    if not range_zero(source, count, typed_position(positions, 4)):
+        return -1
+    if not range_and(source, count, typed_position(positions, 5)):
+        return -1
+    if not range_adjacent(positions, 2, 3) or not range_adjacent(positions, 7, 8):
+        return -1
+    if scan_byte(source, count, typed_position(positions, 7)) != 60 or scan_byte(source, count, typed_position(positions, 8)) != 61:
+        return -1
+    if scan_byte(source, count, typed_position(positions, 10)) != 40 or scan_byte(source, count, typed_position(positions, 12)) != 41:
+        return -1
+    slot: i64 = range_slot(source, tokens, count, positions, 11, symbols)
+    kind: i64 = range_kind(slot, types)
+    if kind != 4 and kind != 5:
+        return -1
+    return slot
+
+def range_loop_header(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], n: i64, symbols: slice[i64], types: slice[i64]) -> i64:
+    if n != 13 or statement_keyword(source, count, typed_position(positions, 0)) != 6:
+        return -1
+    if not range_word(source, count, typed_position(positions, 2), 3) or not range_word(source, count, typed_position(positions, 3), 1) or not range_word(source, count, typed_position(positions, 7), 2):
+        return -1
+    if scan_byte(source, count, typed_position(positions, 4)) != 40 or scan_byte(source, count, typed_position(positions, 5)) != 48 or scan_byte(source, count, typed_position(positions, 6)) != 44:
+        return -1
+    if not range_zero(source, count, typed_position(positions, 5)):
+        return -1
+    if scan_byte(source, count, typed_position(positions, 8)) != 40 or scan_byte(source, count, typed_position(positions, 10)) != 41 or scan_byte(source, count, typed_position(positions, 11)) != 41 or scan_byte(source, count, typed_position(positions, 12)) != 58:
+        return -1
+    slot: i64 = range_slot(source, tokens, count, positions, 9, symbols)
+    kind: i64 = range_kind(slot, types)
+    if kind != 4 and kind != 5:
+        return -1
+    return slot
+
+def range_emit_name(output: i64, source: slice[i64], tokens: slice[i64], count: i64, pos: i64, kind: i64) -> bool:
+    if output < 0:
+        return True
+    return typed_emit_atom(output, source, tokens, count, pos, kind)
+
+def range_emit_len(output: i64, source: slice[i64], tokens: slice[i64], count: i64, pos: i64) -> bool:
+    if output < 0:
+        return True
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or pos < 0 or pos >= count:
+        return False
+    for i in range(0, count):
+        if i >= 0 and i < count and i == pos:
+            if not write_expression(output, source, tokens, count, i, token_end(source, count, i)):
+                return False
+            return file_write_str(output, "_len")
+    return False
+
+# Recognize a checked indexed write or read at the loop's induction variable.
+# The loop bound must be len(the same slice), so every iteration is in bounds.
+def range_index_line(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], n: i64, symbols: mut slice[i64], types: mut slice[i64], index: i64, bound: i64) -> bool:
+    if index < 0 or bound < 0:
+        return False
+    if n == 6:
+        if scan_byte(source, count, typed_position(positions, 1)) != 91 or scan_byte(source, count, typed_position(positions, 3)) != 93 or scan_byte(source, count, typed_position(positions, 4)) != 61:
+            return False
+        target: i64 = range_slot(source, tokens, count, positions, 0, symbols)
+        subscript: i64 = range_slot(source, tokens, count, positions, 2, symbols)
+        value: i64 = typed_position(positions, 5)
+        if target != bound or subscript != index or range_kind(target, types) != 5 or typed_atom_kind(source, tokens, count, value, symbols, types) != 1:
+            return False
+        return range_write_index(output, source, tokens, count, positions, symbols, types)
+    if n == 8:
+        if scan_byte(source, count, typed_position(positions, 1)) != 58 or scan_byte(source, count, typed_position(positions, 3)) != 61:
+            return False
+        if signature_word(source, count, typed_position(positions, 2)) != 1:
+            return False
+        if scan_byte(source, count, typed_position(positions, 5)) != 91 or scan_byte(source, count, typed_position(positions, 7)) != 93:
+            return False
+        target: i64 = range_slot(source, tokens, count, positions, 4, symbols)
+        subscript: i64 = range_slot(source, tokens, count, positions, 6, symbols)
+        if target != bound or subscript != index or (range_kind(target, types) != 4 and range_kind(target, types) != 5):
+            return False
+        name: i64 = typed_position(positions, 0)
+        if not range_bind(source, tokens, count, name, 1, symbols, types):
+            return False
+        if output >= 0:
+            if not file_write_str(output, "int64_t ") or not typed_emit_atom(output, source, tokens, count, name, 1) or not file_write_str(output, " = "):
+                return False
+            if not range_emit_index(output, source, tokens, count, typed_position(positions, 4), typed_position(positions, 6)):
+                return False
+            return file_write_str(output, "; ")
+        return True
+    return False
+
+def range_token_end(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count:
+        return -1
+    for i in range(0, count):
+        if count >= 0 and count <= len(source) and i >= 0 and i < count and i == pos:
+            return token_end(source, count, i)
+    return -1
+
+def range_emit_index(output: i64, source: slice[i64], tokens: slice[i64], count: i64, target: i64, index: i64) -> bool:
+    if output < 0:
+        return True
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or target < 0 or target >= count or index < 0 or index >= count:
+        return False
+    target_end: i64 = -1
+    index_end: i64 = -1
+    for i in range(0, count):
+        if count >= 0 and count <= len(source) and i >= 0 and i < count:
+            if i == target:
+                target_end = range_token_end(source, count, i)
+            if i == index:
+                index_end = range_token_end(source, count, i)
+    if target_end <= target or index_end <= index:
+        return False
+    if not write_expression(output, source, tokens, count, target, target_end) or not file_write_str(output, "_ptr["):
+        return False
+    if not write_expression(output, source, tokens, count, index, index_end):
+        return False
+    return file_write_str(output, "]")
+
+def range_write_index(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], symbols: slice[i64], types: slice[i64]) -> bool:
+    if output < 0:
+        return True
+    if not range_emit_index(output, source, tokens, count, typed_position(positions, 0), typed_position(positions, 2)):
+        return False
+    if not file_write_str(output, " = "):
+        return False
+    if not typed_emit_atom(output, source, tokens, count, typed_position(positions, 5), 1):
+        return False
+    return file_write_str(output, "; ")
+
+def range_close_block(output: i64) -> bool:
+    return output < 0 or file_write_str(output, "} ")
+
+def range_zero(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count >= 0 and count <= len(source) and pos >= 0 and pos < count:
+        return scan_byte(source, count, pos) == 48 and token_length(source, count, pos) == 1
+    return False
+
+def range_one(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count >= 0 and count <= len(source) and pos >= 0 and pos < count:
+        return scan_byte(source, count, pos) == 49 and token_length(source, count, pos) == 1
+    return False
+
+# Check a branch of the form if scalar == -1:. It must terminate.
+def range_branch(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], n: i64, symbols: slice[i64], types: slice[i64]) -> bool:
+    if n != 7 or statement_keyword(source, count, typed_position(positions, 0)) != 2:
+        return False
+    if scan_byte(source, count, typed_position(positions, 2)) != 61 or scan_byte(source, count, typed_position(positions, 3)) != 61 or scan_byte(source, count, typed_position(positions, 4)) != 45 or scan_byte(source, count, typed_position(positions, 5)) != 49 or scan_byte(source, count, typed_position(positions, 6)) != 58:
+        return False
+    if not range_adjacent(positions, 2, 3) or not range_one(source, count, typed_position(positions, 5)):
+        return False
+    if typed_atom_kind(source, tokens, count, typed_position(positions, 1), symbols, types) != 1:
+        return False
+    if output >= 0:
+        if not file_write_str(output, "if (") or not typed_emit_atom(output, source, tokens, count, typed_position(positions, 1), 1):
+            return False
+        return file_write_str(output, " == -1) { ")
+    return True
+
+# Limit effectful calls to a tracked handle. Handle close inside the loop is
+# allowed only on a terminating branch, so the next iteration remains valid.
+def range_simple_line(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, positions: slice[i64], n: i64, stage: i64, handle: i64, is_open: bool, symbols: mut slice[i64], types: mut slice[i64]) -> i64:
+    if n == 8:
+        if scan_byte(source, count, typed_position(positions, 1)) != 58 or scan_byte(source, count, typed_position(positions, 3)) != 61:
+            return 0
+        builtin: i64 = typed_builtin(source, count, typed_position(positions, 4))
+        if builtin == 1:
+            if stage != 0 or handle >= 0:
+                return 0
+        elif builtin == 3:
+            if not is_open or range_slot(source, tokens, count, positions, 6, symbols) != handle:
+                return 0
+        else:
+            return 0
+    elif n == 5:
+        if scan_byte(source, count, typed_position(positions, 1)) != 58:
+            return 0
+    elif n == 4:
+        if typed_builtin(source, count, typed_position(positions, 0)) != 6 or not is_open or stage == 1:
+            return 0
+        if range_slot(source, tokens, count, positions, 2, symbols) != handle:
+            return 0
+    else:
+        return 0
+    return typed_line(output, source, tokens, count, start, positions, n, 1, symbols, types)
+
+def range_return(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, positions: slice[i64], n: i64, symbols: mut slice[i64], types: mut slice[i64], contract: i64, index: i64, bound: i64) -> bool:
+    if n == 5:
+        if statement_keyword(source, count, typed_position(positions, 0)) != 1 or not range_word(source, count, typed_position(positions, 1), 2):
+            return False
+        if scan_byte(source, count, typed_position(positions, 2)) != 40 or scan_byte(source, count, typed_position(positions, 4)) != 41:
+            return False
+        slot: i64 = range_slot(source, tokens, count, positions, 3, symbols)
+        kind: i64 = range_kind(slot, types)
+        if (kind != 4 and kind != 5) or (contract >= 0 and slot != contract):
+            return False
+        if output >= 0:
+            if not file_write_str(output, "return ") or not range_emit_len(output, source, tokens, count, typed_position(positions, 3)):
+                return False
+            return file_write_str(output, "; ")
+        return True
+    if n != 2 or statement_keyword(source, count, typed_position(positions, 0)) != 1:
+        return False
+    value: i64 = typed_position(positions, 1)
+    if typed_atom_kind(source, tokens, count, value, symbols, types) != 1:
+        return False
+    if contract >= 0:
+        slot: i64 = range_slot(source, tokens, count, positions, 1, symbols)
+        zero: bool = range_zero(source, count, value)
+        if not zero and (slot < 0 or slot != index or bound != contract):
+            return False
+    return typed_line(output, source, tokens, count, start, positions, n, 1, symbols, types) == 2
+
+def range_clear_loop(symbols: mut slice[i64], types: mut slice[i64], first: i64, count: i64) -> void:
+    for i in range(0, count):
+        if i >= first and i >= 0 and i < len(symbols) and i < len(types):
+            symbols[i] = 0
+            types[i] = 0
+
+def range_body(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, body: i64, until: i64, symbols: mut slice[i64], types: mut slice[i64]) -> bool:
+    records: mut slice[i64] = alloc_i64(512)
+    positions: mut slice[i64] = alloc_i64(32)
+    rows: i64 = scan_statements(source, tokens, count, body, until, records)
+    valid: bool = rows > 0 and rows <= 128
+    stage: i64 = 0
+    index: i64 = -1
+    bound: i64 = -1
+    contract: i64 = -1
+    handle: i64 = -1
+    is_open: bool = False
+    saved_open: bool = False
+    branch_returned: bool = False
+    terminal: bool = False
+    loop_start: i64 = -1
+    for row in range(0, 128):
+        if row < rows and valid:
+            indent: i64 = slice_ir_get(records, row * 4 + 1)
+            first: i64 = slice_ir_get(records, row * 4 + 2)
+            last: i64 = slice_ir_get(records, row * 4 + 3)
+            n: i64 = range_collect(source, tokens, count, first, last, positions)
+            if n < 1 or terminal:
+                valid = False
+            else:
+                if stage == 2 and indent < 12:
+                    if not branch_returned or not range_close_block(output):
+                        valid = False
+                    is_open = saved_open
+                    stage = 1
+                    branch_returned = False
+                if stage == 1 and indent == 4:
+                    if not range_close_block(output):
+                        valid = False
+                    range_clear_loop(symbols, types, loop_start, count)
+                    stage = 3
+                if valid:
+                    if stage == 0 and indent == 4 and range_word(source, count, typed_position(positions, 0), 4):
+                        if contract >= 0 or handle >= 0:
+                            valid = False
+                        else:
+                            contract = range_contract(source, tokens, count, positions, n, symbols, types)
+                            if contract < 0:
+                                # Contract may reference a parameter not yet typed only if malformed.
+                                valid = False
+                    elif stage == 0 and indent == 4 and statement_keyword(source, count, typed_position(positions, 0)) == 6:
+                        bound = range_loop_header(source, tokens, count, positions, n, symbols, types)
+                        index = typed_position(positions, 1)
+                        loop_start = index
+                        if bound < 0 or not range_bind(source, tokens, count, index, 1, symbols, types):
+                            valid = False
+                        else:
+                            stage = 1
+                            if output >= 0:
+                                valid = file_write_str(output, "for (int64_t ") and typed_emit_atom(output, source, tokens, count, index, 1) and file_write_str(output, " = 0; ") and typed_emit_atom(output, source, tokens, count, index, 1) and file_write_str(output, " < ") and range_emit_len(output, source, tokens, count, typed_position(positions, 9)) and file_write_str(output, "; ++") and typed_emit_atom(output, source, tokens, count, index, 1) and file_write_str(output, ") { ")
+                            # Store the declaration slot, not the source occurrence.
+                    elif stage == 1 and indent == 8 and statement_keyword(source, count, typed_position(positions, 0)) == 2:
+                        saved_open = is_open
+                        valid = range_branch(output, source, tokens, count, positions, n, symbols, types)
+                        stage = 2
+                    elif stage == 1 and indent == 8:
+                        if n == 6 or n == 8 and scan_byte(source, count, typed_position(positions, 5)) == 91:
+                            valid = range_index_line(output, source, tokens, count, positions, n, symbols, types, index, bound)
+                        else:
+                            status: i64 = range_simple_line(output, source, tokens, count, start, positions, n, stage, handle, is_open, symbols, types)
+                            valid = status == 1
+                    elif stage == 2 and indent == 12:
+                        if branch_returned:
+                            valid = False
+                        elif statement_keyword(source, count, typed_position(positions, 0)) == 1:
+                            if is_open:
+                                valid = False
+                            else:
+                                valid = range_return(output, source, tokens, count, start, positions, n, symbols, types, contract, index, bound)
+                                branch_returned = valid
+                        elif n == 4 and typed_builtin(source, count, typed_position(positions, 0)) == 6:
+                            valid = range_simple_line(output, source, tokens, count, start, positions, n, stage, handle, is_open, symbols, types) == 1
+                            if valid:
+                                is_open = False
+                        else:
+                            valid = False
+                    elif (stage == 0 or stage == 3) and indent == 4:
+                        if statement_keyword(source, count, typed_position(positions, 0)) == 1:
+                            if stage != 3 or is_open:
+                                valid = False
+                            else:
+                                valid = range_return(output, source, tokens, count, start, positions, n, symbols, types, contract, -1, bound)
+                                terminal = valid
+                        else:
+                            builtin: i64 = 0
+                            if n == 8:
+                                builtin = typed_builtin(source, count, typed_position(positions, 4))
+                            valid = range_simple_line(output, source, tokens, count, start, positions, n, stage, handle, is_open, symbols, types) == 1
+                            if valid and builtin == 1:
+                                handle = range_slot(source, tokens, count, positions, 0, symbols)
+                                is_open = handle >= 0
+                            elif valid and n == 4:
+                                is_open = False
+                    else:
+                        valid = False
+    valid = valid and terminal and not is_open
+    free_slice(positions)
+    free_slice(records)
+    return valid
+
+def range_decorated(source: slice[i64], count: i64, start: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or start < 0 or start >= count:
+        return True
+    if start > 0 and scan_byte(source, count, start - 1) != 10:
+        return True
+    content: bool = False
+    comment: bool = False
+    decorated: bool = False
+    last_decorated: bool = False
+    for i in range(0, count):
+        if i < start and i >= 0 and i < len(source):
+            byte: i64 = source[i]
+            if byte == 10:
+                if content:
+                    last_decorated = decorated
+                content = False
+                comment = False
+                decorated = False
+            elif not content and not comment and byte != 32 and byte != 13:
+                if byte == 35:
+                    comment = True
+                else:
+                    content = True
+                    decorated = byte == 64
+    return last_decorated
+
+
+def typed_range_pass(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    if range_decorated(source, count, start):
+        return False
+    header: mut slice[i64] = alloc_i64(517)
+    symbols: mut slice[i64] = alloc_i64(count)
+    types: mut slice[i64] = alloc_i64(count)
+    valid: bool = parse_signature(source, tokens, count, start, header)
+    if valid:
+        valid = signature_word(source, count, header[3]) == 1 and not is_main_name(source, count, header[0], header[1]) and typed_binding_safe(source, count, header[0])
+    if start >= 0 and start < count - 1:
+        if scan_byte(tokens, count, start + 1) == -4:
+            valid = False
+    slices: i64 = 0
+    if valid:
+        for p in range(0, 128):
+            if p < header[2] and valid:
+                slot: i64 = 5 + p * 4
+                if slot < 0 or slot > len(header) - 4:
+                    valid = False
+                else:
+                    name: i64 = header[slot]
+                    kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
+                    if kind < 1 or kind > 5 or not range_bind(source, tokens, count, name, kind, symbols, types):
+                        valid = False
+                    if kind == 4 or kind == 5:
+                        if slices >= 0 and slices < 1:
+                            slices += 1
+                        else:
+                            valid = False
+    body: i64 = -1
+    colon: bool = False
+    if valid:
+        for i in range(0, count):
+            if i >= header[4] and i < until and body < 0 and i >= 0 and i < len(source) and i < len(tokens):
+                if tokens[i] > 0:
+                    if colon or source[i] != 58:
+                        valid = False
+                    colon = True
+                if source[i] == 10:
+                    if colon and i < 1000000:
+                        body = i + 1
+                    else:
+                        valid = False
+        if body < 0 or body >= until:
+            valid = False
+    if valid and output >= 0:
+        valid = write_signature(output, source, tokens, count, header) and file_write_str(output, " { ")
+        if valid:
+            for p in range(0, 128):
+                if p < header[2] and valid:
+                    slot: i64 = 5 + p * 4
+                    if slot >= 0 and slot < len(header) - 3:
+                        kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
+                        if kind == 4 or kind == 5:
+                            valid = file_write_str(output, "if (") and range_emit_len(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
+                    else:
+                        valid = False
+    if valid:
+        valid = range_body(output, source, tokens, count, start, body, until, symbols, types)
+    if valid and output >= 0:
+        valid = file_write_str(output, "}\n")
+    free_slice(types)
+    free_slice(symbols)
+    free_slice(header)
+    return valid
+
+# Verify before writing. Exactly one slice parameter is supported.
+def process_typed_range(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if not typed_range_pass(-1, source, tokens, count, start, until):
+        return False
+    if output < 0:
+        return True
+    return typed_range_pass(output, source, tokens, count, start, until)

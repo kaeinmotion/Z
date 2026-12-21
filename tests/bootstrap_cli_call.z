@@ -1,0 +1,8 @@
+def accepts(first: str, second: str) -> bool:
+    return False
+
+def main() -> i64:
+    if not accepts(arg_at(1), arg_at(2)):
+        print("failed")
+        return 1
+    return 0

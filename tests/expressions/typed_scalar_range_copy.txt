@@ -1,0 +1,8 @@
+def copy_prefix(source: slice[i64], dest: mut slice[i64], n: i64) -> i64:
+    requires n >= 0 and n <= len(source)
+    requires len(dest) >= n
+    value: i64 = 0
+    for i in range(0, n):
+        value = source[i]
+        dest[i] = value
+    return n

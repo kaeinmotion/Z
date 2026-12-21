@@ -1,0 +1,38 @@
+import "../bootstrap/io.z"
+import "../bootstrap/lexer.z"
+import "../bootstrap/parser.z"
+import "../bootstrap/typecheck.z"
+
+def check_file(path: str) -> bool:
+    source: mut slice[i64] = alloc_i64(128)
+    count: i64 = read_prefix(path, source)
+    tokens: mut slice[i64] = alloc_i64(128)
+    header: mut slice[i64] = alloc_i64(13)
+    body: mut slice[i64] = alloc_i64(2)
+    lex_bytes(source, count, tokens)
+    valid: bool = False
+    if count > 0:
+        parsed: bool = parse_function_header_at(source, tokens, count, 0, header)
+        has_body: bool = parse_return_literal_between(source, tokens, count, 0, count, body)
+        if parsed and has_body:
+            valid = check_i64_function(source, tokens, count, header, body, count)
+    free_slice(body)
+    free_slice(header)
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def main() -> i64:
+    print(check_file("tests/bootstrap_typecheck_valid.z"))
+    print(check_file("tests/bootstrap_typecheck_return.z"))
+    print(check_file("tests/bootstrap_typecheck_param.z"))
+    print(check_file("tests/bootstrap_typecheck_name.z"))
+    print(check_file("tests/bootstrap_typecheck_overflow.z"))
+    print(check_file("tests/bootstrap_typecheck_large.z"))
+    print(check_file("tests/bootstrap_typecheck_before.z"))
+    print(check_file("tests/bootstrap_typecheck_after.z"))
+    print(check_file("tests/bootstrap_typecheck_bounded.z"))
+    print(check_file("tests/bootstrap_typecheck_one_bound.z"))
+    print(check_file("tests/bootstrap_typecheck_wrong_bound.z"))
+    print(check_file("tests/bootstrap_typecheck_large_bound.z"))
+    return 0

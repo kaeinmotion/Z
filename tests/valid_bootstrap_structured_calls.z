@@ -1,0 +1,52 @@
+import "../bootstrap/nested_structured.z"
+import "../bootstrap/decorators.z"
+import "../bootstrap/io.z"
+
+def check_calls(output: i64, source: slice[i64], tokens: slice[i64], count: i64, expect_failure: bool) -> bool:
+    start: i64 = -1
+    rejected: bool = False
+    for i in range(1, count):
+        if i >= 0 and i < count and i < len(tokens):
+            if tokens[i] == 1 and typed_def(source, count, i):
+                end: i64 = i
+                if i >= 6 and scan_at(tokens, count, i + 1) == -4:
+                    end = i - 6
+                if start >= 0:
+                    if not process_nested_structured(output, source, tokens, count, start, end):
+                        rejected = True
+                start = i
+    if start < 0:
+        return False
+    if not process_nested_structured(output, source, tokens, count, start, count):
+        rejected = True
+    return rejected == expect_failure
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(2048)
+    tokens: mut slice[i64] = alloc_i64(2048)
+    count: i64 = read_prefix("tests/bootstrap_structured_calls_input.txt", source)
+    valid: bool = count > 0 and count < 2048
+    if valid:
+        lex_bytes(source, count, tokens)
+        valid = mask_pure_decorators(source, tokens, count)
+    handle: i64 = file_create("tests/bin/bootstrap-structured-calls.c")
+    if handle < 0:
+        valid = False
+    if valid:
+        valid = file_write_str(handle, "#include \"z_rt.h\"\n")
+        if valid:
+            valid = check_calls(handle, source, tokens, count, False)
+    file_close(handle)
+    if valid:
+        for i in range(0, count):
+            if i >= 0 and i < count and i < len(source) - 2:
+                if source[i] == 91 and source[i + 1] == 48 and source[i + 2] == 93:
+                    source[i + 1] = 49
+        lex_bytes(source, count, tokens)
+        valid = mask_pure_decorators(source, tokens, count)
+        if valid:
+            valid = check_calls(-1, source, tokens, count, True)
+    print(valid)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

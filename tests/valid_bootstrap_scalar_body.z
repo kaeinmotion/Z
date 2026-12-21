@@ -1,0 +1,28 @@
+import "../bootstrap/scalar_body.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(1024)
+    tokens: mut slice[i64] = alloc_i64(1024)
+    count: i64 = read_prefix("tests/scalar_body_input.txt", source)
+    valid: bool = False
+    if count >= 0 and count <= len(source) and count <= len(tokens):
+        lex_bytes(source, count, tokens)
+        valid = emit_scalar_body(-1, source, tokens, count, 0, count)
+        output: i64 = file_create("tests/bin/scalar-body-generated.txt")
+        if output >= 0:
+            if valid:
+                valid = emit_scalar_body(output, source, tokens, count, 0, count)
+            file_close(output)
+        else:
+            valid = False
+    invalid_count: i64 = read_prefix("tests/scalar_body_invalid.txt", source)
+    if invalid_count >= 0 and invalid_count <= len(source) and invalid_count <= len(tokens):
+        lex_bytes(source, invalid_count, tokens)
+        valid = valid and not emit_scalar_body(-1, source, tokens, invalid_count, 0, invalid_count)
+    else:
+        valid = False
+    print(valid)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

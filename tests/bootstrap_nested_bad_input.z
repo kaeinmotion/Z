@@ -1,0 +1,26 @@
+def bad_after(data: slice[i64]) -> i64:
+    if len(data) > 0:
+        if True:
+            return data[0]
+    return data[0]
+
+def bad_else(data: slice[i64]) -> i64:
+    if len(data) > 0:
+        return data[0]
+    else:
+        if True:
+            return data[0]
+    return 0
+
+def bad_mutation(value: i64) -> i64:
+    if value > 0:
+        if value > 1:
+            value = 0
+    return value
+
+def bad_empty(value: i64) -> i64:
+    if value > 0:
+        if value > 1:
+        else:
+            return 1
+    return 0

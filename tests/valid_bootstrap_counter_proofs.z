@@ -1,0 +1,21 @@
+import "../bootstrap/counter_loop.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(256)
+    tokens: mut slice[i64] = alloc_i64(256)
+    header: mut slice[i64] = alloc_i64(13)
+    body: mut slice[i64] = alloc_i64(2)
+    count: i64 = read_prefix("tests/counter_loop_proven_input.txt", source)
+    valid: bool = False
+    if count >= 0 and count <= len(source) and count <= len(tokens):
+        lex_bytes(source, count, tokens)
+        if count > 0:
+            if parse_function_header_at(source, tokens, count, 0, header):
+                valid = process_counter_loop(-1, source, tokens, count, header, body, count)
+    print(valid)
+    free_slice(body)
+    free_slice(header)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

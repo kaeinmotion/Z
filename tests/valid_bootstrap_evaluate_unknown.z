@@ -1,0 +1,35 @@
+import "../bootstrap/evaluate.z"
+import "../bootstrap/io.z"
+
+def test_unknown(path: str) -> bool:
+    source: mut slice[i64] = alloc_i64(1024)
+    tokens: mut slice[i64] = alloc_i64(1024)
+    nodes: mut slice[i64] = alloc_i64(1024)
+    symbols: mut slice[i64] = alloc_i64(1024)
+    lower: mut slice[i64] = alloc_i64(1024)
+    upper: mut slice[i64] = alloc_i64(1024)
+    result: mut slice[i64] = alloc_i64(3)
+    count: i64 = read_prefix(path, source)
+    lex_bytes(source, count, tokens)
+    n: i64 = compile_postfix(source, tokens, count, 0, count, nodes)
+    for i in range(0, count):
+        if source[i] == 120:
+            symbols[i] = i + 1
+            lower[i] = -1000000001
+            upper[i] = 1000000001
+    valid: bool = evaluate_postfix_symbols(source, tokens, count, nodes, n, symbols, lower, upper, result)
+    free_slice(result)
+    free_slice(upper)
+    free_slice(lower)
+    free_slice(symbols)
+    free_slice(nodes)
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def main() -> i64:
+    print(test_unknown("tests/expressions/unknown_compare.txt"))
+    print(test_unknown("tests/expressions/unknown_plus.txt"))
+    print(test_unknown("tests/expressions/unknown_neg.txt"))
+    print(test_unknown("tests/expressions/unknown_add.txt"))
+    return 0

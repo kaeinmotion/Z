@@ -1,0 +1,8 @@
+def bounded(value: i64) -> i64:
+    requires value >= 0
+    requires value <= 10
+    ensures result >= 0
+    ensures result <= 11
+    if value > 5:
+        return value + 1
+    return 0

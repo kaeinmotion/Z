@@ -12,23 +12,6 @@ def next_def_start(source: slice[i64], tokens: slice[i64], byte_count: i64, from
                 return i
     return -1
 
-@pure
-def next_def_name_start(source: slice[i64], tokens: slice[i64], byte_count: i64, from: i64) -> i64:
-    requires byte_count >= 0 and byte_count <= len(source)
-    requires byte_count <= len(tokens)
-    requires from >= 0 and from <= byte_count
-    ensures result == -1 or (result >= from and result < byte_count)
-    state: i64 = 0
-    for cursor in range(from, byte_count):
-        if state == 0:
-            if cursor <= byte_count - 3 and tokens[cursor] == 1 and token_length(source, byte_count, cursor) == 3:
-                if source[cursor] == 100 and source[cursor + 1] == 101 and source[cursor + 2] == 102:
-                    state = 1
-        elif state == 1:
-            if tokens[cursor] > 0:
-                return cursor
-    return -1
-
 def collect_function_name_starts(source: slice[i64], tokens: slice[i64], byte_count: i64, output: mut slice[i64]) -> i64:
     requires byte_count >= 0 and byte_count <= len(source)
     requires byte_count <= 1000000

@@ -1,0 +1,216 @@
+import "scalar_verify.z"
+import "counter_loop.z"
+
+@pure
+def loop_literal(source: slice[i64], tokens: slice[i64], count: i64, start: i64) -> i64:
+    if count < 0 or count > len(source) or count > len(tokens) or start < 0 or start >= count:
+        return -1
+    if scan_at(tokens, count, start) != 2:
+        return -1
+    size: i64 = token_length(source, count, start)
+    if size < 1 or size > 6 or size > count:
+        return -1
+    if size > 1 and source[start] == 48:
+        return -1
+    value: i64 = 0
+    for i in range(0, count):
+        if i >= start and i - start < size:
+            digit: i64 = source[i]
+            if digit < 48 or digit > 57 or value < 0 or value > 99999:
+                return -1
+            value = value * 10 + digit - 48
+    return value
+
+# Record token starts from one statement in a small scratch table.
+def loop_line_tokens(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, positions: mut slice[i64]) -> i64:
+    if count < 0 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > count:
+        return -1
+    size: i64 = 0
+    for i in range(0, count):
+        if i >= first and i < last and tokens[i] > 0:
+            if size < 0 or size >= len(positions):
+                return -1
+            positions[size] = i
+            size += 1
+    return size
+
+@pure
+def loop_same(source: slice[i64], count: i64, a: i64, b: i64) -> bool:
+    return same_name(source, a, counter_end(source, count, a), b, counter_end(source, count, b))
+
+# Restricted proof rule. The loop has one induction variable, exact literal
+# bounds, a unit step and an explicit nonnegative decreasing measure.
+def verify_loop_records(source: slice[i64], tokens: slice[i64], count: i64, header: slice[i64], start: i64, end: i64, records: mut slice[i64], positions: mut slice[i64], symbols: mut slice[i64], lower: mut slice[i64], upper: mut slice[i64], types: mut slice[i64], depths: mut slice[i64], nodes: mut slice[i64], result: mut slice[i64]) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or len(header) < 13 or len(positions) < 8 or len(result) < 3:
+        return False
+    if len(symbols) < count or len(lower) < count or len(upper) < count or len(types) < count or len(depths) < count or len(nodes) < count:
+        return False
+    if header[2] < 0 or header[2] > 2 or header[3] < 0 or header[3] >= count:
+        return False
+    if signature_word(source, count, header[3]) != 1:
+        return False
+    for p in range(0, 2):
+        if p < header[2]:
+            slot: i64 = 5 + p * 4
+            name: i64 = header[slot]
+            typ: i64 = header[slot + 2]
+            if name < 0 or name >= count or typ < 0 or typ >= count:
+                return False
+            if scalar_reserved(source, count, name) or signature_word(source, count, typ) != 1:
+                return False
+            if not scalar_declare(source, tokens, count, name, 0, 1, -1000000001, 1000000001, symbols, lower, upper, types, depths):
+                return False
+    lines: i64 = scan_statements(source, tokens, count, start, end, records)
+    if lines < 7 or lines > 1024:
+        return False
+    base: i64 = -1
+    phase: i64 = 0
+    variable: i64 = -1
+    slot_var: i64 = -1
+    low: i64 = -1
+    high: i64 = -1
+    direction: i64 = 0
+    returned: bool = False
+    for line in range(0, 1024):
+        if line < lines:
+            if returned:
+                return False
+            offset: i64 = line * 4
+            kind: i64 = scan_at(records, len(records), offset)
+            indent: i64 = scan_at(records, len(records), offset + 1)
+            first: i64 = scan_at(records, len(records), offset + 2)
+            last: i64 = scan_at(records, len(records), offset + 3)
+            if base < 0:
+                base = indent
+            if base <= 0 or base > 1000000 or indent < 0 or indent > 1000000:
+                return False
+            if phase == 0 or phase == 5:
+                if indent != base:
+                    return False
+            else:
+                if indent != base + 4:
+                    return False
+            size: i64 = loop_line_tokens(source, tokens, count, first, last, positions)
+            if phase == 0 or phase == 5:
+                if kind == 15 or kind == 16:
+                    if not verify_scalar_assignment(source, tokens, count, first, last, kind, 0, symbols, lower, upper, types, depths, nodes, result):
+                        return False
+                elif kind == 5 and phase == 0:
+                    if size != 5:
+                        return False
+                    variable = positions[1]
+                    slot_var = scalar_lookup(source, tokens, count, variable, symbols)
+                    if slot_var < 0 or slot_var >= count or scan_at(types, count, slot_var) != 1:
+                        return False
+                    direction = scan_at(source, count, positions[2])
+                    if direction != 60 and direction != 62:
+                        return False
+                    if scan_at(source, count, positions[4]) != 58:
+                        return False
+                    bound: i64 = loop_literal(source, tokens, count, positions[3])
+                    if bound < 0:
+                        return False
+                    if direction == 60:
+                        high = bound
+                    else:
+                        low = bound
+                    phase = 1
+                elif kind == 1 and phase == 5:
+                    expr: i64 = scalar_end(source, count, first)
+                    if not verify_scalar_expr(source, tokens, count, expr, last, symbols, lower, upper, types, nodes, result):
+                        return False
+                    if result[2] != 1:
+                        return False
+                    returned = True
+                else:
+                    return False
+            elif phase == 1 or phase == 2:
+                if kind != 9 or size != 5 or not loop_same(source, count, variable, positions[1]):
+                    return False
+                op: i64 = scan_at(source, count, positions[2])
+                if scan_at(source, count, positions[3]) != 61 or counter_end(source, count, positions[2]) != positions[3]:
+                    return False
+                value: i64 = loop_literal(source, tokens, count, positions[4])
+                if value < 0:
+                    return False
+                if phase == 1:
+                    if op != 62 or (direction == 62 and value != low):
+                        return False
+                    low = value
+                else:
+                    if op != 60 or (direction == 60 and value != high):
+                        return False
+                    high = value
+                    if low > high:
+                        return False
+                    initial_low: i64 = scan_at(lower, count, slot_var)
+                    initial_high: i64 = scan_at(upper, count, slot_var)
+                    if initial_low < low or initial_high > high or initial_low > initial_high:
+                        return False
+                if phase == 1:
+                    phase = 2
+                else:
+                    phase = 3
+            elif phase == 3:
+                if kind != 10:
+                    return False
+                if direction == 60:
+                    if size != 4 or scan_at(source, count, positions[2]) != 45:
+                        return False
+                    if loop_literal(source, tokens, count, positions[1]) != high or not loop_same(source, count, positions[3], variable):
+                        return False
+                else:
+                    if size != 4 or not loop_same(source, count, positions[1], variable) or scan_at(source, count, positions[2]) != 45 or loop_literal(source, tokens, count, positions[3]) != low:
+                        return False
+                phase = 4
+            elif phase == 4:
+                if kind != 16 or size != 5 or not loop_same(source, count, positions[0], variable) or not loop_same(source, count, positions[2], variable):
+                    return False
+                if scan_at(source, count, positions[1]) != 61 or loop_literal(source, tokens, count, positions[4]) != 1:
+                    return False
+                if direction == 60 and scan_at(source, count, positions[3]) != 43:
+                    return False
+                if direction == 62 and scan_at(source, count, positions[3]) != 45:
+                    return False
+                exit_value: i64 = low
+                if direction == 60:
+                    exit_value = high
+                if not scalar_assign(slot_var, 1, exit_value, exit_value, symbols, lower, upper, types):
+                    return False
+                phase = 5
+            else:
+                return False
+    return phase == 5 and returned
+
+def verify_structured_loop(source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64, header: slice[i64]) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    records: mut slice[i64] = alloc_i64(4096)
+    positions: mut slice[i64] = alloc_i64(8)
+    symbols: mut slice[i64] = alloc_i64(count)
+    lower: mut slice[i64] = alloc_i64(count)
+    upper: mut slice[i64] = alloc_i64(count)
+    types: mut slice[i64] = alloc_i64(count)
+    depths: mut slice[i64] = alloc_i64(count)
+    nodes: mut slice[i64] = alloc_i64(count)
+    result: mut slice[i64] = alloc_i64(3)
+    valid: bool = verify_loop_records(source, tokens, count, header, start, end, records, positions, symbols, lower, upper, types, depths, nodes, result)
+    free_slice(result)
+    free_slice(nodes)
+    free_slice(depths)
+    free_slice(types)
+    free_slice(upper)
+    free_slice(lower)
+    free_slice(symbols)
+    free_slice(positions)
+    free_slice(records)
+    if not valid:
+        return False
+    return emit_scalar_body(-1, source, tokens, count, start, end)
+
+def process_structured_loop(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64, header: slice[i64]) -> bool:
+    if not verify_structured_loop(source, tokens, count, start, end, header):
+        return False
+    if output < 0:
+        return True
+    return emit_scalar_body(output, source, tokens, count, start, end)

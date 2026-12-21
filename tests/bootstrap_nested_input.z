@@ -1,0 +1,15 @@
+def nested_scalar(value: i64, other: i64) -> i64:
+    if value > 0:
+        if other > 0:
+            return value
+        else:
+            return other
+    return 0
+
+def nested_slice(data: slice[i64], value: i64) -> i64:
+    if len(data) > 0:
+        if value > 0:
+            return data[0]
+        else:
+            return 1
+    return 0

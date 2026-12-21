@@ -1,0 +1,15 @@
+import "../bootstrap/control_flow.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(256)
+    span: mut slice[i64] = alloc_i64(2)
+    count: i64 = read_prefix("tests/control_condition_input.txt", source)
+    if count >= 11 and count <= len(source):
+        if condition_span(source, count, 5, span):
+            print(span[0])
+            print(span[1])
+            print(block_end(source, count, 11, 0))
+    free_slice(span)
+    free_slice(source)
+    return 0

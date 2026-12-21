@@ -3,14 +3,36 @@ set -euo pipefail
 mkdir -p tests/bin
 
 echo "=== Differential Sanitizer & Determinism Verification ==="
-for src in tests/valid_binary_search.z tests/valid_dot_product.z tests/valid_structs.z \
+for src in tests/valid_program_args.z tests/valid_binary_search.z tests/valid_dot_product.z tests/valid_structs.z \
           tests/valid_struct_return.z tests/valid_recursive_termination.z \
           tests/valid_mutual_recursion.z tests/valid_file_io.z tests/valid_file_output.z \
           tests/valid_bootstrap_io.z tests/valid_bootstrap_lexer.z \
           tests/valid_bootstrap_lexer_comments.z \
           tests/valid_bootstrap_parser.z tests/valid_bootstrap_emitter.z \
           tests/valid_bootstrap_return.z \
+          tests/valid_bootstrap_typecheck.z \
+          tests/valid_bootstrap_statements.z tests/valid_bootstrap_control_flow.z \
+          tests/valid_bootstrap_condition.z tests/valid_bootstrap_modules.z \
+          tests/valid_bootstrap_expression.z tests/valid_bootstrap_module_loader.z tests/valid_bootstrap_counter_loop.z \
+          tests/valid_bootstrap_postfix.z tests/valid_bootstrap_interval.z \
+          tests/valid_bootstrap_evaluate.z tests/valid_constant_decreases.z \
+          tests/valid_bootstrap_evaluate_symbols.z tests/valid_bootstrap_branches.z \
+          tests/valid_bootstrap_signature.z tests/valid_bootstrap_statement_scan.z tests/valid_bootstrap_abi.z \
           tests/valid_bootstrap_program_index.z \
+          tests/valid_bootstrap_scalar_symbols.z tests/valid_bootstrap_scalar_body.z \
+          tests/valid_bootstrap_general_scalar.z tests/valid_bootstrap_scalar_verify.z \
+          tests/valid_bootstrap_ownership.z tests/valid_bootstrap_slice_expr.z \
+          tests/valid_bootstrap_decrement_loop.z tests/valid_bootstrap_structured_loop.z \
+          tests/valid_bootstrap_contracts.z tests/valid_bootstrap_countdown.z \
+          tests/valid_bootstrap_slice_program_verify.z tests/valid_bootstrap_slice_source.z \
+          tests/valid_bootstrap_typed_calls.z tests/valid_bootstrap_typed_audit.z tests/valid_bootstrap_io_loop.z \
+          tests/valid_bootstrap_typed_range.z \
+          tests/valid_bootstrap_dbm.z \
+          tests/valid_bootstrap_logic.z tests/valid_bootstrap_logic_classify.z \
+          tests/valid_bootstrap_typed_structured.z tests/valid_bootstrap_typed_structured_bad.z \
+          tests/valid_bootstrap_nested.z tests/valid_bootstrap_nested_bad.z tests/valid_bootstrap_scalar_range.z \
+          tests/valid_bootstrap_nested_calls.z tests/valid_bootstrap_structured_calls.z tests/valid_bootstrap_structured_bool.z \
+          tests/valid_bootstrap_structured_contract.z tests/valid_bootstrap_typed_while.z tests/valid_bootstrap_typed_search.z \
           tests/valid_bootstrap_codegen.z \
           tests/valid_bootstrap_driver.z \
           tests/valid_relational_precond.z; do
