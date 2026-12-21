@@ -176,14 +176,19 @@ def smt_find_index(source: slice[i64], tokens: slice[i64], count: i64, first: i6
     result[0] = -1
     result[1] = -1
     base_end: i64 = token_end(source, count, first)
-    open: i64 = smt_next_token(tokens, count, base_end, last)
-    if base_end <= first or open >= last or smt_byte(source, open) != 91:
+    first_open: i64 = smt_next_token(tokens, count, base_end, last)
+    if base_end <= first or first_open >= last or smt_byte(source, first_open) != 91:
         return False
+    delimiters: mut slice[i64] = alloc_i64(count)
+    depth: i64 = 0
+    open: i64 = -1
     close: i64 = -1
     in_string: bool = False
     escaped: bool = False
+    valid: bool = True
     for pos in range(0, count):
-        if pos > open and pos < last and close < 0:
+        invariant depth >= 0 and depth <= pos + 1
+        if valid and pos >= base_end and pos < last:
             b: i64 = smt_byte(source, pos)
             if in_string:
                 if escaped:
@@ -195,12 +200,31 @@ def smt_find_index(source: slice[i64], tokens: slice[i64], count: i64, first: i6
             elif b == 34:
                 in_string = True
             elif b == 91:
-                return False
+                if depth >= 0 and depth < len(delimiters):
+                    if depth == 0:
+                        open = pos
+                        close = -1
+                    delimiters[depth] = b
+                    depth += 1
+                else:
+                    valid = False
             elif b == 93:
-                close = pos
-    if close < 0 or close >= last or close <= open + 1 or in_string:
-        return False
-    if smt_next_token(tokens, count, close + 1, last) != last:
+                if depth > 0:
+                    depth -= 1
+                    if depth == 0:
+                        close = pos
+                else:
+                    valid = False
+    if open < 0 or open >= count or close < 0 or close >= count:
+        valid = False
+    elif depth != 0 or open < first_open or in_string:
+        valid = False
+    elif close <= open or close - open <= 1 or close >= last:
+        valid = False
+    elif valid:
+        valid = smt_next_token(tokens, count, close + 1, last) == last
+    free_slice(delimiters)
+    if not valid:
         return False
     result[0] = open
     result[1] = close
