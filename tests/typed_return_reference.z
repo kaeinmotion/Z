@@ -1,0 +1,4 @@
+import "../bootstrap/parser.z"
+
+def main() -> i64:
+    return 0

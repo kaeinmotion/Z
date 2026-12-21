@@ -27,6 +27,8 @@ import "typed_while.z"
 import "typed_search.z"
 import "typed_lookahead.z"
 import "typed_state.z"
+import "typed_scan.z"
+import "typed_return_scan.z"
 import "mut_call.z"
 import "relational_contract.z"
 
@@ -352,6 +354,14 @@ def process_general(output: i64, source: slice[i64], tokens: slice[i64], count: 
         if output < 0:
             return True
         return process_typed_function(output, source, tokens, count, start, until)
+    if process_typed_scan(-1, source, tokens, count, start, until):
+        if output < 0:
+            return True
+        return process_typed_scan(output, source, tokens, count, start, until)
+    if process_typed_return_scan(-1, source, tokens, count, start, until):
+        if output < 0:
+            return True
+        return process_typed_return_scan(output, source, tokens, count, start, until)
     if process_mut_call(-1, source, tokens, count, start, until):
         if output < 0:
             return True

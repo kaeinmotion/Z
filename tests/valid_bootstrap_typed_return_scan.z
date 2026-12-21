@@ -1,0 +1,44 @@
+import "../bootstrap/typed_return_scan.z"
+import "../bootstrap/decorators.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(20000)
+    tokens: mut slice[i64] = alloc_i64(20000)
+    count: i64 = read_prefix("tests/bootstrap_typed_return_scan_input.txt", source)
+    valid: bool = count > 0 and count < 20000
+    if valid:
+        lex_bytes(source, count, tokens)
+        valid = mask_pure_decorators(source, tokens, count)
+    if arg_count() != 2:
+        free_slice(tokens)
+        free_slice(source)
+        return 1
+    handle: i64 = file_create(arg_at(1))
+    if handle < 0:
+        valid = False
+    else:
+        valid = valid and file_write_str(handle, "#include \"z_rt.h\"\nextern int64_t z_token_end(const int64_t *, int64_t, int64_t, int64_t);\n")
+    start: i64 = -1
+    ordinal: i64 = 0
+    for i in range(0, count):
+        if i >= 0 and i < count and i < len(tokens) and tokens[i] == 1 and typed_def(source, count, i):
+            if start >= 0:
+                if ordinal == 0:
+                    ordinal = 1
+                elif ordinal == 1:
+                    valid = valid and process_typed_return_scan(handle, source, tokens, count, start, i)
+                    ordinal = 2
+                else:
+                    valid = False
+            start = i
+    if start < 0 or ordinal != 2:
+        valid = False
+    else:
+        valid = valid and not process_typed_return_scan(-1, source, tokens, count, start, count)
+    if handle >= 0:
+        file_close(handle)
+    print(valid)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

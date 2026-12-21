@@ -567,4 +567,7 @@ for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
     fi
 done
 
+sh tests/verify_bootstrap_typed_scan.sh > /dev/null
+bash tests/verify_typed_return_scan.sh > /dev/null
+
 echo "All positive and negative tests passed!"

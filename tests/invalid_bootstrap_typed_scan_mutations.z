@@ -1,0 +1,87 @@
+import "../bootstrap/typed_scan.z"
+import "../bootstrap/io.z"
+import "../bootstrap/decorators.z"
+
+def mutate_state(source: mut slice[i64], count: i64, start: i64, until: i64, mode: i64) -> bool:
+    if count < 16 or count > 32768 or count > len(source) or start < 0 or until > count:
+        return False
+    for i in range(0, count):
+        if i > start and i < until and i >= 0 and i <= count - 16:
+            if mode == 1 and source[i] == 115 and source[i + 1] == 111 and source[i + 2] == 117 and source[i + 3] == 114 and source[i + 4] == 99 and source[i + 5] == 101 and source[i + 6] == 91 and source[i + 7] == 105 and source[i + 8] == 93:
+                source[i + 7] = 57
+                return True
+            if mode == 2 and source[i] == 62 and source[i + 1] == 61:
+                source[i] = 60
+                return True
+            if mode == 3 and source[i] == 115 and source[i + 1] == 116 and source[i + 2] == 97 and source[i + 3] == 116 and source[i + 4] == 101 and source[i + 5] == 32 and source[i + 6] == 61 and source[i + 7] == 32 and source[i + 8] == 49:
+                source[i] = 105
+                source[i + 1] = 32
+                source[i + 2] = 61
+                source[i + 3] = 32
+                source[i + 4] = 115
+                source[i + 5] = 116
+                source[i + 6] = 97
+                source[i + 7] = 116
+                source[i + 8] = 101
+                return True
+            if mode == 4 and source[i] == 116 and source[i + 1] == 111 and source[i + 2] == 107 and source[i + 3] == 101 and source[i + 4] == 110 and source[i + 5] == 95 and source[i + 6] == 101 and source[i + 7] == 110 and source[i + 8] == 100:
+                idx: i64 = i + 25
+                if idx >= 0 and idx <= 32768 and idx < count and idx < len(source):
+                    if idx < count - 2 and idx < len(source) - 2:
+                        if source[idx] == 112 and source[idx + 1] == 111 and source[idx + 2] == 115:
+                            source[idx] = 120
+                            source[idx + 1] = 120
+                            source[idx + 2] = 120
+                            return True
+            if mode == 5 and source[i] == 43 and source[i + 1] == 32 and source[i + 2] == 49:
+                source[i + 2] = 50
+                return True
+    return False
+
+def check_mutation(mode: i64) -> bool:
+    source: mut slice[i64] = alloc_i64(32768)
+    extra: mut slice[i64] = alloc_i64(16384)
+    tokens: mut slice[i64] = alloc_i64(32768)
+    first: i64 = read_prefix("bootstrap/lexer.z", source)
+    second: i64 = read_prefix("bootstrap/signature.z", extra)
+    count: i64 = -1
+    if first >= 0 and first <= 16384 and second >= 0 and second <= 16384:
+        count = first + second
+        for i in range(0, second):
+            if i >= 0 and i < len(extra):
+                pos: i64 = first + i
+                if pos >= 0 and pos < len(source):
+                    source[pos] = extra[i]
+    valid: bool = False
+    if count >= 0:
+        lex_bytes(source, count, tokens)
+        if mask_pure_decorators(source, tokens, count):
+            start: i64 = -1
+            found: i64 = 0
+            for i in range(0, count):
+                if i > 0 and scan_byte(source, count, i - 1) == 10 and typed_def(source, count, i) and found >= 0 and found < 9:
+                    found += 1
+                    if found == 9:
+                        start = i
+            until: i64 = count
+            for i in range(0, count):
+                if i > start and i > 0 and scan_byte(source, count, i - 1) == 10 and until == count and typed_def(source, count, i):
+                    until = i
+            changed: bool = mode == 0
+            if mode > 0:
+                changed = mutate_state(source, count, start, until, mode)
+            if changed:
+                lex_bytes(source, count, tokens)
+                if mask_pure_decorators(source, tokens, count):
+                    valid = process_typed_scan(-1, source, tokens, count, start, until)
+    free_slice(tokens)
+    free_slice(extra)
+    free_slice(source)
+    return valid
+
+def main() -> i64:
+    if check_mutation(0) and not check_mutation(1) and not check_mutation(2) and not check_mutation(3) and not check_mutation(4) and check_mutation(5):
+        print(True)
+        return 0
+    print(False)
+    return 1
