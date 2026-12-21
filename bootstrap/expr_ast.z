@@ -36,7 +36,7 @@ def expr_ast_precedence(op: i64) -> i64:
         return 5
     if op == -3 or op == -4 or op == -5:
         return 6
-    if op == -15:
+    if op == -15 or op == -16:
         return 7
     return 0
 
@@ -99,7 +99,7 @@ def expr_ast_reduce(op: i64, pos: i64, kinds: mut slice[i64], ops: mut slice[i64
         return -1
     if op == 0:
         return -1
-    unary: bool = op == -14 or op == -15
+    unary: bool = op == -14 or op == -15 or op == -16
     needed: i64 = 1
     if not unary:
         needed = 2
@@ -207,12 +207,14 @@ def expr_ast_parse(source: slice[i64], tokens: slice[i64], count: i64, first: i6
                         if not found:
                             valid = False
                         cursor = finish
-                elif expect_value and (expr_ast_byte(source, cursor) == 45 or expr_ast_word(source, cursor, finish, 110, 111, 116)):
+                elif expect_value and (expr_ast_byte(source, cursor) == 43 or expr_ast_byte(source, cursor) == 45 or expr_ast_word(source, cursor, finish, 110, 111, 116)):
                     if op_top < 0 or op_top >= len(operators):
                         valid = False
                     else:
                         op: i64 = -15
-                        if expr_ast_byte(source, cursor) != 45:
+                        if expr_ast_byte(source, cursor) == 43:
+                            op = -16
+                        elif expr_ast_byte(source, cursor) != 45:
                             op = -14
                         operators[op_top] = op
                         operator_pos[op_top] = cursor
