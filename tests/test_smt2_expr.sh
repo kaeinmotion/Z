@@ -39,8 +39,9 @@ check_expr chained_unary_positive '++a' 'a'
 check_expr binary_unary_positive 'a + +b' '(+ a b)'
 check_expr array_index 'values[i]' '(select values i)'
 check_expr array_index_expression 'values[i + 1]' '(select values (+ i 1))'
+check_expr struct_field 'point.x' 'point__x'
 
-for expression in '(a + b' 'a +' 'f(a)' 'len(a)' 'a.field' '"(a + b) or c"'; do
+for expression in '(a + b' 'a +' 'f(a)' 'len(a)' '"(a + b) or c"'; do
     printf '%s\n' "$expression" > "$tmp/unsupported.zsrc"
     if "$tmp/smt2-expr" "$tmp/unsupported.zsrc" "$output"; then
         printf 'unsupported expression was accepted: %s\n' "$expression" >&2

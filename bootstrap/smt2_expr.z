@@ -18,6 +18,10 @@ def smt_space(source: slice[i64], pos: i64) -> bool:
     return b == 32 or b == 9 or b == 10 or b == 13
 
 @pure
+def smt_ident_byte(b: i64) -> bool:
+    return (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or (b >= 48 and b <= 57) or b == 95
+
+@pure
 def smt_op(source: slice[i64], tokens: slice[i64], count: i64, pos: i64) -> i64:
     requires count >= 0 and count <= 1000000 and count <= len(source)
     requires count <= len(tokens)
@@ -202,6 +206,37 @@ def smt_find_index(source: slice[i64], tokens: slice[i64], count: i64, first: i6
     result[1] = close
     return True
 
+def smt_find_field(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, result: mut slice[i64]) -> bool:
+    requires count >= 0 and count <= len(source) and count <= len(tokens)
+    requires first >= 0 and first < count and first < last and last <= count
+    requires len(result) >= 3
+    if count < 0 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > count or len(result) < 3:
+        return False
+    result[0] = -1
+    result[1] = -1
+    result[2] = -1
+    base_end: i64 = token_end(source, count, first)
+    dot: i64 = smt_next_token(tokens, count, base_end, last)
+    if base_end <= first or dot >= last or smt_byte(source, dot) != 46:
+        return False
+    field_start: i64 = smt_next_token(tokens, count, dot + 1, last)
+    if field_start >= 0 and field_start < count:
+        if field_start < last and smt_mark(tokens, field_start) == 1:
+            field_end: i64 = field_start
+            scanning: bool = True
+            for pos in range(0, count):
+                if scanning and pos >= field_start and pos < last:
+                    if smt_ident_byte(smt_byte(source, pos)):
+                        field_end = pos + 1
+                    else:
+                        scanning = False
+            if field_end > field_start and smt_next_token(tokens, count, field_end, last) == last:
+                result[0] = dot
+                result[1] = field_start
+                result[2] = field_end
+                return True
+    return False
+
 def smt_emit_operator(output: i64, source: slice[i64], split: i64, width: i64, op: i64) -> bool:
     if op == 1:
         return file_write_str(output, "(or ")
@@ -254,6 +289,11 @@ def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i6
                 valid = file_write_str(output, ")")
             elif task == 3:
                 valid = file_write_str(output, " ")
+            elif task == 4:
+                valid = file_write_str(output, "__")
+                for pos in range(0, count):
+                    if valid and pos >= start and pos < end:
+                        valid = file_write_byte(output, smt_byte(source, pos))
             elif task == 1:
                 first_token: i64 = -1
                 split_data: mut slice[i64] = alloc_i64(2)
@@ -343,6 +383,24 @@ def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i6
                     else:
                         valid = False
                     free_slice(index_data)
+                elif split < 0 and first_token >= 0 and first_token < count and after_atom < end and smt_byte(source, after_atom) == 46:
+                    field_data: mut slice[i64] = alloc_i64(3)
+                    has_field: bool = smt_find_field(source, tokens, count, first_token, end, field_data)
+                    dot: i64 = field_data[0]
+                    field_start: i64 = field_data[1]
+                    field_end: i64 = field_data[2]
+                    if has_field and top <= len(tasks) - 2:
+                        tasks[top] = 4
+                        starts[top] = field_start
+                        ends[top] = field_end
+                        top += 1
+                        tasks[top] = 1
+                        starts[top] = start
+                        ends[top] = dot
+                        top += 1
+                    else:
+                        valid = False
+                    free_slice(field_data)
                 elif split < 0 and first_token >= 0 and first_token < count and (smt_byte(source, first_token) == 43 or smt_byte(source, first_token) == 45 or smt_not_at(source, tokens, count, first_token)):
                     after: i64 = token_end(source, count, first_token)
                     operand: i64 = smt_next_token(tokens, count, after, end)
