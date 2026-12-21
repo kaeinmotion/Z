@@ -1,0 +1,318 @@
+import "lexer.z"
+
+@pure
+def smt_byte(source: slice[i64], pos: i64) -> i64:
+    if pos >= 0 and pos < len(source):
+        return source[pos]
+    return -1
+
+@pure
+def smt_mark(tokens: slice[i64], pos: i64) -> i64:
+    if pos >= 0 and pos < len(tokens):
+        return tokens[pos]
+    return -1
+
+@pure
+def smt_space(source: slice[i64], pos: i64) -> bool:
+    b: i64 = smt_byte(source, pos)
+    return b == 32 or b == 9 or b == 10 or b == 13
+
+@pure
+def smt_op(source: slice[i64], tokens: slice[i64], count: i64, pos: i64) -> i64:
+    requires count >= 0 and count <= 1000000 and count <= len(source)
+    requires count <= len(tokens)
+    if pos < 0 or pos >= count:
+        return 0
+    b: i64 = smt_byte(source, pos)
+    if b == 43 or b == 45:
+        return 4
+    if b == 42 or b == 47 or b == 37:
+        return 5
+    if b == 60 or b == 62 or b == 61 or b == 33:
+        return 3
+    if smt_mark(tokens, pos) == 1:
+        if token_length(source, count, pos) == 2 and b == 111 and smt_byte(source, pos + 1) == 114:
+            return 1
+        if token_length(source, count, pos) == 3 and b == 97 and smt_byte(source, pos + 1) == 110 and smt_byte(source, pos + 2) == 100:
+            return 2
+    return 0
+
+@pure
+def smt_precedence(op: i64) -> i64:
+    if op == 1:
+        return 1
+    if op == 2:
+        return 2
+    if op == 3:
+        return 3
+    if op == 4:
+        return 4
+    if op == 5:
+        return 5
+    return 0
+
+@pure
+def smt_operator_size(source: slice[i64], count: i64, pos: i64, last: i64) -> i64:
+    requires count >= 0 and count <= 1000000 and count <= len(source)
+    if pos < 0 or pos >= count or pos >= last:
+        return 0
+    b: i64 = smt_byte(source, pos)
+    if b == 111 and pos <= count - 2 and smt_byte(source, pos + 1) == 114:
+        return 2
+    if b == 97 and pos <= count - 3 and smt_byte(source, pos + 1) == 110 and smt_byte(source, pos + 2) == 100:
+        return 3
+    if (b == 61 or b == 33 or b == 60 or b == 62) and pos <= count - 2 and pos + 1 < last and smt_byte(source, pos + 1) == 61:
+        return 2
+    return 1
+
+@pure
+def smt_not_at(source: slice[i64], tokens: slice[i64], count: i64, pos: i64) -> bool:
+    requires count >= 0 and count <= 1000000 and count <= len(source) and count <= len(tokens)
+    if pos < 0 or pos >= count:
+        return False
+    if pos > count - 3 or smt_mark(tokens, pos) != 1:
+        return False
+    if token_length(source, count, pos) != 3:
+        return False
+    return smt_byte(source, pos) == 110 and smt_byte(source, pos + 1) == 111 and smt_byte(source, pos + 2) == 116
+
+def smt_find_split(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, result: mut slice[i64]) -> bool:
+    requires count >= 0 and count <= 1000000 and count <= len(source) and count <= len(tokens)
+    requires first >= 0 and first < last and last <= count and len(result) >= 2
+    if count > 1000000 or first < 0 or first >= last or last > count or len(result) < 2:
+        return False
+    stack: mut slice[i64] = alloc_i64(count)
+    depth: i64 = 0
+    best: i64 = 0
+    split: i64 = -1
+    split_size: i64 = 0
+    previous: i64 = -1
+    in_string: bool = False
+    escaped: bool = False
+    valid: bool = True
+    for pos in range(0, count):
+        invariant depth >= 0 and depth <= pos + 1
+        if valid and pos >= first and pos < last:
+            b: i64 = smt_byte(source, pos)
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif b == 92:
+                    escaped = True
+                elif b == 34:
+                    in_string = False
+            elif b == 34:
+                in_string = True
+            elif b == 40 or b == 91:
+                if depth >= 0 and depth < len(stack):
+                    stack[depth] = b
+                    depth += 1
+                else:
+                    valid = False
+            elif b == 41 or b == 93:
+                if depth > 0:
+                    depth -= 1
+                    if depth >= 0 and depth < len(stack):
+                        opening: i64 = stack[depth]
+                        if (opening == 40 and b != 41) or (opening == 91 and b != 93):
+                            valid = False
+                    else:
+                        valid = False
+                else:
+                    valid = False
+            elif smt_mark(tokens, pos) > 0 and depth == 0:
+                continuation: bool = smt_byte(source, pos) == 61 and previous >= first and (smt_byte(source, previous) == 61 or smt_byte(source, previous) == 33 or smt_byte(source, previous) == 60 or smt_byte(source, previous) == 62)
+                op: i64 = 0
+                size: i64 = 1
+                if not continuation:
+                    op = smt_op(source, tokens, count, pos)
+                    size = smt_operator_size(source, count, pos, last)
+                unary: bool = op == 4 and (pos == first or previous < 0 or smt_byte(source, previous) == 40 or smt_byte(source, previous) == 91 or smt_byte(source, previous) == 43 or smt_byte(source, previous) == 45 or smt_byte(source, previous) == 42 or smt_byte(source, previous) == 47 or smt_byte(source, previous) == 37)
+                precedence: i64 = smt_precedence(op)
+                if precedence > 0 and not unary and (split < 0 or precedence <= best):
+                    split = pos
+                    split_size = size
+                    best = precedence
+            if smt_mark(tokens, pos) > 0:
+                previous = pos
+    valid = valid and depth == 0
+    if valid:
+        result[0] = split
+        result[1] = split_size
+    free_slice(stack)
+    return valid
+
+def smt_find_split_pos(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, width: mut slice[i64]) -> i64:
+    requires count >= 0 and count <= 1000000 and count <= len(source) and count <= len(tokens)
+    requires first >= 0 and first < last and last <= count and len(width) >= 1
+    ensures result < 0 or (result >= first and result < last)
+    data: mut slice[i64] = alloc_i64(2)
+    valid: bool = smt_find_split(source, tokens, count, first, last, data)
+    split: i64 = data[0]
+    if not valid or split < 0:
+        free_slice(data)
+        return -2
+    if split < first or split >= last:
+        free_slice(data)
+        return -2
+    width[0] = data[1]
+    free_slice(data)
+    return split
+
+@pure
+def smt_next_token(tokens: slice[i64], count: i64, first: i64, last: i64) -> i64:
+    for pos in range(0, count):
+        if pos >= first and pos < last and smt_mark(tokens, pos) > 0:
+            return pos
+    return last
+
+def smt_emit_operator(output: i64, source: slice[i64], split: i64, width: i64, op: i64) -> bool:
+    if op == 1:
+        return file_write_str(output, "(or ")
+    if op == 2:
+        return file_write_str(output, "(and ")
+    if op == 3:
+        if smt_byte(source, split) == 61 and width == 2:
+            return file_write_str(output, "(= ")
+        if smt_byte(source, split) == 33:
+            return file_write_str(output, "(distinct ")
+        if smt_byte(source, split) == 60:
+            if width == 2:
+                return file_write_str(output, "(<= ")
+            return file_write_str(output, "(< ")
+        if smt_byte(source, split) == 62:
+            if width == 2:
+                return file_write_str(output, "(>= ")
+            return file_write_str(output, "(> ")
+        return False
+    if op == 4:
+        if smt_byte(source, split) == 43:
+            return file_write_str(output, "(+ ")
+        return file_write_str(output, "(- ")
+    if op == 5:
+        if smt_byte(source, split) == 42:
+            return file_write_str(output, "(* ")
+        if smt_byte(source, split) == 47:
+            return file_write_str(output, "(div ")
+        return file_write_str(output, "(mod ")
+    return False
+
+def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64) -> bool:
+    requires count >= 0 and count <= 4096 and count <= len(source) and count <= len(tokens)
+    requires first >= 0 and first < last and last <= count
+    tasks: mut slice[i64] = alloc_i64(16384)
+    starts: mut slice[i64] = alloc_i64(16384)
+    ends: mut slice[i64] = alloc_i64(16384)
+    tasks[0] = 1
+    starts[0] = first
+    ends[0] = last
+    top: i64 = 1
+    valid: bool = True
+    for step in range(0, 16384):
+        if valid and top > 0 and top <= len(tasks):
+            top -= 1
+            task: i64 = tasks[top]
+            start: i64 = starts[top]
+            end: i64 = ends[top]
+            if task == 2:
+                valid = file_write_str(output, ")")
+            elif task == 3:
+                valid = file_write_str(output, " ")
+            elif task == 1:
+                first_token: i64 = -1
+                split_data: mut slice[i64] = alloc_i64(2)
+                split_ok: bool = False
+                if start >= 0 and start < end and end <= count:
+                    first_token = smt_next_token(tokens, count, start, end)
+                    split_ok = smt_find_split(source, tokens, count, start, end, split_data)
+                else:
+                    valid = False
+                split: i64 = split_data[0]
+                width: i64 = split_data[1]
+                if not split_ok or first_token < start or first_token >= end:
+                    valid = False
+                elif split >= 0 and split < end and (width == 1 or width == 2 or width == 3):
+                    op: i64 = smt_op(source, tokens, count, split)
+                    right_start: i64 = -1
+                    if width == 1 and split < end:
+                        right_start = smt_next_token(tokens, count, split + 1, end)
+                    elif width == 2 and end >= 2 and split <= end - 2:
+                        right_start = smt_next_token(tokens, count, split + 2, end)
+                    elif width == 3 and end >= 3 and split <= end - 3:
+                        right_start = smt_next_token(tokens, count, split + 3, end)
+                    valid = right_start < end and smt_emit_operator(output, source, split, width, op)
+                    if valid and top <= len(tasks) - 4:
+                        tasks[top] = 2
+                        starts[top] = end
+                        ends[top] = end
+                        top += 1
+                        tasks[top] = 1
+                        starts[top] = right_start
+                        ends[top] = end
+                        top += 1
+                        tasks[top] = 3
+                        starts[top] = 0
+                        ends[top] = 0
+                        top += 1
+                        tasks[top] = 1
+                        starts[top] = first_token
+                        ends[top] = split
+                        top += 1
+                    elif valid:
+                        valid = False
+                elif split < 0 and first_token >= 0 and smt_byte(source, first_token) == 40:
+                    close: i64 = end - 1
+                    while close > first_token and smt_space(source, close):
+                        invariant close >= first_token and close < end
+                        decreases close
+                        close -= 1
+                    inner: i64 = smt_next_token(tokens, count, first_token + 1, close)
+                    if close <= first_token or smt_byte(source, close) != 41 or inner >= close or top >= len(tasks):
+                        valid = False
+                    else:
+                        tasks[top] = 1
+                        starts[top] = inner
+                        ends[top] = close
+                        top += 1
+                elif split < 0 and first_token >= 0 and first_token < count and (smt_byte(source, first_token) == 45 or smt_not_at(source, tokens, count, first_token)):
+                    after: i64 = token_end(source, count, first_token)
+                    operand: i64 = smt_next_token(tokens, count, after, end)
+                    if operand >= end or top > len(tasks) - 2:
+                        valid = False
+                    else:
+                        if smt_byte(source, first_token) == 45:
+                            valid = file_write_str(output, "(- ")
+                        else:
+                            valid = file_write_str(output, "(not ")
+                        if valid:
+                            tasks[top] = 2
+                            starts[top] = end
+                            ends[top] = end
+                            top += 1
+                            tasks[top] = 1
+                            starts[top] = operand
+                            ends[top] = end
+                            top += 1
+                elif split < 0:
+                    atom_end: i64 = -1
+                    if first_token >= 0 and first_token < count:
+                        atom_end = token_end(source, count, first_token)
+                    after: i64 = smt_next_token(tokens, count, atom_end, end)
+                    if atom_end <= first_token or after != end or smt_mark(tokens, first_token) == 3:
+                        valid = False
+                    elif token_length(source, count, first_token) == 4 and smt_byte(source, first_token) == 84 and smt_byte(source, first_token + 1) == 114 and smt_byte(source, first_token + 2) == 117 and smt_byte(source, first_token + 3) == 101:
+                        valid = file_write_str(output, "true")
+                    elif token_length(source, count, first_token) == 5 and smt_byte(source, first_token) == 70 and smt_byte(source, first_token + 1) == 97 and smt_byte(source, first_token + 2) == 108 and smt_byte(source, first_token + 3) == 115 and smt_byte(source, first_token + 4) == 101:
+                        valid = file_write_str(output, "false")
+                    else:
+                        for pos in range(0, count):
+                            if valid and pos >= first_token and pos < atom_end:
+                                valid = file_write_byte(output, smt_byte(source, pos))
+                free_slice(split_data)
+            else:
+                valid = False
+    free_slice(ends)
+    free_slice(starts)
+    free_slice(tasks)
+    return valid and top == 0
+

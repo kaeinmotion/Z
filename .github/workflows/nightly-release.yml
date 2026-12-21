@@ -1,0 +1,60 @@
+name: Publish z nightly packages
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: z-nightly-release
+  cancel-in-progress: false
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and package z
+        run: |
+          make
+          platform=$(uname -s | tr '[:upper:]' '[:lower:]')
+          arch=$(uname -m)
+          mkdir -p "$RUNNER_TEMP/z-package/runtime"
+          install -m 755 zc "$RUNNER_TEMP/z-package/zc"
+          cp -R runtime/. "$RUNNER_TEMP/z-package/runtime/"
+          tar -czf "$RUNNER_TEMP/z-$platform-$arch.tar.gz" -C "$RUNNER_TEMP/z-package" zc runtime
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.os }}
+          path: ${{ runner.temp }}/z-*.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Replace the nightly release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release delete nightly --cleanup-tag --yes
+          fi
+          gh release create nightly --target "$GITHUB_SHA" --prerelease \
+            --title "z nightly" \
+            --notes "Built from $GITHUB_SHA. Install with tools/install.sh." \
+            dist/z-*.tar.gz

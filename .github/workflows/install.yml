@@ -16,6 +16,7 @@ jobs:
       - name: Install z from the checked-out source
         env:
           Z_REPOSITORY: ${{ github.workspace }}
+          Z_RELEASE_BASE_URL: file://${{ runner.temp }}/no-release
           Z_INSTALL_PREFIX: ${{ runner.temp }}/z-install
           Z_BIN_DIR: ${{ runner.temp }}/z-bin
         run: sh tools/install.sh

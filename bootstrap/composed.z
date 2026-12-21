@@ -142,6 +142,12 @@ def comp_is_index(frames: slice[i64], depth: i64, target: i64) -> bool:
 def comp_condition_assume(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], size: i64, truth: bool) -> bool:
     if width == 3 or width > 64:
         return True
+    for i in range(0, 64):
+        if i < width and i < len(positions):
+            pos: i64 = positions[i]
+            slot: i64 = scalar_lookup(source, tokens, count, pos, symbols)
+            if slot >= 0 and range_kind(slot, types) == 10:
+                return True
     return scan_condition_assume(source, tokens, count, positions, width, symbols, types, ids, matrix, size, truth)
 
 def comp_open_condition(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], remaining: mut slice[i64], frames: mut slice[i64], depth: i64, size: i64, reachable: bool) -> bool:

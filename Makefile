@@ -41,6 +41,7 @@ test: $(TARGET) zexport
 	python3 tests/verify_hardening.py
 	sh tests/test_installer.sh
 	sh tests/test_exporter.sh
+	sh tests/test_smt2_expr.sh
 
 verify-san: $(TARGET)
 	./tests/verify_sanitizers.sh

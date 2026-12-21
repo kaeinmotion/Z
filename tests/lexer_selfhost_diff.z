@@ -3,9 +3,9 @@ import "../bootstrap/lexer.z"
 import "../bootstrap/token_stream.z"
 
 def main() -> i64:
-    source: mut slice[i64] = alloc_i64(200000)
-    legacy: mut slice[i64] = alloc_i64(200000)
-    current: mut slice[i64] = alloc_i64(200000)
+    source: mut slice[i64] = alloc_i64(400000)
+    legacy: mut slice[i64] = alloc_i64(400000)
+    current: mut slice[i64] = alloc_i64(400000)
     count: i64 = read_prefix("bootstrap/selfhost.z", source)
     if count <= 0 or count > len(source):
         free_slice(current)

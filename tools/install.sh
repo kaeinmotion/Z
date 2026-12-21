@@ -2,6 +2,7 @@
 set -eu
 
 repo=${Z_REPOSITORY:-https://github.com/kaeinmotion/Z.git}
+release_base=${Z_RELEASE_BASE_URL:-https://github.com/kaeinmotion/Z/releases/download/nightly}
 prefix=${Z_INSTALL_PREFIX:-"${HOME}/.local/share/z"}
 bin_dir=${Z_BIN_DIR:-"${HOME}/.local/bin"}
 work=$(mktemp -d "${TMPDIR:-/tmp}/z-install.XXXXXX")
@@ -19,17 +20,37 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
-for command in git make clang; do
-    if ! command -v "$command" >/dev/null 2>&1; then
-        printf 'z installer: required command not found: %s\n' "$command" >&2
-        exit 1
+prebuilt=0
+platform=
+case $(uname -s) in
+    Darwin) platform=darwin ;;
+    Linux) platform=linux ;;
+esac
+arch=$(uname -m)
+if [ -n "$platform" ] && command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
+    archive="$work/z-$platform-$arch.tar.gz"
+    if curl -fsSL "$release_base/z-$platform-$arch.tar.gz" -o "$archive" >/dev/null 2>&1 &&
+        LC_ALL=C tar -xzf "$archive" -C "$staged" &&
+        [ -x "$staged/zc" ] && [ -f "$staged/runtime/z_rt.h" ]; then
+        prebuilt=1
     fi
-done
+fi
 
-git clone --depth 1 "$repo" "$work/source"
-make -C "$work/source"
-install -m 755 "$work/source/zc" "$staged/zc"
-cp -R "$work/source/runtime" "$staged/runtime"
+if [ "$prebuilt" -eq 0 ]; then
+    rm -rf "$staged"
+    staged=$(mktemp -d "$prefix_parent/.z-stage.XXXXXX")
+    for command in git make clang; do
+        if ! command -v "$command" >/dev/null 2>&1; then
+            printf 'z installer: prebuilt release unavailable; required command not found: %s\n' "$command" >&2
+            exit 1
+        fi
+    done
+
+    git clone --depth 1 "$repo" "$work/source"
+    make -C "$work/source"
+    install -m 755 "$work/source/zc" "$staged/zc"
+    cp -R "$work/source/runtime" "$staged/runtime"
+fi
 
 if [ -e "$prefix" ]; then
     if ! mv "$prefix" "$backup"; then

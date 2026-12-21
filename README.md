@@ -10,17 +10,19 @@ install, hardened and competitive with Rust in performance and agent results.
 Installation
 ------------
 
-Install Git, Make and Clang, then run the installer. Python 3 is not required
-for installing or using z.
+The nightly release provides Linux x86_64 and macOS arm64 packages. On those
+platforms the installer needs no Git, Make or Clang. If no package is available
+for the machine, it builds from source and requires those tools. Python 3 is not
+required for installing or using z.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/kaeinmotion/Z/main/tools/install.sh | sh
 ```
 
-The installer builds the compiler and installs the `z` command under
-`~/.local/bin`. If needed, it adds that directory to the startup file for the
-current shell; open a new shell to use `z` by name. The current installer builds
-from the C seed compiler while self-hosting work continues.
+The installer installs the `z` command under `~/.local/bin`. If needed, it adds
+that directory to the startup file for the current shell; open a new shell to
+use `z` by name. Source fallback currently builds from the C seed compiler
+while self-hosting work continues.
 
 Example
 -------

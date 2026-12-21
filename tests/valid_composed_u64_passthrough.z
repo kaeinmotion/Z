@@ -5,5 +5,11 @@ def forward_u64(value: u64) -> u64:
     copied: u64 = copy_u64(value)
     return copied
 
+def greater_u64(left: u64, right: u64) -> bool:
+    if left > right:
+        return True
+    else:
+        return False
+
 def main() -> i64:
     return 0

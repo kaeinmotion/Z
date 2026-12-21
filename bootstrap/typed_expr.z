@@ -240,6 +240,8 @@ def te_binary(nodes: mut slice[i64], state: mut slice[i64], matrix: slice[i64], 
             return -1
         return te_node(nodes, state, op, 2, -1, 0, left, right, -1)
     if op <= -6 and op >= -11:
+        if a == 10 and b == 10:
+            return te_node(nodes, state, op, 2, -1, 0, left, right, -1)
         if a != 1 or b != 1:
             if a != 2 or b != 2 or (op != -10 and op != -11):
                 return -1

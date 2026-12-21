@@ -4,6 +4,7 @@ set -eu
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/z-installer-test.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+export Z_RELEASE_BASE_URL="file://$tmp/no-release"
 mkdir -p "$tmp/bin"
 
 cat > "$tmp/bin/git" <<'EOF'
@@ -39,6 +40,35 @@ esac
 exec "$Z_TEST_REAL_MV" "$@"
 EOF
 chmod 755 "$tmp/bin/mv"
+
+platform=darwin
+if [ "$(uname -s)" = Linux ]; then
+    platform=linux
+fi
+arch=$(uname -m)
+mkdir -p "$tmp/prebuilt-package/runtime" "$tmp/prebuilt-assets" "$tmp/prebuilt-bin"
+printf 'prebuilt runtime\n' > "$tmp/prebuilt-package/runtime/z_rt.h"
+cat > "$tmp/prebuilt-package/zc" <<'EOF'
+#!/bin/sh
+printf 'prebuilt cwd=%s\n' "$PWD"
+EOF
+chmod 755 "$tmp/prebuilt-package/zc"
+LC_ALL=C tar -czf "$tmp/prebuilt-assets/z-$platform-$arch.tar.gz" \
+    -C "$tmp/prebuilt-package" zc runtime >/dev/null 2>&1
+for command in chmod cat curl dirname grep gzip mkdir mktemp mv rm tar uname; do
+    if [ "$command" = mv ]; then
+        target=$real_mv
+    else
+        target=$(command -v "$command")
+    fi
+    ln -s "$target" "$tmp/prebuilt-bin/$command"
+done
+HOME="$tmp/prebuilt-home" PATH="$tmp/prebuilt-bin" \
+    Z_RELEASE_BASE_URL="file://$tmp/prebuilt-assets" \
+    Z_INSTALL_PREFIX="$tmp/prebuilt-install" Z_BIN_DIR="$tmp/prebuilt-user-bin" \
+    /bin/sh "$repo/tools/install.sh" >/dev/null
+test -f "$tmp/prebuilt-install/runtime/z_rt.h"
+test "$(cd / && "$tmp/prebuilt-user-bin/z" example.z)" = 'prebuilt cwd=/'
 
 PATH="$tmp/bin:$PATH" Z_INSTALL_PREFIX="$tmp/install" Z_BIN_DIR="$tmp/user-bin" \
     sh "$repo/tools/install.sh" >/dev/null

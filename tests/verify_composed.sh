@@ -35,6 +35,22 @@ for input in tests/bootstrap_executable.z tests/valid_bootstrap_abi.z tests/vali
     fi
     test "$reference_status" -eq "$generated_status"
     cmp "$work/reference.out" "$work/generated.out"
+    if [ "$input" = tests/valid_composed_u64_passthrough.z ]; then
+        ./zc "$input" --emit-c "$work/u64-seed.c" --json > "$work/u64-seed.json"
+        grep -q '"status": "proven"' "$work/u64-seed.json"
+        for compiler in seed composed; do
+            if [ "$compiler" = seed ]; then
+                source="$work/u64-seed.c"
+            else
+                source="$work/generated.c"
+            fi
+            clang -std=c11 -D_DEFAULT_SOURCE -Wno-parentheses-equality -O2 -Iruntime \
+                -Dmain=z_generated_entry -c "$source" -o "$work/u64-$compiler.o"
+            clang -std=c11 -D_DEFAULT_SOURCE -Iruntime tests/u64_harness.c \
+                "$work/u64-$compiler.o" runtime/z_host.c -o "$work/u64-$compiler-check"
+            "$work/u64-$compiler-check"
+        done
+    fi
     if [ "$input" = tests/valid_composed_division.z ]; then
         printf '10\n499999999\n' > "$work/division.expected"
         cmp "$work/division.expected" "$work/reference.out"

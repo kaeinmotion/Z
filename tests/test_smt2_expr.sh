@@ -1,0 +1,46 @@
+#!/bin/sh
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/z-smt2-expr.XXXXXX")
+output="/tmp/z-smt2-expr-output.$$"
+trap 'rm -rf "$tmp"; rm -f "$output"' EXIT HUP INT TERM
+cd "$root"
+
+./zc tests/smt2_expr_harness.z -o "$tmp/smt2-expr" --json > "$tmp/compile.json"
+grep -q '"status": "proven"' "$tmp/compile.json"
+
+check_expr() {
+    name=$1
+    expression=$2
+    expected=$3
+    printf '%s\n' "$expression" > "$tmp/$name.zsrc"
+    "$tmp/smt2-expr" "$tmp/$name.zsrc" "$output"
+    printf '%s' "$expected" > "$tmp/$name.expected"
+    cmp "$tmp/$name.expected" "$output"
+}
+
+check_expr precedence 'a + b * c' '(+ a (* b c))'
+check_expr subtraction_associativity 'a - b - c' '(- (- a b) c)'
+check_expr unary_exclusion '-a + b' '(+ (- a) b)'
+check_expr grouped_precedence '(a + b) * c' '(* (+ a b) c)'
+check_expr logical_precedence 'a or b and c' '(or a (and b c))'
+check_expr logical_associativity 'a and b or c' '(or (and a b) c)'
+check_expr not_is_unary 'not a and b' '(and (not a) b)'
+check_expr equality 'a == b' '(= a b)'
+check_expr less_equal 'a <= b' '(<= a b)'
+check_expr not_equal 'a != b' '(distinct a b)'
+check_expr division_modulo 'a / b % c' '(mod (div a b) c)'
+check_expr boolean_literal 'a == True' '(= a true)'
+check_expr numeric_literals '12 + 4' '(+ 12 4)'
+check_expr unary_negative '-2' '(- 2)'
+
+for expression in '(a + b' 'a +' 'f(a)' 'a[i]' 'len(a)' 'a.field' '"(a + b) or c"'; do
+    printf '%s\n' "$expression" > "$tmp/unsupported.zsrc"
+    if "$tmp/smt2-expr" "$tmp/unsupported.zsrc" "$output"; then
+        printf 'unsupported expression was accepted: %s\n' "$expression" >&2
+        exit 1
+    fi
+done
+
+printf 'SMT expression split checks passed\n'

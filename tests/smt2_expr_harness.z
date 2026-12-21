@@ -1,0 +1,21 @@
+import "../bootstrap/io.z"
+import "../bootstrap/token_stream.z"
+import "../bootstrap/smt2_expr.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(4096)
+    tokens: mut slice[i64] = alloc_i64(4096)
+    count: i64 = read_prefix(arg_at(1), source)
+    valid: bool = False
+    output: i64 = file_create(arg_at(2))
+    if count > 0 and count <= len(source):
+        if count <= len(tokens):
+            token_stream_lex_marks(source, count, tokens)
+            if output >= 0:
+                valid = smt_emit_expr(output, source, tokens, count, 0, count)
+    file_close(output)
+    free_slice(tokens)
+    free_slice(source)
+    if valid:
+        return 0
+    return 1
