@@ -1,0 +1,17 @@
+def read_byte(path: str) -> i64:
+    handle: i64 = file_open(path)
+    byte: i64 = file_read_byte(handle)
+    file_close(handle)
+    return byte
+
+def wrapper(path: str) -> i64:
+    return read_byte(path)
+
+def slice_value(data: slice[i64]) -> i64:
+    return 1
+
+def slice_wrapper(data: slice[i64]) -> i64:
+    return slice_value(data)
+
+def bool_prefix(Truefoo: i64) -> i64:
+    return Truefoo

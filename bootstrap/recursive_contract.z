@@ -1,0 +1,180 @@
+import "contracts.z"
+
+# Recognize a terminating countdown with a zero base case.
+# The only accepted recursive call is f(x - 1) under x != 0 and x >= 0.
+def countdown_tokens(source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64, positions: mut slice[i64]) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or len(positions) < 23:
+        return False
+    if start < 0 or start >= until or until > count:
+        return False
+    found: i64 = 0
+    for i in range(0, count):
+        if i >= start and i < until and i >= 0 and i < len(tokens):
+            if tokens[i] > 0:
+                if found < 0 or found >= 23:
+                    return False
+                positions[found] = i
+                found += 1
+    return found == 23
+
+@pure
+def countdown_decreases(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 9 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    if pos >= 0 and pos < 1000000 and pos <= count - 9:
+        return token_length(source, count, pos) == 9 and source[pos] == 100 and source[pos + 1] == 101 and source[pos + 2] == 99 and source[pos + 3] == 114 and source[pos + 4] == 101 and source[pos + 5] == 97 and source[pos + 6] == 115 and source[pos + 7] == 101 and source[pos + 8] == 115
+    return False
+
+# Check indentation at a token, including rejection of tabs and inline statements.
+def countdown_indent(source: slice[i64], count: i64, pos: i64, expected: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    spaces: i64 = 0
+    clean: bool = True
+    for i in range(0, count):
+        if i >= 0 and i < len(source) and i < pos:
+            if source[i] == 10:
+                spaces = 0
+                clean = True
+            elif clean and source[i] == 32:
+                if spaces >= 0 and spaces < 1000000:
+                    spaces += 1
+                else:
+                    return False
+            else:
+                clean = False
+    return clean and spaces == expected
+
+def process_countdown_scalar(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    header: mut slice[i64] = alloc_i64(9)
+    positions: mut slice[i64] = alloc_i64(23)
+    valid: bool = parse_signature(source, tokens, count, start, header)
+    if valid:
+        valid = header[2] == 1 and not is_main_name(source, count, header[0], header[1])
+    if valid:
+        valid = signature_word(source, count, header[3]) == 1 and signature_word(source, count, header[7]) == 1
+        if same_name(source, header[0], header[1], header[5], header[6]):
+            valid = False
+    if valid:
+        valid = countdown_tokens(source, tokens, count, header[4], until, positions)
+    if valid:
+        for index in range(0, 23):
+            if index >= 0 and index < len(positions):
+                pos: i64 = positions[index]
+                if pos < 0 or pos >= count:
+                    valid = False
+                else:
+                    expected: i64 = 0
+                    for slot in range(0, 23):
+                        if slot == index:
+                            if slot == 0:
+                                expected = 58
+                            if slot == 1:
+                                expected = -3
+                            if slot == 2:
+                                expected = -1
+                            if slot == 3:
+                                expected = 62
+                            if slot == 4:
+                                expected = 61
+                            if slot == 5:
+                                expected = 48
+                            if slot == 6:
+                                expected = -4
+                            if slot == 7:
+                                expected = -1
+                            if slot == 8:
+                                expected = -5
+                            if slot == 9:
+                                expected = -1
+                            if slot == 10:
+                                expected = 61
+                            if slot == 11:
+                                expected = 61
+                            if slot == 12:
+                                expected = 48
+                            if slot == 13:
+                                expected = 58
+                            if slot == 14:
+                                expected = -6
+                            if slot == 15:
+                                expected = 48
+                            if slot == 16:
+                                expected = -6
+                            if slot == 17:
+                                expected = -2
+                            if slot == 18:
+                                expected = 40
+                            if slot == 19:
+                                expected = -1
+                            if slot == 20:
+                                expected = 45
+                            if slot == 21:
+                                expected = 49
+                            if slot == 22:
+                                expected = 41
+                    if expected >= 0:
+                        if pos >= 0 and pos < count:
+                            if source[pos] != expected:
+                                valid = False
+                            elif expected == 48 or expected == 49:
+                                if token_length(source, count, pos) != 1:
+                                    valid = False
+                    elif expected == -1:
+                        if not same_name(source, pos, token_end(source, count, pos), header[5], header[6]):
+                            valid = False
+                    elif expected == -2:
+                        if not same_name(source, pos, token_end(source, count, pos), header[0], header[1]):
+                            valid = False
+                    elif expected == -3:
+                        if statement_keyword(source, count, pos) != 7:
+                            valid = False
+                    elif expected == -4:
+                        if not countdown_decreases(source, count, pos):
+                            valid = False
+                    elif expected == -5:
+                        if statement_keyword(source, count, pos) != 2:
+                            valid = False
+                    elif expected == -6:
+                        if statement_keyword(source, count, pos) != 1:
+                            valid = False
+                    if index == 4 or index == 11:
+                        if pos <= 0 or pos >= 1000000:
+                            valid = False
+                        elif index == 4 and positions[3] != pos - 1:
+                            valid = False
+                        elif index == 11 and positions[10] != pos - 1:
+                            valid = False
+                    if index == 1 or index == 6 or index == 8 or index == 16:
+                        if not countdown_indent(source, count, pos, 4):
+                            valid = False
+                    if index == 14:
+                        if not countdown_indent(source, count, pos, 8):
+                            valid = False
+            else:
+                valid = False
+    if valid and output >= 0:
+        valid = write_signature(output, source, tokens, count, header)
+        if valid:
+            valid = file_write_str(output, " { if (")
+        if valid:
+            valid = write_expression(output, source, tokens, count, header[5], header[6])
+        if valid:
+            valid = file_write_str(output, " < 0) abort(); if (")
+        if valid:
+            valid = write_expression(output, source, tokens, count, header[5], header[6])
+        if valid:
+            valid = file_write_str(output, " == 0) return 0; return ")
+        if valid:
+            valid = write_expression(output, source, tokens, count, header[0], header[1])
+        if valid:
+            valid = file_write_str(output, "(")
+        if valid:
+            valid = write_expression(output, source, tokens, count, header[5], header[6])
+        if valid:
+            valid = file_write_str(output, " - 1LL); }\n")
+    free_slice(positions)
+    free_slice(header)
+    return valid

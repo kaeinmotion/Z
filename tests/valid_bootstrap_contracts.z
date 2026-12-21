@@ -1,0 +1,16 @@
+import "../bootstrap/io.z"
+import "../bootstrap/contracts.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(256)
+    tokens: mut slice[i64] = alloc_i64(256)
+    count: i64 = read_prefix("tests/bootstrap_contract_input.z", source)
+    lex_bytes(source, count, tokens)
+    print(process_contracted_scalar(-1, source, tokens, count, 0, count))
+    handle: i64 = file_create("tests/bin/bootstrap-contracted.c")
+    if handle >= 0:
+        print(process_contracted_scalar(handle, source, tokens, count, 0, count))
+        file_close(handle)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

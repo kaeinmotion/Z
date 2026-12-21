@@ -1,0 +1,233 @@
+import "general_scalar.z"
+import "statement_scan.z"
+
+@pure
+def is_contract_result(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    if pos >= 0 and pos < 1000000 and pos <= count - 6:
+        return token_length(source, count, pos) == 6 and source[pos] == 114 and source[pos + 1] == 101 and source[pos + 2] == 115 and source[pos + 3] == 117 and source[pos + 4] == 108 and source[pos + 5] == 116
+    return False
+
+# Accept a single parameter and comparisons against integer constants.
+# A finite interval is usable only when both sides were explicitly bounded.
+def contract_constraint(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, name: i64, name_end: i64, low: mut slice[i64]) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or len(low) < 2:
+        return False
+    if first < 0 or first >= last or last > count:
+        return False
+    nodes: mut slice[i64] = alloc_i64(count)
+    result: mut slice[i64] = alloc_i64(3)
+    size: i64 = compile_postfix(source, tokens, count, first, last, nodes)
+    valid: bool = False
+    raw: i64 = 0
+    if len(nodes) >= 4:
+        raw = nodes[0]
+    if size >= 3 and size <= 4 and len(nodes) >= 4 and raw > 0 and raw <= 1000000 and raw <= count:
+        lhs: i64 = raw - 1
+        op: i64 = nodes[2]
+        if size == 4:
+            op = nodes[3]
+        if lhs >= 0 and lhs < count and same_name(source, lhs, token_end(source, count, lhs), name, name_end):
+            right_size: i64 = size - 2
+            if right_size == 1 or right_size == 2:
+                nodes[0] = nodes[1]
+                if right_size == 2:
+                    nodes[1] = nodes[2]
+                if evaluate_postfix(source, tokens, count, nodes, right_size, result):
+                    if result[2] == 1 and result[0] == result[1]:
+                        value: i64 = result[0]
+                        if value >= -1000000000 and value <= 1000000000:
+                            if op == -7:
+                                low[1] = value
+                                valid = True
+                            elif op == -9:
+                                low[0] = value
+                                valid = True
+                            elif op == -6 and value > -1000000000:
+                                if value >= -1000000000 and value <= 1000000000:
+                                    low[1] = value - 1
+                                valid = True
+                            elif op == -8 and value < 1000000000:
+                                if value >= -1000000000 and value <= 1000000000:
+                                    low[0] = value + 1
+                                valid = True
+                            elif op == -10:
+                                low[0] = value
+                                low[1] = value
+                                valid = True
+    free_slice(result)
+    free_slice(nodes)
+    return valid
+
+# Compile a nonrecursive scalar function with interval contracts.
+# Recursive calls remain rejected by the expression compiler.
+def process_contracted_scalar(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    header: mut slice[i64] = alloc_i64(9)
+    bounds: mut slice[i64] = alloc_i64(2)
+    next_bounds: mut slice[i64] = alloc_i64(2)
+    symbols: mut slice[i64] = alloc_i64(count)
+    lower: mut slice[i64] = alloc_i64(count)
+    upper: mut slice[i64] = alloc_i64(count)
+    nodes: mut slice[i64] = alloc_i64(count)
+    result: mut slice[i64] = alloc_i64(3)
+    clauses: mut slice[i64] = alloc_i64(64)
+    posts: mut slice[i64] = alloc_i64(64)
+    post_count: i64 = 0
+    bounds[0] = -1000000001
+    bounds[1] = 1000000001
+    valid: bool = parse_signature(source, tokens, count, start, header)
+    if valid:
+        valid = header[2] == 1 and not is_main_name(source, count, header[0], header[1])
+    if valid:
+        if header[3] < 0 or header[3] >= count or header[7] < 0 or header[7] >= count:
+            valid = False
+        else:
+            valid = signature_word(source, count, header[3]) == 1 and signature_word(source, count, header[7]) == 1
+    state: i64 = 0
+    kind: i64 = 0
+    first: i64 = -1
+    last: i64 = -1
+    clause_count: i64 = 0
+    body_start: i64 = -1
+    body_end: i64 = -1
+    for i in range(0, count):
+        if valid and i >= 0 and i < count and i >= header[4] and i < until:
+            if state == 0:
+                if tokens[i] > 0:
+                    if source[i] != 58:
+                        valid = False
+                    state = 1
+            elif state == 1:
+                if tokens[i] > 0:
+                    kind = statement_keyword(source, count, i)
+                    if kind != 7 and kind != 8 and kind != 1:
+                        valid = False
+                    state = 2
+            elif state == 2:
+                if source[i] == 10:
+                    valid = False
+                elif tokens[i] > 0:
+                    first = i
+                    state = 3
+                    if tokens[i] == 1 or tokens[i] == 2:
+                        last = token_end(source, count, i)
+                    else:
+                        last = i + 1
+            elif state == 3:
+                if source[i] == 10:
+                    state = 4
+                elif tokens[i] > 0:
+                    if tokens[i] == 1 or tokens[i] == 2:
+                        last = token_end(source, count, i)
+                    else:
+                        last = i + 1
+            elif state == 4:
+                if kind == 1:
+                    body_start = first
+                    body_end = last
+                    break
+                else:
+                    if first < 0 or first >= last or last > count:
+                        valid = False
+                    else:
+                        if kind == 7:
+                            next_bounds[0] = -1000000001
+                            next_bounds[1] = 1000000001
+                            valid = contract_constraint(source, tokens, count, first, last, header[5], header[6], next_bounds)
+                            if valid:
+                                if next_bounds[0] > bounds[0]:
+                                    bounds[0] = next_bounds[0]
+                                if next_bounds[1] < bounds[1]:
+                                    bounds[1] = next_bounds[1]
+                                if bounds[0] > bounds[1]:
+                                    valid = False
+                                if clause_count >= 0 and clause_count < 32:
+                                    clauses[clause_count * 2] = first
+                                    clauses[clause_count * 2 + 1] = last
+                                    clause_count += 1
+                                else:
+                                    valid = False
+                        elif kind == 8:
+                            if post_count >= 0 and post_count < 32:
+                                posts[post_count * 2] = first
+                                posts[post_count * 2 + 1] = last
+                                post_count += 1
+                            else:
+                                valid = False
+                        else:
+                            body_start = first
+                            body_end = last
+                    state = 1
+    if (state == 3 or state == 4) and kind == 1:
+        body_start = first
+        body_end = last
+    if body_start < 0 or body_start >= body_end or body_end > until:
+        valid = False
+    if valid:
+        for i in range(0, count):
+            if i >= body_end and i < until and tokens[i] > 0:
+                valid = False
+    if valid:
+        for i in range(0, count):
+            if i == header[5]:
+                symbols[i] = header[6]
+                if bounds[0] == -1000000001 or bounds[1] == 1000000001:
+                    lower[i] = -1000000001
+                    upper[i] = 1000000001
+                else:
+                    lower[i] = bounds[0]
+                    upper[i] = bounds[1]
+        if body_start >= 0 and body_start < body_end and body_end <= count:
+            size: i64 = compile_postfix(source, tokens, count, body_start, body_end, nodes)
+            valid = evaluate_postfix_symbols(source, tokens, count, nodes, size, symbols, lower, upper, result)
+            if valid:
+                valid = result[2] == 1
+                for p in range(0, 32):
+                    if p < post_count and valid:
+                        first_post: i64 = posts[p * 2]
+                        last_post: i64 = posts[p * 2 + 1]
+                        next_bounds[0] = -1000000001
+                        next_bounds[1] = 1000000001
+                        if first_post >= 0 and first_post < count:
+                            valid = is_contract_result(source, count, first_post)
+                            if valid:
+                                valid = contract_constraint(source, tokens, count, first_post, last_post, first_post, token_end(source, count, first_post), next_bounds)
+                        else:
+                            valid = False
+                        if valid:
+                            valid = result[0] >= next_bounds[0] and result[1] <= next_bounds[1]
+        else:
+            valid = False
+    if valid and output >= 0:
+        valid = write_signature(output, source, tokens, count, header)
+        if valid:
+            valid = file_write_str(output, " { ")
+        for p in range(0, 32):
+            if p < clause_count and valid:
+                first_clause: i64 = clauses[p * 2]
+                last_clause: i64 = clauses[p * 2 + 1]
+                valid = file_write_str(output, "if (!(")
+                if valid:
+                    valid = write_expression(output, source, tokens, count, first_clause, last_clause)
+                if valid:
+                    valid = file_write_str(output, ")) abort(); ")
+        if valid:
+            valid = file_write_str(output, "return ")
+        if valid:
+            valid = write_expression(output, source, tokens, count, body_start, body_end)
+        if valid:
+            valid = file_write_str(output, "; }\n")
+    free_slice(clauses)
+    free_slice(posts)
+    free_slice(result)
+    free_slice(nodes)
+    free_slice(upper)
+    free_slice(lower)
+    free_slice(symbols)
+    free_slice(next_bounds)
+    free_slice(bounds)
+    free_slice(header)
+    return valid

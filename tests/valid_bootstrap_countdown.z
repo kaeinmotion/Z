@@ -1,0 +1,21 @@
+import "../bootstrap/recursive_contract.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(256)
+    tokens: mut slice[i64] = alloc_i64(256)
+    count: i64 = read_prefix("tests/bootstrap_countdown_input.z", source)
+    lex_bytes(source, count, tokens)
+    print(process_countdown_scalar(-1, source, tokens, count, 0, count))
+    handle: i64 = file_create("tests/bin/bootstrap-countdown.c")
+    if handle >= 0:
+        print(process_countdown_scalar(handle, source, tokens, count, 0, count))
+        file_close(handle)
+    for i in range(0, count):
+        if source[i] == 49:
+            source[i] = 48
+    lex_bytes(source, count, tokens)
+    print(process_countdown_scalar(-1, source, tokens, count, 0, count))
+    free_slice(tokens)
+    free_slice(source)
+    return 0

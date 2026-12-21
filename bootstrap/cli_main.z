@@ -1,0 +1,367 @@
+import "statement_scan.z"
+import "abi.z"
+import "parser.z"
+import "typecheck.z"
+
+@pure
+def cli_byte(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count:
+        return -1
+    return source[pos]
+
+def cli_write_span(output: i64, source: slice[i64], count: i64, start: i64, end: i64) -> bool:
+    if count < 0 or count > len(source) or start < 0 or start >= end or end > count:
+        return False
+    for i in range(0, count):
+        if i >= start and i < end and i < len(source):
+            if not file_write_byte(output, source[i]):
+                return False
+    return True
+
+@pure
+def cli_word(source: slice[i64], count: i64, pos: i64, word: i64) -> bool:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    size: i64 = token_length(source, count, pos)
+    if word == 1 and size == 5 and pos <= count - 5:
+        return cli_byte(source, count, pos) == 112 and cli_byte(source, count, pos + 1) == 114 and cli_byte(source, count, pos + 2) == 105 and cli_byte(source, count, pos + 3) == 110 and cli_byte(source, count, pos + 4) == 116
+    if word == 2 and size == 9 and pos <= count - 9:
+        return cli_byte(source, count, pos) == 97 and cli_byte(source, count, pos + 1) == 114 and cli_byte(source, count, pos + 2) == 103 and cli_byte(source, count, pos + 3) == 95 and cli_byte(source, count, pos + 4) == 99 and cli_byte(source, count, pos + 5) == 111 and cli_byte(source, count, pos + 6) == 117 and cli_byte(source, count, pos + 7) == 110 and cli_byte(source, count, pos + 8) == 116
+    if word == 3 and size == 3 and pos <= count - 3:
+        return cli_byte(source, count, pos) == 110 and cli_byte(source, count, pos + 1) == 111 and cli_byte(source, count, pos + 2) == 116
+    if word == 4 and size == 6 and pos <= count - 6:
+        return cli_byte(source, count, pos) == 97 and cli_byte(source, count, pos + 1) == 114 and cli_byte(source, count, pos + 2) == 103 and cli_byte(source, count, pos + 3) == 95 and cli_byte(source, count, pos + 4) == 97 and cli_byte(source, count, pos + 5) == 116
+    if word == 5 and size == 9 and pos <= count - 9:
+        return cli_byte(source, count, pos) == 100 and cli_byte(source, count, pos + 1) == 101 and cli_byte(source, count, pos + 2) == 99 and cli_byte(source, count, pos + 3) == 114 and cli_byte(source, count, pos + 4) == 101 and cli_byte(source, count, pos + 5) == 97 and cli_byte(source, count, pos + 6) == 115 and cli_byte(source, count, pos + 7) == 101 and cli_byte(source, count, pos + 8) == 115
+    return False
+
+@pure
+def cli_skip(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > len(source) or pos < 0 or pos > count:
+        return -1
+    cursor: i64 = pos
+    while cursor < count:
+        invariant cursor >= pos and cursor <= count
+        decreases count - cursor
+        if source[cursor] != 32:
+            return cursor
+        cursor += 1
+    return cursor
+
+@pure
+def cli_number_end(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return -1
+    size: i64 = token_length(source, count, pos)
+    if size < 1 or size > 6:
+        return -1
+    if pos > count - size:
+        return -1
+    if size > 1 and cli_byte(source, count, pos) == 48:
+        return -1
+    for i in range(0, count):
+        if i >= pos and i < pos + size and i < len(source):
+            if source[i] < 48 or source[i] > 57:
+                return -1
+    return pos + size
+
+# Accept only C-compatible escapes and reject control bytes and unterminated strings.
+@pure
+def cli_string_end(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count or cli_byte(source, count, pos) != 34:
+        return -1
+    escaped: bool = False
+    for i in range(0, count):
+        if i > pos and i < len(source):
+            byte: i64 = source[i]
+            if escaped:
+                if byte != 34 and byte != 92 and byte != 110 and byte != 116 and byte != 114:
+                    return -1
+                escaped = False
+            elif byte == 34:
+                return i + 1
+            elif byte == 92:
+                escaped = True
+            elif byte < 32 or byte > 126:
+                return -1
+    return -1
+
+# Parse a negated call with process arguments. Only earlier contract-free
+# functions taking strings and returning bool are accepted.
+def cli_not_call(output: i64, source: slice[i64], tokens: slice[i64], count: i64, pos: i64, start: i64) -> i64:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or pos < 0 or pos >= count or start < 0 or start >= count:
+        return -1
+    if tokens[pos] != 1:
+        return -1
+    name_end: i64 = token_end(source, count, pos)
+    header: mut slice[i64] = alloc_i64(517)
+    arity: i64 = -1
+    for i in range(0, start):
+        if i >= 0 and i < count and i < len(tokens) and i < len(source):
+            if tokens[i] == 1 and source[i] == 100:
+                parsed: bool = False
+                if count >= 0 and count <= len(source) and count <= len(tokens) and i >= 0 and i <= count:
+                    parsed = parse_signature(source, tokens, count, i, header)
+                if parsed:
+                    if same_name(source, pos, name_end, header[0], header[1]):
+                        if signature_word(source, count, header[3]) == 6:
+                            valid: bool = header[2] >= 1 and header[2] <= 8
+                            for p in range(0, 8):
+                                if p < header[2]:
+                                    slot: i64 = 5 + p * 4
+                                    if slot >= 0 and slot <= len(header) - 4:
+                                        if signature_word(source, count, header[slot + 2]) != 4:
+                                            valid = False
+                                    else:
+                                        valid = False
+                            colon: bool = False
+                            body: bool = False
+                            for j in range(0, start):
+                                if j >= header[4] and cli_byte(tokens, count, j) > 0 and not body:
+                                    if not colon:
+                                        colon = cli_byte(source, count, j) == 58
+                                        if not colon:
+                                            valid = False
+                                    else:
+                                        body = True
+                                        kind: i64 = statement_keyword(source, count, j)
+                                        if kind == 7 or kind == 8 or cli_word(source, count, j, 5):
+                                            valid = False
+                            if valid and body:
+                                arity = header[2]
+    free_slice(header)
+    if arity < 1:
+        return -1
+    if output >= 0:
+        if not file_write_str(output, "if (!"):
+            return -1
+        if not write_expression(output, source, tokens, count, pos, name_end):
+            return -1
+        if not file_write_str(output, "("):
+            return -1
+    cursor: i64 = cli_skip(source, count, name_end)
+    if cli_byte(source, count, cursor) != 40 or cursor < 0 or cursor >= count:
+        return -1
+    cursor = cli_skip(source, count, cursor + 1)
+    for index in range(0, 8):
+        if index < arity:
+            if not cli_word(source, count, cursor, 4):
+                return -1
+            if cursor < 0 or cursor > count - 6:
+                return -1
+            cursor = cli_skip(source, count, cursor + 6)
+            if cli_byte(source, count, cursor) != 40 or cursor < 0 or cursor >= count:
+                return -1
+            cursor = cli_skip(source, count, cursor + 1)
+            first: i64 = cursor
+            cursor = cli_number_end(source, count, cursor)
+            if cursor <= first:
+                return -1
+            if output >= 0:
+                if index > 0 and not file_write_str(output, ", "):
+                    return -1
+                if not file_write_str(output, "z_arg_at(") or not cli_write_span(output, source, count, first, cursor):
+                    return -1
+                if not file_write_str(output, "LL)"):
+                    return -1
+            cursor = cli_skip(source, count, cursor)
+            if cli_byte(source, count, cursor) != 41 or cursor < 0 or cursor >= count:
+                return -1
+            cursor = cli_skip(source, count, cursor + 1)
+            if index + 1 < arity:
+                if cli_byte(source, count, cursor) != 44 or cursor < 0 or cursor >= count:
+                    return -1
+                cursor = cli_skip(source, count, cursor + 1)
+    if cli_byte(source, count, cursor) != 41 or cursor < 0 or cursor >= count:
+        return -1
+    cursor = cli_skip(source, count, cursor + 1)
+    if cli_byte(source, count, cursor) != 58 or cursor < 0 or cursor >= count:
+        return -1
+    if output >= 0 and not file_write_str(output, ")) { "):
+        return -1
+    return cursor + 1
+
+# Parse a single line. Kinds are print(string), return(integer), and if
+# arg_count() != integer. The second output slot contains the next line offset.
+def cli_line(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, function_start: i64, record: mut slice[i64]) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or start < 0 or start >= count or len(record) < 3:
+        return False
+    pos: i64 = cli_skip(source, count, start)
+    kind: i64 = 0
+    if pos < start or pos >= count:
+        return False
+    indent: i64 = pos - start
+    if cli_word(source, count, pos, 1):
+        kind = 1
+        pos = token_end(source, count, pos)
+        pos = cli_skip(source, count, pos)
+        if cli_byte(source, count, pos) != 40 or pos < 0 or pos >= count:
+            return False
+        pos = cli_skip(source, count, pos + 1)
+        string_start: i64 = pos
+        string_end: i64 = cli_string_end(source, count, pos)
+        if string_end <= string_start:
+            return False
+        pos = cli_skip(source, count, string_end)
+        if cli_byte(source, count, pos) != 41 or pos < 0 or pos >= count:
+            return False
+        pos += 1
+        if output >= 0:
+            if not file_write_str(output, "z_print_str("):
+                return False
+            if string_start < 0 or string_end > count or string_end <= string_start:
+                return False
+            if not cli_write_span(output, source, count, string_start, string_end):
+                return False
+            if not file_write_str(output, "); "):
+                return False
+    elif statement_keyword(source, count, pos) == 1:
+        kind = 2
+        pos = token_end(source, count, pos)
+        pos = cli_skip(source, count, pos)
+        number_start: i64 = pos
+        pos = cli_number_end(source, count, pos)
+        if pos <= number_start:
+            return False
+        if output >= 0:
+            if not file_write_str(output, "return "):
+                return False
+            if not cli_write_span(output, source, count, number_start, pos):
+                return False
+            if not file_write_str(output, "LL; "):
+                return False
+    elif statement_keyword(source, count, pos) == 2:
+        kind = 3
+        pos = token_end(source, count, pos)
+        pos = cli_skip(source, count, pos)
+        if cli_word(source, count, pos, 3):
+            if pos < 0 or pos > count - 3:
+                return False
+            pos = cli_skip(source, count, pos + 3)
+            pos = cli_not_call(output, source, tokens, count, pos, function_start)
+            if pos < 0:
+                return False
+        else:
+            if not cli_word(source, count, pos, 2):
+                return False
+            if pos < 0 or pos > count - 9:
+                return False
+            pos = cli_skip(source, count, pos + 9)
+            if cli_byte(source, count, pos) != 40 or pos < 0 or pos >= count:
+                return False
+            pos = cli_skip(source, count, pos + 1)
+            if cli_byte(source, count, pos) != 41 or pos < 0 or pos >= count:
+                return False
+            pos = cli_skip(source, count, pos + 1)
+            if cli_byte(source, count, pos) != 33 or pos < 0 or pos >= count:
+                return False
+            if pos >= count - 1 or cli_byte(source, count, pos + 1) != 61:
+                return False
+            pos = cli_skip(source, count, pos + 2)
+            number_start: i64 = pos
+            pos = cli_number_end(source, count, pos)
+            if pos <= number_start:
+                return False
+            number_end: i64 = pos
+            pos = cli_skip(source, count, pos)
+            if cli_byte(source, count, pos) != 58 or pos < 0 or pos >= count:
+                return False
+            pos += 1
+            if output >= 0:
+                if not file_write_str(output, "if (z_arg_count() != "):
+                    return False
+                if not cli_write_span(output, source, count, number_start, number_end):
+                    return False
+                if not file_write_str(output, "LL) { "):
+                    return False
+
+    else:
+        return False
+    pos = cli_skip(source, count, pos)
+    if pos < 0 or pos >= count or cli_byte(source, count, pos) != 10:
+        return False
+    if pos >= count - 1:
+        record[0] = kind
+        record[1] = count
+        record[2] = indent
+    else:
+        record[0] = kind
+        record[1] = pos + 1
+        record[2] = indent
+    return True
+
+# Compile a restricted command-line entry point. A final unconditional return
+# is required, and the only branch form tests the process argument count.
+def process_cli_main(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    header: mut slice[i64] = alloc_i64(517)
+    record: mut slice[i64] = alloc_i64(3)
+    valid: bool = parse_signature(source, tokens, count, start, header)
+    if valid:
+        valid = header[2] == 0 and is_main_name(source, count, header[0], header[1]) and is_i64_type(source, count, header[3], header[4])
+    cursor: i64 = -1
+    if valid:
+        colon: bool = False
+        for i in range(0, count):
+            if i >= header[4] and i < until and cursor < 0 and i < len(source):
+                if not colon and tokens[i] > 0:
+                    if source[i] == 58:
+                        colon = True
+                    else:
+                        valid = False
+                elif colon:
+                    if source[i] == 10:
+                        cursor = i + 1
+                    elif tokens[i] > 0:
+                        valid = False
+        if cursor < 0 or cursor >= until:
+            valid = False
+    if valid and output >= 0:
+        valid = file_write_str(output, "#include \"z_rt.h\"\nint main(int argc, char **argv) { z_set_args(argc, argv); ")
+    branch: bool = False
+    branch_body: bool = False
+    returned: bool = False
+    if valid:
+        for step in range(0, count):
+            if valid and cursor >= 0 and cursor < until:
+                nonspace: i64 = cli_skip(source, until, cursor)
+                if cli_byte(source, until, nonspace) == 10 and nonspace >= cursor and nonspace < until:
+                    cursor = nonspace + 1
+                elif not cli_line(-1, source, tokens, until, cursor, start, record):
+                    valid = False
+                else:
+                    kind: i64 = record[0]
+                    indent: i64 = record[2]
+                    if returned:
+                        valid = False
+                    elif indent == 4:
+                        if branch:
+                            if not branch_body:
+                                valid = False
+                            if valid and output >= 0:
+                                valid = file_write_str(output, "} ")
+                            branch = False
+                        if kind == 3:
+                            branch = True
+                            branch_body = False
+                        elif kind == 2:
+                            returned = True
+                        elif kind != 1:
+                            valid = False
+                    elif indent == 8 and branch and kind != 3:
+                        branch_body = True
+                    else:
+                        valid = False
+                    if valid and output >= 0:
+                        valid = cli_line(output, source, tokens, until, cursor, start, record)
+                    if record[1] <= cursor or record[1] > until:
+                        valid = False
+                    else:
+                        cursor = record[1]
+    valid = valid and returned and not branch
+    if valid and output >= 0:
+        valid = file_write_str(output, "}\n")
+    free_slice(record)
+    free_slice(header)
+    return valid

@@ -1,0 +1,31 @@
+def collision(data: slice[i64], data_ptr: i64) -> i64:
+    return data_ptr
+
+def runtime_collision() -> i64:
+    return file_open(1)
+
+def file_same() -> i64:
+    return 0
+
+def forward() -> i64:
+    return later()
+
+def recursive() -> i64:
+    return recursive()
+
+def wrong_type(path: str) -> i64:
+    return file_open(12)
+
+def wrong_arity(path: str) -> i64:
+    return file_open(path, path)
+
+def bad_string() -> str:
+    return "??/"
+
+def unbound() -> i64:
+    return missing
+
+@pure
+def impure() -> void:
+    print("bad")
+    return

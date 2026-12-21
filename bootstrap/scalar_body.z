@@ -1,0 +1,345 @@
+import "statement_scan.z"
+import "emitter.z"
+
+@pure
+def scalar_end(source: slice[i64], count: i64, start: i64) -> i64:
+    if count < 0 or count > len(source) or start < 0 or start >= count:
+        return -1
+    return token_end(source, count, start)
+
+@pure
+def scalar_next(tokens: slice[i64], count: i64, start: i64) -> i64:
+    if count < 0 or count > len(tokens) or start < 0 or start > count:
+        return -1
+    for cursor in range(start, count):
+        if tokens[cursor] > 0:
+            return cursor
+    return -1
+
+@pure
+def scalar_reserved(source: slice[i64], count: i64, start: i64) -> bool:
+    if count < 0 or count > len(source) or start < 0 or start >= count:
+        return True
+    if statement_keyword(source, count, start) != 0:
+        return True
+    size: i64 = token_length(source, count, start)
+    if size == 5 and start <= count - 5:
+        if scan_at(source, count, start) == 114 and scan_at(source, count, start + 1) == 97 and scan_at(source, count, start + 2) == 110 and scan_at(source, count, start + 3) == 103 and scan_at(source, count, start + 4) == 101:
+            return True
+    if size == 3 and start >= 0 and start <= count - 3:
+        if scan_at(source, count, start + 0) == 97 and scan_at(source, count, start + 1) == 110 and scan_at(source, count, start + 2) == 100:
+            return True
+    if size == 2 and start >= 0 and start <= count - 2:
+        if scan_at(source, count, start + 0) == 111 and scan_at(source, count, start + 1) == 114:
+            return True
+    if size == 3 and start >= 0 and start <= count - 3:
+        if scan_at(source, count, start + 0) == 110 and scan_at(source, count, start + 1) == 111 and scan_at(source, count, start + 2) == 116:
+            return True
+    if size == 4 and start >= 0 and start <= count - 4:
+        if scan_at(source, count, start + 0) == 84 and scan_at(source, count, start + 1) == 114 and scan_at(source, count, start + 2) == 117 and scan_at(source, count, start + 3) == 101:
+            return True
+    if size == 5 and start >= 0 and start <= count - 5:
+        if scan_at(source, count, start + 0) == 70 and scan_at(source, count, start + 1) == 97 and scan_at(source, count, start + 2) == 108 and scan_at(source, count, start + 3) == 115 and scan_at(source, count, start + 4) == 101:
+            return True
+    if size == 2 and start >= 0 and start <= count - 2:
+        if scan_at(source, count, start + 0) == 105 and scan_at(source, count, start + 1) == 110:
+            return True
+    if size == 2 and start >= 0 and start <= count - 2:
+        if scan_at(source, count, start + 0) == 105 and scan_at(source, count, start + 1) == 115:
+            return True
+    if size == 3 and start >= 0 and start <= count - 3:
+        if scan_at(source, count, start + 0) == 100 and scan_at(source, count, start + 1) == 101 and scan_at(source, count, start + 2) == 102:
+            return True
+    if size == 3 and start >= 0 and start <= count - 3:
+        if scan_at(source, count, start + 0) == 109 and scan_at(source, count, start + 1) == 117 and scan_at(source, count, start + 2) == 116:
+            return True
+    if size == 4 and start >= 0 and start <= count - 4:
+        if scan_at(source, count, start + 0) == 118 and scan_at(source, count, start + 1) == 111 and scan_at(source, count, start + 2) == 105 and scan_at(source, count, start + 3) == 100:
+            return True
+    if size == 4 and start >= 0 and start <= count - 4:
+        if scan_at(source, count, start + 0) == 98 and scan_at(source, count, start + 1) == 111 and scan_at(source, count, start + 2) == 111 and scan_at(source, count, start + 3) == 108:
+            return True
+    if size == 3 and start >= 0 and start <= count - 3:
+        if scan_at(source, count, start + 0) == 105 and scan_at(source, count, start + 1) == 54 and scan_at(source, count, start + 2) == 52:
+            return True
+    if size == 3 and start >= 0 and start <= count - 3:
+        if scan_at(source, count, start + 0) == 102 and scan_at(source, count, start + 1) == 54 and scan_at(source, count, start + 2) == 52:
+            return True
+    if size == 3 and start >= 0 and start <= count - 3:
+        if scan_at(source, count, start + 0) == 117 and scan_at(source, count, start + 1) == 54 and scan_at(source, count, start + 2) == 52:
+            return True
+    if size == 5 and start >= 0 and start <= count - 5:
+        if scan_at(source, count, start + 0) == 115 and scan_at(source, count, start + 1) == 108 and scan_at(source, count, start + 2) == 105 and scan_at(source, count, start + 3) == 99 and scan_at(source, count, start + 4) == 101:
+            return True
+    return False
+
+# C's ! binds more tightly than z's not. Accept grouped operands or
+# boolean literals when no following comparison can capture the operand.
+@pure
+def scalar_logic_not_safe(source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= end or end > count:
+        return False
+    for i in range(0, count):
+        if i >= 0 and i < count and i >= start and i < end and tokens[i] == 1:
+            if expression_word(source, count, i, 1):
+                opened: bool = False
+                closed: bool = False
+                checked: bool = False
+                depth: i64 = 0
+                for j in range(0, count):
+                    if j >= 0 and j < count and j > i and j < end and tokens[j] > 0 and not checked:
+                        if not opened:
+                            if tokens[j] == 1 and (expression_word(source, count, j, 4) or expression_word(source, count, j, 5)):
+                                opened = True
+                                closed = True
+                            elif source[j] == 40 and tokens[j] == 3:
+                                opened = True
+                                depth = 1
+                            else:
+                                return False
+                        elif not closed:
+                            if source[j] == 40 and tokens[j] == 3:
+                                if depth < 0 or depth >= 64:
+                                    return False
+                                depth += 1
+                            elif source[j] == 41 and tokens[j] == 3:
+                                if depth <= 0 or depth > 64:
+                                    return False
+                                depth -= 1
+                                closed = depth == 0
+                        else:
+                            if not (tokens[j] == 3 and source[j] == 41):
+                                if not expression_word(source, count, j, 2) and not expression_word(source, count, j, 3):
+                                    return False
+                            checked = True
+                if not closed:
+                    return False
+    return True
+
+# Expressions are restricted to scalar arithmetic, comparisons and logic.
+@pure
+def scalar_expression(source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or start < 0 or start >= end or end > count:
+        return False
+    if not scalar_logic_not_safe(source, tokens, count, start, end):
+        return False
+    operand: bool = True
+    depth: i64 = 0
+    comparison: bool = False
+    for cursor in range(0, count):
+        if cursor >= start and cursor < end and tokens[cursor] > 0:
+            if tokens[cursor] == 1 and expression_word(source, count, cursor, 1):
+                if not operand:
+                    return False
+            elif tokens[cursor] == 1 and (expression_word(source, count, cursor, 2) or expression_word(source, count, cursor, 3)):
+                if operand:
+                    return False
+                operand = True
+                comparison = False
+            elif tokens[cursor] == 1 or tokens[cursor] == 2:
+                if not operand:
+                    return False
+                if tokens[cursor] == 1:
+                    if cursor < 0 or cursor >= count:
+                        return False
+                    if scalar_reserved(source, count, cursor) and not expression_word(source, count, cursor, 4) and not expression_word(source, count, cursor, 5):
+                        return False
+                if tokens[cursor] == 2:
+                    size: i64 = token_length(source, count, cursor)
+                    if size > 6 or (size > 1 and source[cursor] == 48):
+                        return False
+                operand = False
+                comparison = False
+            elif tokens[cursor] == 3:
+                byte: i64 = source[cursor]
+                if byte == 40 and operand:
+                    if depth >= 0 and depth < 64:
+                        depth += 1
+                    else:
+                        return False
+                elif byte == 41 and not operand:
+                    if depth <= 0 or depth > 64:
+                        return False
+                    depth -= 1
+                elif operand and byte == 45:
+                    if cursor > start and scan_at(source, count, cursor - 1) == 45:
+                        return False
+                    operand = True
+                elif not operand and (byte == 43 or byte == 45 or byte == 42 or byte == 37 or byte == 60 or byte == 62 or byte == 61 or byte == 33):
+                    # Adjacent minus signs become C increment/decrement tokens.
+                    if byte == 45 and cursor < count - 1:
+                        if scan_at(source, count, cursor + 1) == 45:
+                            return False
+                    if byte == 61 or byte == 33:
+                        if cursor < 0 or cursor >= count - 1:
+                            return False
+                        if scan_at(source, count, cursor + 1) != 61:
+                            return False
+                    operand = True
+                    comparison = byte == 60 or byte == 62 or byte == 61 or byte == 33
+                elif operand and comparison and byte == 61:
+                    if cursor <= start or scan_at(source, count, cursor - 1) != 60 and scan_at(source, count, cursor - 1) != 62 and scan_at(source, count, cursor - 1) != 61 and scan_at(source, count, cursor - 1) != 33:
+                        return False
+                    comparison = False
+                else:
+                    return False
+            else:
+                return False
+    return not operand and depth == 0
+
+def scalar_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64) -> bool:
+    if not scalar_expression(source, tokens, count, start, end):
+        return False
+    if output < 0:
+        return True
+    return write_expression(output, source, tokens, count, start, end)
+
+def scalar_assignment(output: i64, source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, kind: i64) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > count:
+        return False
+    if scan_at(tokens, count, first) != 1:
+        return False
+    if scalar_reserved(source, count, first):
+        return False
+    name_end: i64 = scalar_end(source, count, first)
+    separator: i64 = scalar_next(tokens, count, name_end)
+    if separator < 0 or separator >= last:
+        return False
+    if kind == 15:
+        if scan_at(source, count, separator) != 58:
+            return False
+        type_start: i64 = scalar_next(tokens, count, scalar_end(source, count, separator))
+        if type_start < 0 or type_start >= last:
+            return False
+        type_end: i64 = scalar_end(source, count, type_start)
+        if type_start > count - 3 or type_end < type_start or type_end > count:
+            return False
+        if type_end - type_start != 3 or scan_at(source, count, type_start) != 105 or scan_at(source, count, type_start + 1) != 54 or scan_at(source, count, type_start + 2) != 52:
+            return False
+        separator = scalar_next(tokens, count, type_end)
+    if separator < 0 or separator >= last or scan_at(source, count, separator) != 61:
+        return False
+    expr: i64 = scalar_next(tokens, count, scalar_end(source, count, separator))
+    if expr < 0 or expr >= last or not scalar_expression(source, tokens, count, expr, last):
+        return False
+    if output < 0:
+        return True
+    if kind == 15:
+        if not file_write_str(output, "int64_t "):
+            return False
+    if not write_expression(output, source, tokens, count, first, name_end):
+        return False
+    if not file_write_str(output, " = "):
+        return False
+    if not write_expression(output, source, tokens, count, expr, last):
+        return False
+    return file_write_str(output, "; ")
+
+# The caller supplies complete body lines. This routine checks structure
+# and emits C syntax. Type and proof checks are separate.
+def emit_scalar_body(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64) -> bool:
+    records: mut slice[i64] = alloc_i64(4096)
+    levels: mut slice[i64] = alloc_i64(65)
+    lines: i64 = scan_statements(source, tokens, count, start, end, records)
+    valid: bool = lines > 0
+    base: i64 = -1
+    current: i64 = 0
+    pending: bool = False
+    emitted: bool = False
+    for line in range(0, 1024):
+        if line < lines and valid:
+            slot: i64 = line * 4
+            kind: i64 = scan_at(records, len(records), slot)
+            indent: i64 = scan_at(records, len(records), slot + 1)
+            first: i64 = scan_at(records, len(records), slot + 2)
+            last: i64 = scan_at(records, len(records), slot + 3)
+            if kind == 7 or kind == 8 or kind == 9 or kind == 10:
+                # Proof annotations are handled by the proof phase.
+                valid = True
+            elif kind == 1 or kind == 2 or kind == 3 or kind == 4 or kind == 5 or kind == 15 or kind == 16:
+                if base < 0:
+                    base = indent
+                if base < 0 or base > 1000000 or indent < 0 or indent > 1000000:
+                    valid = False
+                elif indent < base or indent - base > 256 or (indent - base) % 4 != 0:
+                    valid = False
+                else:
+                    depth: i64 = (indent - base) // 4
+                    if pending:
+                        if current < 0 or current > 64:
+                            valid = False
+                        elif depth != current + 1:
+                            valid = False
+                        elif depth >= 0 and depth < len(levels):
+                            levels[depth] = 0
+                        else:
+                            valid = False
+                        pending = False
+                    elif depth > current:
+                        valid = False
+                    if valid and depth < current and output >= 0:
+                        for closing in range(0, 64):
+                            if closing >= depth and closing < current:
+                                if not file_write_str(output, "} "):
+                                    valid = False
+                    if valid:
+                        current = depth
+                        previous: i64 = scan_at(levels, len(levels), depth)
+                        if kind == 3 or kind == 4:
+                            if previous != 2 and previous != 3:
+                                valid = False
+                        if depth >= 0 and depth < len(levels):
+                            levels[depth] = kind
+                        else:
+                            valid = False
+                        if kind == 1 or kind == 2 or kind == 3 or kind == 4 or kind == 5:
+                            if first >= 0 and first < count:
+                                expr: i64 = scalar_end(source, count, first)
+                                if kind == 1:
+                                    if valid and output >= 0:
+                                        valid = file_write_str(output, "return ")
+                                    if valid:
+                                        valid = scalar_emit_expr(output, source, tokens, count, expr, last)
+                                    if valid and output >= 0:
+                                        valid = file_write_str(output, "; ")
+                                else:
+                                    if last <= 0 or last > count or last <= expr:
+                                        valid = False
+                                    elif scan_at(source, count, last - 1) != 58:
+                                        valid = False
+                                    elif kind == 4:
+                                        if scalar_next(tokens, count, expr) != last - 1:
+                                            valid = False
+                                        if valid and output >= 0:
+                                            valid = file_write_str(output, "else { ")
+                                    else:
+                                        if valid and output >= 0:
+                                            if kind == 2:
+                                                valid = file_write_str(output, "if (")
+                                            elif kind == 3:
+                                                valid = file_write_str(output, "else if (")
+                                            elif kind == 5:
+                                                valid = file_write_str(output, "while (")
+                                        if valid:
+                                            valid = scalar_emit_expr(output, source, tokens, count, expr, last - 1)
+                                        if valid and output >= 0:
+                                            valid = file_write_str(output, ") { ")
+                                    pending = True
+                                emitted = True
+                            else:
+                                valid = False
+                        else:
+                            valid = scalar_assignment(output, source, tokens, count, first, last, kind)
+                            emitted = True
+            else:
+                valid = False
+            if valid and output >= 0:
+                valid = file_write_str(output, "\n")
+    if valid and not pending and output >= 0:
+        for closing in range(0, 64):
+            if closing < current:
+                if not file_write_str(output, "} "):
+                    valid = False
+    free_slice(levels)
+    free_slice(records)
+    return valid and emitted and not pending

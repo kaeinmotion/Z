@@ -1,0 +1,6 @@
+def main() -> i64:
+    print(arg_count())
+    print(arg_at(1))
+    print(arg_at(-1))
+    print(arg_at(999))
+    return 0

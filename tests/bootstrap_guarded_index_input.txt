@@ -1,0 +1,33 @@
+@pure
+def byte_match(source: slice[i64], count: i64, pos: i64) -> i64:
+    requires count >= 0 and count <= len(source)
+    requires pos >= 0 and pos < count
+    size: i64 = 3
+    if size == 3 and pos <= count - 3:
+        if source[pos] == 105 and source[pos + 1] == 54 and source[pos + 2] == 52:
+            return 1
+    return 0
+
+@pure
+def identity(value: i64) -> i64:
+    requires value >= 0
+    return value
+
+@pure
+def call_valid(value: i64) -> i64:
+    requires value >= 0
+    return identity(value)
+
+@pure
+def call_invalid(value: i64) -> i64:
+    return identity(value)
+
+@pure
+def index_invalid(source: slice[i64], count: i64, pos: i64) -> i64:
+    requires count >= 0 and count <= len(source)
+    requires pos >= 0 and pos < count
+    size: i64 = 3
+    if size == 3 and pos <= count - 3:
+        if source[pos] == 999999999999999999999999999999:
+            return 1
+    return 0

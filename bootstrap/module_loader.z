@@ -1,0 +1,141 @@
+import "modules.z"
+
+def read_module(handle: i64, source: mut slice[i64]) -> i64:
+    if not file_rewind(handle):
+        return -1
+    for i in range(0, len(source)):
+        byte: i64 = file_read_byte(handle)
+        if byte < 0:
+            return i
+        source[i] = byte
+    return -1
+
+def close_modules(handles: slice[i64], used: i64) -> void:
+    for i in range(0, len(handles)):
+        if i < used:
+            file_close(handles[i])
+
+def write_module(output: i64, source: slice[i64], tokens: slice[i64], count: i64, span: mut slice[i64]) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or len(span) < 3:
+        return False
+    end: i64 = next_import(source, tokens, count, 0, span)
+    start: i64 = -1
+    if end >= 0 and len(span) >= 3:
+        start = span[2]
+    for i in range(0, count):
+        if end >= 0 and i >= end:
+            end = next_import(source, tokens, count, i, span)
+            start = -1
+            if end >= 0 and len(span) >= 3:
+                start = span[2]
+        if end < 0 or i < start or i >= end:
+            if not file_write_byte(output, source[i]):
+                return False
+    return file_write_str(output, "\n")
+
+def flatten_modules_protected(root: str, output: i64, protected_handle: i64) -> bool:
+    source: mut slice[i64] = alloc_i64(1000000)
+    tokens: mut slice[i64] = alloc_i64(1000000)
+    span: mut slice[i64] = alloc_i64(3)
+    handles: mut slice[i64] = alloc_i64(192)
+    states: mut slice[i64] = alloc_i64(192)
+    stack: mut slice[i64] = alloc_i64(192)
+    cursors: mut slice[i64] = alloc_i64(192)
+    root_handle: i64 = file_open(root)
+    valid: bool = root_handle >= 0
+    if valid and protected_handle >= 0 and file_same(root_handle, protected_handle):
+        file_close(root_handle)
+        valid = False
+    used: i64 = 0
+    depth: i64 = 0
+    if valid:
+        handles[0] = root_handle
+        states[0] = 0
+        stack[0] = 0
+        cursors[0] = 0
+        used = 1
+        depth = 1
+    for step in range(0, 65536):
+        if not valid or depth == 0:
+            break
+        if depth < 1 or depth > 192:
+            valid = False
+            break
+        slot: i64 = -1
+        if depth >= 1 and depth <= len(stack):
+            slot = stack[depth - 1]
+        if slot < 0 or slot >= used or slot >= len(handles) or slot >= len(cursors) or slot >= len(states):
+            valid = False
+            break
+        handle: i64 = -1
+        if slot >= 0 and slot < len(handles):
+            handle = handles[slot]
+        count: i64 = read_module(handle, source)
+        if count < 0 or count >= len(source):
+            valid = False
+            break
+        if count >= 0 and count <= len(source) and count <= len(tokens):
+            lex_bytes(source, count, tokens)
+        else:
+            valid = False
+            break
+        cursor: i64 = 0
+        if slot >= 0 and slot < len(cursors):
+            cursor = cursors[slot]
+        next: i64 = next_import(source, tokens, count, cursor, span)
+        if next < 0:
+            valid = write_module(output, source, tokens, count, span)
+            if slot >= 0 and slot < len(states):
+                states[slot] = 1
+            if depth > 0 and depth <= 192:
+                depth -= 1
+        else:
+            if slot >= 0 and slot < len(cursors):
+                cursors[slot] = next
+            child: i64 = file_open_child(handle, source, span[0], span[1])
+            if child >= 0 and protected_handle >= 0 and file_same(child, protected_handle):
+                file_close(child)
+                valid = False
+            elif child < 0:
+                valid = False
+            else:
+                existing: i64 = -1
+                for i in range(0, 192):
+                    if i < used and file_same(child, handles[i]):
+                        existing = i
+                if existing >= 0:
+                    file_close(child)
+                    if existing < len(states):
+                        if states[existing] == 0:
+                            valid = False
+                    else:
+                        valid = False
+                elif used >= 192 or depth >= 192:
+                    file_close(child)
+                    valid = False
+                else:
+                    if used >= 0 and used < len(handles) and used < len(states) and used < len(cursors) and depth >= 0 and depth < len(stack):
+                        handles[used] = child
+                        states[used] = 0
+                        stack[depth] = used
+                        cursors[used] = 0
+                        if used < 192 and depth < 192:
+                            used += 1
+                            depth += 1
+                    else:
+                        file_close(child)
+                        valid = False
+    if depth != 0:
+        valid = False
+    close_modules(handles, used)
+    free_slice(cursors)
+    free_slice(stack)
+    free_slice(states)
+    free_slice(handles)
+    free_slice(span)
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def flatten_modules(root: str, output: i64) -> bool:
+    return flatten_modules_protected(root, output, -1)

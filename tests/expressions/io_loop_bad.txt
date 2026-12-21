@@ -1,0 +1,11 @@
+def load_bytes(filename: str, buffer: mut slice[i64]) -> i64:
+    ensures result >= 0 and result <= len(buffer)
+    stream: i64 = file_open(filename)
+    for i in range(0, len(buffer)):
+        byte: i64 = file_read_byte(stream)
+        if byte == -1:
+            file_close(stream)
+            return i
+        buffer[i] = 1
+    file_close(stream)
+    return len(buffer)

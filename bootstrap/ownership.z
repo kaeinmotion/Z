@@ -1,0 +1,112 @@
+# Slot states are 0 unused, 1 owned, 2 read borrow, 3 write borrow, 4 released.
+# Each live slot references its owner's slot index plus one in ids.
+# Slots are never reused after release. All arrays have the same length.
+def ownership_valid(slot: i64, states: slice[i64], ids: slice[i64], depths: slice[i64]) -> bool:
+    return len(states) == len(ids) and len(states) == len(depths) and slot >= 0 and slot < len(states)
+
+def ownership_allocate(slot: i64, depth: i64, states: mut slice[i64], ids: mut slice[i64], depths: mut slice[i64]) -> bool:
+    if not ownership_valid(slot, states, ids, depths) or depth < 0 or slot >= 1000000:
+        return False
+    for i in range(0, len(states)):
+        if i == slot and i < len(ids) and i < len(depths):
+            if states[i] != 0:
+                return False
+            states[i] = 1
+            ids[i] = i + 1
+            depths[i] = depth
+            return True
+    return False
+
+# Access through a borrow is restricted by its permission. An owner cannot
+# write while any borrow is live, or read while a write borrow is live.
+def ownership_access(slot: i64, write: bool, states: slice[i64], ids: slice[i64], depths: slice[i64]) -> bool:
+    if not ownership_valid(slot, states, ids, depths):
+        return False
+    state: i64 = 0
+    resource: i64 = 0
+    for i in range(0, len(states)):
+        if i == slot and i < len(ids):
+            state = states[i]
+            resource = ids[i]
+    if state < 1 or state > 3 or resource <= 0:
+        return False
+    if state == 2 and write:
+        return False
+    for i in range(0, len(ids)):
+        if i >= 0 and i < len(states) and i != slot and ids[i] == resource:
+            if i >= 0 and i < len(states):
+                if states[i] == 3 or (write and states[i] == 2):
+                    return False
+    return True
+
+# A borrow receives the resource identity of the source. Reborrowing a
+# borrow is deliberately unsupported.
+def ownership_borrow(source: i64, slot: i64, depth: i64, write: bool, states: mut slice[i64], ids: mut slice[i64], depths: mut slice[i64]) -> bool:
+    if not ownership_valid(source, states, ids, depths) or not ownership_valid(slot, states, ids, depths):
+        return False
+    if source == slot or depth < 0:
+        return False
+    if not ownership_access(source, write, states, ids, depths):
+        return False
+    resource: i64 = 0
+    source_owned: bool = False
+    source_depth: i64 = 0
+    destination_empty: bool = False
+    for i in range(0, len(states)):
+        if i < len(ids) and i < len(depths):
+            if i == source:
+                source_owned = states[i] == 1
+                resource = ids[i]
+                source_depth = depths[i]
+            if i == slot:
+                destination_empty = states[i] == 0
+    if not source_owned or not destination_empty or depth < source_depth:
+        return False
+    for i in range(0, len(ids)):
+        if i >= 0 and i < len(states) and ids[i] == resource and i != source:
+            if i >= 0 and i < len(states):
+                if states[i] == 3 or (write and states[i] == 2):
+                    return False
+    for i in range(0, len(states)):
+        if i == slot and i < len(ids) and i < len(depths):
+            states[i] = 2
+            if write:
+                states[i] = 3
+            ids[i] = resource
+            depths[i] = depth
+            return True
+    return False
+
+def ownership_release(slot: i64, states: mut slice[i64], ids: slice[i64], depths: slice[i64]) -> bool:
+    if not ownership_valid(slot, states, ids, depths):
+        return False
+    resource: i64 = 0
+    state: i64 = 0
+    for i in range(0, len(states)):
+        if i == slot and i < len(ids):
+            resource = ids[i]
+            state = states[i]
+    if state < 1 or state > 3:
+        return False
+    if state == 1:
+        for i in range(0, len(ids)):
+            if i >= 0 and i < len(states) and i != slot and ids[i] == resource:
+                if i >= 0 and i < len(states):
+                    if states[i] == 2 or states[i] == 3:
+                        return False
+    for i in range(0, len(states)):
+        if i == slot:
+            states[i] = 4
+            return True
+    return False
+
+# Exit requires every owned resource in the scope to have been released.
+# Borrows must also be explicitly released before exiting their scope.
+def ownership_scope_clean(depth: i64, states: slice[i64], depths: slice[i64]) -> bool:
+    if depth < 0 or len(depths) < len(states):
+        return False
+    for i in range(0, len(states)):
+        if i < len(depths):
+            if depths[i] >= depth and states[i] >= 1 and states[i] <= 3:
+                return False
+    return True

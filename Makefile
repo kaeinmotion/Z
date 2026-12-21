@@ -7,6 +7,23 @@ OBJS = $(SRCS:.c=.o)
 
 all: $(TARGET)
 
+zbootstrap: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
+	./$(TARGET) bootstrap/zc.z -o $@ --json
+
+bootstrap-compiler: zbootstrap
+
+zcomposed: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
+	./$(TARGET) bootstrap/composed_main.z -o $@ --json
+
+composed-check: zcomposed
+	LC_ALL=C bash tests/verify_composed.sh
+
+selfhost-check: zbootstrap
+	LC_ALL=C bash tests/verify_selfhost.sh
+
+core-selfhost-check: $(TARGET)
+	LC_ALL=C sh tests/verify_core_selfhost.sh
+
 $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) -o $@ $^
 
@@ -26,6 +43,6 @@ bench: $(TARGET)
 	./benchmarks/run_bench.sh
 
 clean:
-	rm -f $(OBJS) $(TARGET) benchmarks/bin/* tests/bin/*
+	rm -f $(OBJS) $(TARGET) zbootstrap zcomposed benchmarks/bin/* tests/bin/*
 
-.PHONY: all test verify-san verify-smt bench clean
+.PHONY: all bootstrap-compiler composed-check selfhost-check core-selfhost-check test verify-san verify-smt bench clean

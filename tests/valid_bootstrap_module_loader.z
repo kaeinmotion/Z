@@ -1,0 +1,15 @@
+import "../bootstrap/module_loader.z"
+
+def main() -> i64:
+    output: i64 = file_create("tests/bin/flattened.z")
+    print(flatten_modules("tests/modules/root.z", output))
+    file_close(output)
+    output = file_create("tests/bin/cycle-output.z")
+    print(flatten_modules("tests/modules/cycle.z", output))
+    file_close(output)
+    protected: i64 = file_open("tests/modules/nested/shared.z")
+    output = file_create("tests/bin/protected-output.z")
+    print(flatten_modules_protected("tests/modules/root.z", output, protected))
+    file_close(output)
+    file_close(protected)
+    return 0

@@ -1,0 +1,38 @@
+import "../bootstrap/scalar_verify.z"
+import "../bootstrap/io.z"
+import "../bootstrap/parser.z"
+
+def verify_file(path: str) -> bool:
+    source: mut slice[i64] = alloc_i64(512)
+    tokens: mut slice[i64] = alloc_i64(512)
+    header: mut slice[i64] = alloc_i64(13)
+    count: i64 = read_prefix(path, source)
+    valid: bool = False
+    if count > 0 and count <= len(source) and count <= len(tokens):
+        lex_bytes(source, count, tokens)
+        if parse_function_header_at(source, tokens, count, 0, header):
+            start: i64 = 0
+            for i in range(0, count):
+                if start == 0 and source[i] == 10 and i < count:
+                    if i >= 0 and i < 1000000:
+                        start = i + 1
+            if start > 0 and start <= count:
+                valid = verify_scalar_body(source, tokens, count, start, count, header)
+    free_slice(header)
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def main() -> i64:
+    valid: bool = verify_file("tests/scalar_verify_valid.txt")
+    valid = valid and not verify_file("tests/scalar_verify_missing.txt")
+    valid = valid and not verify_file("tests/scalar_verify_overflow.txt")
+    valid = valid and not verify_file("tests/scalar_verify_type.txt")
+    valid = valid and not verify_file("tests/scalar_verify_scope.txt")
+    valid = valid and not verify_file("tests/scalar_verify_bool_arithmetic.txt")
+    valid = valid and not verify_file("tests/scalar_verify_decrement.txt")
+    valid = valid and not verify_file("tests/scalar_verify_division.txt")
+    valid = valid and verify_file("tests/scalar_verify_logical.txt")
+    valid = valid and verify_file("tests/scalar_verify_bool_literal.txt")
+    print(valid)
+    return 0

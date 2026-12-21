@@ -1,0 +1,12 @@
+def search(source: slice[i64], n: i64, cursor: i64) -> i64:
+    requires n >= 0 and n <= len(source)
+    requires cursor >= 0 and cursor <= n
+    ensures result == -1 or (result >= cursor and result < n)
+    i: i64 = cursor
+    while i < n:
+        invariant i >= cursor and i <= n
+        decreases n - i
+        if source[n] > 0:
+            return i
+        i += 1
+    return -1

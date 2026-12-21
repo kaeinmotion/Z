@@ -1,0 +1,4 @@
+def inc(x: i64) -> i64:
+    requires x >= -999999
+    requires x <= 1000000
+    return x + 1

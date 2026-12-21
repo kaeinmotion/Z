@@ -1,0 +1,6 @@
+def inc(x: i64) -> i64:
+    requires x >= 0
+    requires x <= 100
+    ensures result >= 1
+    ensures result <= 101
+    return x + 1

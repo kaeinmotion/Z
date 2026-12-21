@@ -1,0 +1,45 @@
+import "../bootstrap/typed_state.z"
+import "../bootstrap/io.z"
+import "../bootstrap/decorators.z"
+
+def check_parser_lookahead(output: i64) -> bool:
+    source: mut slice[i64] = alloc_i64(32768)
+    parser: mut slice[i64] = alloc_i64(16384)
+    tokens: mut slice[i64] = alloc_i64(32768)
+    first: i64 = read_prefix("bootstrap/lexer.z", source)
+    second: i64 = read_prefix("bootstrap/signature.z", parser)
+    count: i64 = -1
+    if first >= 0 and first <= 16384 and second >= 0 and second <= 16384:
+        count = first + second
+        for i in range(0, second):
+            if i >= 0 and i < len(parser):
+                pos: i64 = first + i
+                if pos >= 0 and pos < len(source):
+                    source[pos] = parser[i]
+    valid: bool = False
+    if count >= 0:
+        lex_bytes(source, count, tokens)
+        if mask_pure_decorators(source, tokens, count):
+            start: i64 = -1
+            found: i64 = 0
+            for i in range(0, count):
+                if typed_def(source, count, i) and found >= 0 and found < 8:
+                    found += 1
+                    if found == 8:
+                        start = i
+            until: i64 = count
+            for i in range(0, count):
+                if i > start and until == count and typed_def(source, count, i):
+                    until = i
+            valid = process_typed_state(output, source, tokens, count, start, until)
+    free_slice(tokens)
+    free_slice(parser)
+    free_slice(source)
+    return valid
+
+def main() -> i64:
+    output: i64 = file_create("tests/bin/typed-state-signature.c")
+    file_write_str(output, "#include \"z_rt.h\"\n")
+    print(check_parser_lookahead(output))
+    file_close(output)
+    return 0

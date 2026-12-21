@@ -1,5 +1,6 @@
 # Build artifacts
 /zc
+/zbootstrap
 src/*.o
 tests/bin/
 benchmarks/bin/

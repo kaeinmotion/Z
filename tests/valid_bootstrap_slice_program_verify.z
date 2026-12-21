@@ -1,0 +1,33 @@
+import "../bootstrap/slice_program_verify.z"
+
+def record(records: mut slice[i64], row: i64, op: i64, dst: i64, src: i64, arg: i64, arg2: i64, low: i64, high: i64, depth: i64) -> void:
+    if row >= 0 and row < 1000:
+        base: i64 = row * 8
+        slice_ir_set(records, base, op)
+        slice_ir_set(records, base + 1, dst)
+        slice_ir_set(records, base + 2, src)
+        slice_ir_set(records, base + 3, arg)
+        slice_ir_set(records, base + 4, arg2)
+        slice_ir_set(records, base + 5, low)
+        slice_ir_set(records, base + 6, high)
+        slice_ir_set(records, base + 7, depth)
+
+def main() -> i64:
+    records: mut slice[i64] = alloc_i64(64)
+    record(records, 0, 1, 0, 1, -1, -1, 2, 2, 0)
+    record(records, 1, 2, 1, 0, -1, -1, 2, 2, 0)
+    record(records, 2, 1, 2, 1, -1, -1, 1, 1, 0)
+    record(records, 3, 6, 0, 1, 2, -1, 0, 0, 0)
+    record(records, 4, 7, -1, 1, -1, -1, 0, 0, 0)
+    record(records, 5, 12, -1, 2, -1, -1, 0, 0, 0)
+    print(verify_slice_program(records, 6, 4, 1))
+    record(records, 2, 1, 2, 1, -1, -1, 2, 2, 0)
+    print(verify_slice_program(records, 6, 4, 1))
+    record(records, 2, 1, 2, 1, -1, -1, 1, 1, 0)
+    record(records, 4, 12, -1, 2, -1, -1, 0, 0, 0)
+    print(verify_slice_program(records, 5, 4, 1))
+    record(records, 4, 8, -1, 3, 1, -1, 0, 0, 0)
+    record(records, 5, 12, -1, 2, -1, -1, 0, 0, 0)
+    print(verify_slice_program(records, 6, 4, 1))
+    free_slice(records)
+    return 0

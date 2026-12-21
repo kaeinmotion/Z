@@ -1,0 +1,29 @@
+import "../bootstrap/scalar_symbols.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(1024)
+    tokens: mut slice[i64] = alloc_i64(1024)
+    symbols: mut slice[i64] = alloc_i64(1024)
+    lower: mut slice[i64] = alloc_i64(1024)
+    upper: mut slice[i64] = alloc_i64(1024)
+    types: mut slice[i64] = alloc_i64(1024)
+    depths: mut slice[i64] = alloc_i64(1024)
+    count: i64 = read_prefix("tests/expressions/symbol.txt", source)
+    lex_bytes(source, count, tokens)
+    print(scalar_enter_scope(0))
+    print(scalar_declare(source, tokens, count, 0, 1, 1, 3, 5, symbols, lower, upper, types, depths))
+    print(scalar_lookup(source, tokens, count, 0, symbols))
+    print(scalar_declare(source, tokens, count, 0, 2, 1, 0, 1, symbols, lower, upper, types, depths))
+    print(scalar_assign(0, 1, -1000000001, 1000000001, symbols, lower, upper, types))
+    print(scalar_assign(0, 2, 0, 1, symbols, lower, upper, types))
+    print(scalar_leave_scope(1, symbols, depths))
+    print(scalar_lookup(source, tokens, count, 0, symbols))
+    free_slice(depths)
+    free_slice(types)
+    free_slice(upper)
+    free_slice(lower)
+    free_slice(symbols)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

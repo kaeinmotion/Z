@@ -1,0 +1,411 @@
+import "lexer.z"
+
+# Nominal IDs are 16 + the declaration name's source offset. They remain
+# stable across signature, expression and ABI passes over the same source.
+@pure
+def ts_byte(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return -1
+    return source[pos]
+
+@pure
+def ts_add(pos: i64, delta: i64) -> i64:
+    if pos < 0 or pos > 1000000 or delta < 0 or delta > 1000000:
+        return -1
+    return pos + delta
+
+@pure
+def ts_end(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count >= 0 and count <= 1000000 and count <= len(source) and pos >= 0 and pos < count:
+        return token_end(source, count, pos)
+    return -1
+
+@pure
+def ts_space(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos > count:
+        return -1
+    for i in range(0, count):
+        if i >= pos and source[i] != 32:
+            return i
+    return count
+
+@pure
+def ts_same(source: slice[i64], count: i64, a: i64, b: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or a < 0 or a >= count or b < 0 or b >= count:
+        return False
+    end: i64 = ts_end(source, count, a)
+    other: i64 = ts_end(source, count, b)
+    if end < 0 or other < 0 or end > 1000000 or other > 1000000:
+        return False
+    size: i64 = end - a
+    if size <= 0 or size != other - b:
+        return False
+    for i in range(0, count):
+        if i < size:
+            if ts_byte(source, count, ts_add(a, i)) != ts_byte(source, count, ts_add(b, i)):
+                return False
+    return True
+
+@pure
+def ts_struct_line(source: slice[i64], count: i64, line: i64) -> bool:
+    if ts_byte(source, count, line) != 115 or ts_byte(source, count, ts_add(line, 1)) != 116 or ts_byte(source, count, ts_add(line, 2)) != 114:
+        return False
+    if ts_byte(source, count, ts_add(line, 3)) != 117 or ts_byte(source, count, ts_add(line, 4)) != 99 or ts_byte(source, count, ts_add(line, 5)) != 116:
+        return False
+    after: i64 = ts_byte(source, count, ts_add(line, 6))
+    return after == 32 or after == 58 or after == 10 or after == -1
+
+@pure
+def ts_reserved(source: slice[i64], count: i64, pos: i64) -> bool:
+    end: i64 = ts_end(source, count, pos)
+    if end < 0 or pos < 0 or pos > 1000000 or end > 1000000:
+        return True
+    size: i64 = end - pos
+    if size == 6:
+        if ts_byte(source, count, ts_add(pos, 0)) == 115 and ts_byte(source, count, ts_add(pos, 1)) == 116 and ts_byte(source, count, ts_add(pos, 2)) == 114 and ts_byte(source, count, ts_add(pos, 3)) == 117 and ts_byte(source, count, ts_add(pos, 4)) == 99 and ts_byte(source, count, ts_add(pos, 5)) == 116:
+            return True
+    if size == 3:
+        if ts_byte(source, count, ts_add(pos, 0)) == 100 and ts_byte(source, count, ts_add(pos, 1)) == 101 and ts_byte(source, count, ts_add(pos, 2)) == 102:
+            return True
+    if size == 6:
+        if ts_byte(source, count, ts_add(pos, 0)) == 114 and ts_byte(source, count, ts_add(pos, 1)) == 101 and ts_byte(source, count, ts_add(pos, 2)) == 116 and ts_byte(source, count, ts_add(pos, 3)) == 117 and ts_byte(source, count, ts_add(pos, 4)) == 114 and ts_byte(source, count, ts_add(pos, 5)) == 110:
+            return True
+    if size == 2:
+        if ts_byte(source, count, ts_add(pos, 0)) == 105 and ts_byte(source, count, ts_add(pos, 1)) == 102:
+            return True
+    if size == 4:
+        if ts_byte(source, count, ts_add(pos, 0)) == 101 and ts_byte(source, count, ts_add(pos, 1)) == 108 and ts_byte(source, count, ts_add(pos, 2)) == 115 and ts_byte(source, count, ts_add(pos, 3)) == 101:
+            return True
+    if size == 4:
+        if ts_byte(source, count, ts_add(pos, 0)) == 101 and ts_byte(source, count, ts_add(pos, 1)) == 108 and ts_byte(source, count, ts_add(pos, 2)) == 105 and ts_byte(source, count, ts_add(pos, 3)) == 102:
+            return True
+    if size == 5:
+        if ts_byte(source, count, ts_add(pos, 0)) == 119 and ts_byte(source, count, ts_add(pos, 1)) == 104 and ts_byte(source, count, ts_add(pos, 2)) == 105 and ts_byte(source, count, ts_add(pos, 3)) == 108 and ts_byte(source, count, ts_add(pos, 4)) == 101:
+            return True
+    if size == 3:
+        if ts_byte(source, count, ts_add(pos, 0)) == 102 and ts_byte(source, count, ts_add(pos, 1)) == 111 and ts_byte(source, count, ts_add(pos, 2)) == 114:
+            return True
+    if size == 2:
+        if ts_byte(source, count, ts_add(pos, 0)) == 105 and ts_byte(source, count, ts_add(pos, 1)) == 110:
+            return True
+    if size == 3:
+        if ts_byte(source, count, ts_add(pos, 0)) == 97 and ts_byte(source, count, ts_add(pos, 1)) == 110 and ts_byte(source, count, ts_add(pos, 2)) == 100:
+            return True
+    if size == 2:
+        if ts_byte(source, count, ts_add(pos, 0)) == 111 and ts_byte(source, count, ts_add(pos, 1)) == 114:
+            return True
+    if size == 3:
+        if ts_byte(source, count, ts_add(pos, 0)) == 110 and ts_byte(source, count, ts_add(pos, 1)) == 111 and ts_byte(source, count, ts_add(pos, 2)) == 116:
+            return True
+    if size == 4:
+        if ts_byte(source, count, ts_add(pos, 0)) == 84 and ts_byte(source, count, ts_add(pos, 1)) == 114 and ts_byte(source, count, ts_add(pos, 2)) == 117 and ts_byte(source, count, ts_add(pos, 3)) == 101:
+            return True
+    if size == 5:
+        if ts_byte(source, count, ts_add(pos, 0)) == 70 and ts_byte(source, count, ts_add(pos, 1)) == 97 and ts_byte(source, count, ts_add(pos, 2)) == 108 and ts_byte(source, count, ts_add(pos, 3)) == 115 and ts_byte(source, count, ts_add(pos, 4)) == 101:
+            return True
+    if size == 3:
+        if ts_byte(source, count, ts_add(pos, 0)) == 105 and ts_byte(source, count, ts_add(pos, 1)) == 54 and ts_byte(source, count, ts_add(pos, 2)) == 52:
+            return True
+    if size == 3:
+        if ts_byte(source, count, ts_add(pos, 0)) == 117 and ts_byte(source, count, ts_add(pos, 1)) == 54 and ts_byte(source, count, ts_add(pos, 2)) == 52:
+            return True
+    if size == 3:
+        if ts_byte(source, count, ts_add(pos, 0)) == 102 and ts_byte(source, count, ts_add(pos, 1)) == 54 and ts_byte(source, count, ts_add(pos, 2)) == 52:
+            return True
+    if size == 4:
+        if ts_byte(source, count, ts_add(pos, 0)) == 98 and ts_byte(source, count, ts_add(pos, 1)) == 111 and ts_byte(source, count, ts_add(pos, 2)) == 111 and ts_byte(source, count, ts_add(pos, 3)) == 108:
+            return True
+    if size == 4:
+        if ts_byte(source, count, ts_add(pos, 0)) == 118 and ts_byte(source, count, ts_add(pos, 1)) == 111 and ts_byte(source, count, ts_add(pos, 2)) == 105 and ts_byte(source, count, ts_add(pos, 3)) == 100:
+            return True
+    if size == 3:
+        if ts_byte(source, count, ts_add(pos, 0)) == 115 and ts_byte(source, count, ts_add(pos, 1)) == 116 and ts_byte(source, count, ts_add(pos, 2)) == 114:
+            return True
+    if size == 5:
+        if ts_byte(source, count, ts_add(pos, 0)) == 115 and ts_byte(source, count, ts_add(pos, 1)) == 108 and ts_byte(source, count, ts_add(pos, 2)) == 105 and ts_byte(source, count, ts_add(pos, 3)) == 99 and ts_byte(source, count, ts_add(pos, 4)) == 101:
+            return True
+    if size == 3:
+        if ts_byte(source, count, ts_add(pos, 0)) == 109 and ts_byte(source, count, ts_add(pos, 1)) == 117 and ts_byte(source, count, ts_add(pos, 2)) == 116:
+            return True
+    if size == 8:
+        if ts_byte(source, count, ts_add(pos, 0)) == 114 and ts_byte(source, count, ts_add(pos, 1)) == 101 and ts_byte(source, count, ts_add(pos, 2)) == 113 and ts_byte(source, count, ts_add(pos, 3)) == 117 and ts_byte(source, count, ts_add(pos, 4)) == 105 and ts_byte(source, count, ts_add(pos, 5)) == 114 and ts_byte(source, count, ts_add(pos, 6)) == 101 and ts_byte(source, count, ts_add(pos, 7)) == 115:
+            return True
+    if size == 7:
+        if ts_byte(source, count, ts_add(pos, 0)) == 101 and ts_byte(source, count, ts_add(pos, 1)) == 110 and ts_byte(source, count, ts_add(pos, 2)) == 115 and ts_byte(source, count, ts_add(pos, 3)) == 117 and ts_byte(source, count, ts_add(pos, 4)) == 114 and ts_byte(source, count, ts_add(pos, 5)) == 101 and ts_byte(source, count, ts_add(pos, 6)) == 115:
+            return True
+    if size == 9:
+        if ts_byte(source, count, ts_add(pos, 0)) == 105 and ts_byte(source, count, ts_add(pos, 1)) == 110 and ts_byte(source, count, ts_add(pos, 2)) == 118 and ts_byte(source, count, ts_add(pos, 3)) == 97 and ts_byte(source, count, ts_add(pos, 4)) == 114 and ts_byte(source, count, ts_add(pos, 5)) == 105 and ts_byte(source, count, ts_add(pos, 6)) == 97 and ts_byte(source, count, ts_add(pos, 7)) == 110 and ts_byte(source, count, ts_add(pos, 8)) == 116:
+            return True
+    if size == 9:
+        if ts_byte(source, count, ts_add(pos, 0)) == 100 and ts_byte(source, count, ts_add(pos, 1)) == 101 and ts_byte(source, count, ts_add(pos, 2)) == 99 and ts_byte(source, count, ts_add(pos, 3)) == 114 and ts_byte(source, count, ts_add(pos, 4)) == 101 and ts_byte(source, count, ts_add(pos, 5)) == 97 and ts_byte(source, count, ts_add(pos, 6)) == 115 and ts_byte(source, count, ts_add(pos, 7)) == 101 and ts_byte(source, count, ts_add(pos, 8)) == 115:
+            return True
+    if size == 6:
+        if ts_byte(source, count, ts_add(pos, 0)) == 97 and ts_byte(source, count, ts_add(pos, 1)) == 115 and ts_byte(source, count, ts_add(pos, 2)) == 115 and ts_byte(source, count, ts_add(pos, 3)) == 101 and ts_byte(source, count, ts_add(pos, 4)) == 114 and ts_byte(source, count, ts_add(pos, 5)) == 116:
+            return True
+    if size == 4:
+        if ts_byte(source, count, ts_add(pos, 0)) == 112 and ts_byte(source, count, ts_add(pos, 1)) == 97 and ts_byte(source, count, ts_add(pos, 2)) == 115 and ts_byte(source, count, ts_add(pos, 3)) == 115:
+            return True
+    if size == 5:
+        if ts_byte(source, count, ts_add(pos, 0)) == 98 and ts_byte(source, count, ts_add(pos, 1)) == 114 and ts_byte(source, count, ts_add(pos, 2)) == 101 and ts_byte(source, count, ts_add(pos, 3)) == 97 and ts_byte(source, count, ts_add(pos, 4)) == 107:
+            return True
+    if size == 8:
+        if ts_byte(source, count, ts_add(pos, 0)) == 99 and ts_byte(source, count, ts_add(pos, 1)) == 111 and ts_byte(source, count, ts_add(pos, 2)) == 110 and ts_byte(source, count, ts_add(pos, 3)) == 116 and ts_byte(source, count, ts_add(pos, 4)) == 105 and ts_byte(source, count, ts_add(pos, 5)) == 110 and ts_byte(source, count, ts_add(pos, 6)) == 117 and ts_byte(source, count, ts_add(pos, 7)) == 101:
+            return True
+    if size == 5:
+        if ts_byte(source, count, ts_add(pos, 0)) == 114 and ts_byte(source, count, ts_add(pos, 1)) == 97 and ts_byte(source, count, ts_add(pos, 2)) == 110 and ts_byte(source, count, ts_add(pos, 3)) == 103 and ts_byte(source, count, ts_add(pos, 4)) == 101:
+            return True
+    if size == 5:
+        if ts_byte(source, count, ts_add(pos, 0)) == 112 and ts_byte(source, count, ts_add(pos, 1)) == 114 and ts_byte(source, count, ts_add(pos, 2)) == 105 and ts_byte(source, count, ts_add(pos, 3)) == 110 and ts_byte(source, count, ts_add(pos, 4)) == 116:
+            return True
+    if size == 3:
+        if ts_byte(source, count, ts_add(pos, 0)) == 108 and ts_byte(source, count, ts_add(pos, 1)) == 101 and ts_byte(source, count, ts_add(pos, 2)) == 110:
+            return True
+    if size == 9:
+        if ts_byte(source, count, ts_add(pos, 0)) == 97 and ts_byte(source, count, ts_add(pos, 1)) == 108 and ts_byte(source, count, ts_add(pos, 2)) == 108 and ts_byte(source, count, ts_add(pos, 3)) == 111 and ts_byte(source, count, ts_add(pos, 4)) == 99 and ts_byte(source, count, ts_add(pos, 5)) == 95 and ts_byte(source, count, ts_add(pos, 6)) == 105 and ts_byte(source, count, ts_add(pos, 7)) == 54 and ts_byte(source, count, ts_add(pos, 8)) == 52:
+            return True
+    if size == 9:
+        if ts_byte(source, count, ts_add(pos, 0)) == 97 and ts_byte(source, count, ts_add(pos, 1)) == 108 and ts_byte(source, count, ts_add(pos, 2)) == 108 and ts_byte(source, count, ts_add(pos, 3)) == 111 and ts_byte(source, count, ts_add(pos, 4)) == 99 and ts_byte(source, count, ts_add(pos, 5)) == 95 and ts_byte(source, count, ts_add(pos, 6)) == 102 and ts_byte(source, count, ts_add(pos, 7)) == 54 and ts_byte(source, count, ts_add(pos, 8)) == 52:
+            return True
+    if size == 10:
+        if ts_byte(source, count, ts_add(pos, 0)) == 102 and ts_byte(source, count, ts_add(pos, 1)) == 114 and ts_byte(source, count, ts_add(pos, 2)) == 101 and ts_byte(source, count, ts_add(pos, 3)) == 101 and ts_byte(source, count, ts_add(pos, 4)) == 95 and ts_byte(source, count, ts_add(pos, 5)) == 115 and ts_byte(source, count, ts_add(pos, 6)) == 108 and ts_byte(source, count, ts_add(pos, 7)) == 105 and ts_byte(source, count, ts_add(pos, 8)) == 99 and ts_byte(source, count, ts_add(pos, 9)) == 101:
+            return True
+    return False
+
+# Return the name position for a top-level "struct Name:" line.
+@pure
+def ts_decl(source: slice[i64], count: i64, line: i64) -> i64:
+    if count < 8 or count > 1000000 or count > len(source) or line < 0 or line >= count:
+        return -1
+    if line > 0 and ts_byte(source, count, line - 1) != 10:
+        return -1
+    if ts_byte(source, count, line) != 115 or ts_byte(source, count, ts_add(line, 1)) != 116 or ts_byte(source, count, ts_add(line, 2)) != 114:
+        return -1
+    if ts_byte(source, count, ts_add(line, 3)) != 117 or ts_byte(source, count, ts_add(line, 4)) != 99 or ts_byte(source, count, ts_add(line, 5)) != 116:
+        return -1
+    if ts_byte(source, count, ts_add(line, 6)) != 32:
+        return -1
+    name: i64 = ts_space(source, count, ts_add(line, 6))
+    if classify_byte(ts_byte(source, count, name)) != 1 or ts_reserved(source, count, name):
+        return -1
+    end: i64 = ts_end(source, count, name)
+    colon: i64 = ts_space(source, count, end)
+    if ts_byte(source, count, colon) != 58:
+        return -1
+    after: i64 = ts_space(source, count, ts_add(colon, 1))
+    if after < count and ts_byte(source, count, after) != 10 and ts_byte(source, count, after) != 35:
+        return -1
+    return name
+
+@pure
+def ts_nominal(source: slice[i64], count: i64, name: i64) -> i64:
+    if count < 1 or count > 1000000 or count > len(source) or name < 0 or name >= count:
+        return 0
+    if classify_byte(ts_byte(source, count, name)) != 1 or ts_reserved(source, count, name):
+        return 0
+    found: i64 = 0
+    for line in range(0, count):
+        if line == 0 or ts_byte(source, count, line - 1) == 10:
+            decl: i64 = ts_decl(source, count, line)
+            if decl >= 0 and ts_same(source, count, name, decl):
+                if found != 0:
+                    return 0
+                found = ts_add(decl, 16)
+    return found
+
+@pure
+def ts_next_line(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos > count:
+        return -1
+    for i in range(0, count):
+        if i >= pos and source[i] == 10:
+            return ts_add(i, 1)
+    return count
+
+@pure
+def ts_skip_empty(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos > count:
+        return -1
+    next: i64 = pos
+    for i in range(0, 1024):
+        if next < 0 or next >= count:
+            break
+        content: i64 = ts_space(source, count, next)
+        if content >= count:
+            return count
+        if ts_byte(source, count, content) == 10 or ts_byte(source, count, content) == 35:
+            next = ts_next_line(source, count, content)
+        else:
+            break
+    return next
+
+@pure
+def ts_primitive(source: slice[i64], count: i64, pos: i64) -> i64:
+    end: i64 = ts_end(source, count, pos)
+    if end < 0 or pos < 0 or pos > 1000000:
+        return 0
+    if end - pos == 3:
+        if ts_byte(source, count, pos) == 105 and ts_byte(source, count, ts_add(pos, 1)) == 54 and ts_byte(source, count, ts_add(pos, 2)) == 52:
+            return 1
+        if ts_byte(source, count, pos) == 102 and ts_byte(source, count, ts_add(pos, 1)) == 54 and ts_byte(source, count, ts_add(pos, 2)) == 52:
+            return 7
+    if end - pos == 4:
+        if ts_byte(source, count, pos) == 98 and ts_byte(source, count, ts_add(pos, 1)) == 111 and ts_byte(source, count, ts_add(pos, 2)) == 111 and ts_byte(source, count, ts_add(pos, 3)) == 108:
+            return 2
+    return 0
+
+# Resolve one scalar field. A malformed declaration yields no field.
+def ts_field_at(source: slice[i64], count: i64, typ: i64, index: i64, result: mut slice[i64]) -> bool:
+    if typ < 16 or typ > 1000016 or index < 0 or index >= 16 or len(result) < 2:
+        return False
+    name: i64 = typ - 16
+    if name < 0 or name >= count:
+        return False
+    line: i64 = ts_next_line(source, count, name)
+    for field in range(0, 16):
+        line = ts_skip_empty(source, count, line)
+        if line < 0 or line >= count:
+            return False
+        if ts_byte(source, count, line) != 32 or ts_byte(source, count, ts_add(line, 1)) != 32 or ts_byte(source, count, ts_add(line, 2)) != 32 or ts_byte(source, count, ts_add(line, 3)) != 32:
+            return False
+        name_pos: i64 = ts_add(line, 4)
+        if classify_byte(ts_byte(source, count, name_pos)) != 1 or ts_reserved(source, count, name_pos):
+            return False
+        after_name: i64 = ts_space(source, count, ts_end(source, count, name_pos))
+        if ts_byte(source, count, after_name) != 58:
+            return False
+        type_pos: i64 = ts_space(source, count, ts_add(after_name, 1))
+        kind: i64 = ts_primitive(source, count, type_pos)
+        if kind == 0:
+            return False
+        after_type: i64 = ts_space(source, count, ts_end(source, count, type_pos))
+        if after_type < 0 or after_type > count:
+            return False
+        if after_type < count and ts_byte(source, count, after_type) != 10 and ts_byte(source, count, after_type) != 35:
+            return False
+        if field == index:
+            for i in range(0, len(result)):
+                if i == 0:
+                    result[i] = name_pos
+                elif i == 1:
+                    result[i] = kind
+                    return True
+            return False
+        line = ts_next_line(source, count, type_pos)
+    return False
+
+def ts_field_type(source: slice[i64], count: i64, typ: i64, field: i64) -> i64:
+    result: mut slice[i64] = alloc_i64(2)
+    found: i64 = 0
+    for i in range(0, 16):
+        if ts_field_at(source, count, typ, i, result):
+            if ts_same(source, count, field, result[0]):
+                if found != 0:
+                    free_slice(result)
+                    return 0
+                found = result[1]
+        else:
+            break
+    free_slice(result)
+    return found
+
+# Emit a source identifier without the ordinary z_ value-name prefix.
+def ts_raw(output: i64, source: slice[i64], count: i64, pos: i64) -> bool:
+    if output < 0:
+        return True
+    end: i64 = ts_end(source, count, pos)
+    if pos < 0 or end <= pos or end > count:
+        return False
+    for i in range(0, count):
+        if i >= pos and i < end:
+            if not file_write_byte(output, ts_byte(source, count, i)):
+                return False
+    return True
+
+def ts_c_type(output: i64, source: slice[i64], count: i64, typ: i64) -> bool:
+    if typ < 16 or typ > 1000016:
+        return False
+    if output < 0:
+        return True
+    return file_write_str(output, "sp_type_") and ts_raw(output, source, count, typ - 16)
+
+@pure
+def ts_def_conflict(source: slice[i64], count: i64, name: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source):
+        return True
+    for line in range(0, count):
+        if line == 0 or ts_byte(source, count, line - 1) == 10:
+            if ts_byte(source, count, line) == 100 and ts_byte(source, count, ts_add(line, 1)) == 101 and ts_byte(source, count, ts_add(line, 2)) == 102 and ts_byte(source, count, ts_add(line, 3)) == 32:
+                other: i64 = ts_space(source, count, ts_add(line, 3))
+                if ts_same(source, count, name, other):
+                    return True
+    return False
+
+# Emit validated scalar-field struct declarations. Reject duplicate fields,
+# malformed indented lines, and declarations exceeding the field limit.
+def ts_emit_decls(output: i64, source: slice[i64], count: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source):
+        return False
+    field: mut slice[i64] = alloc_i64(2)
+    seen: mut slice[i64] = alloc_i64(16)
+    valid: bool = True
+    for line in range(0, count):
+        if valid and (line == 0 or ts_byte(source, count, line - 1) == 10):
+            name: i64 = ts_decl(source, count, line)
+            if ts_struct_line(source, count, line) and name < 0:
+                valid = False
+            if name >= 0:
+                typ: i64 = ts_nominal(source, count, name)
+                if typ < 16 or ts_primitive(source, count, name) != 0 or ts_def_conflict(source, count, name):
+                    valid = False
+                elif output >= 0:
+                    valid = file_write_str(output, "typedef struct { ")
+                number: i64 = 0
+                next: i64 = ts_skip_empty(source, count, ts_next_line(source, count, name))
+                for n in range(0, 16):
+                    if valid and ts_field_at(source, count, typ, n, field):
+                        field_name: i64 = field[0]
+                        kind: i64 = field[1]
+                        for old in range(0, 16):
+                            if old < number and ts_same(source, count, field_name, seen[old]):
+                                valid = False
+                        if valid:
+                            seen[n] = field_name
+                            number = n + 1
+                            next = ts_skip_empty(source, count, ts_next_line(source, count, field_name))
+                            if output >= 0:
+                                if kind == 1:
+                                    valid = file_write_str(output, "int64_t ")
+                                elif kind == 2:
+                                    valid = file_write_str(output, "bool ")
+                                else:
+                                    valid = file_write_str(output, "double ")
+                                valid = valid and file_write_str(output, "z_") and ts_raw(output, source, count, field_name) and file_write_str(output, "; ")
+                if number == 0:
+                    valid = False
+                if next >= 0 and next < count and ts_byte(source, count, next) == 32:
+                    valid = False
+                if valid and output >= 0:
+                    valid = file_write_str(output, "} ") and ts_c_type(output, source, count, typ) and file_write_str(output, ";\n")
+    free_slice(seen)
+    free_slice(field)
+    return valid
+# True only for bytes in a validated struct header or its field lines.
+# Callers first validate declarations with ts_emit_decls(-1, ...).
+def ts_in_decl(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    field: mut slice[i64] = alloc_i64(2)
+    found: bool = False
+    for line in range(0, count):
+        if not found and line <= pos and (line == 0 or ts_byte(source, count, line - 1) == 10):
+            name: i64 = ts_decl(source, count, line)
+            if name >= 0:
+                typ: i64 = ts_nominal(source, count, name)
+                end: i64 = ts_next_line(source, count, name)
+                for i in range(0, 16):
+                    if ts_field_at(source, count, typ, i, field):
+                        end = ts_next_line(source, count, field[0])
+                if end >= line and pos >= line and pos < end:
+                    found = True
+    free_slice(field)
+    return found

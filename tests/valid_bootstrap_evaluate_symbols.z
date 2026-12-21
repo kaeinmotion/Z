@@ -1,0 +1,31 @@
+import "../bootstrap/evaluate.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(1024)
+    tokens: mut slice[i64] = alloc_i64(1024)
+    nodes: mut slice[i64] = alloc_i64(1024)
+    symbols: mut slice[i64] = alloc_i64(1024)
+    lower: mut slice[i64] = alloc_i64(1024)
+    upper: mut slice[i64] = alloc_i64(1024)
+    result: mut slice[i64] = alloc_i64(3)
+    count: i64 = read_prefix("tests/expressions/symbol.txt", source)
+    lex_bytes(source, count, tokens)
+    n: i64 = compile_postfix(source, tokens, count, 0, count, nodes)
+    symbols[0] = 1
+    lower[0] = 3
+    upper[0] = 5
+    print(evaluate_postfix_symbols(source, tokens, count, nodes, n, symbols, lower, upper, result))
+    print(result[0])
+    print(result[1])
+    print(result[2])
+    upper[0] = 1000000001
+    print(evaluate_postfix_symbols(source, tokens, count, nodes, n, symbols, lower, upper, result))
+    free_slice(result)
+    free_slice(upper)
+    free_slice(lower)
+    free_slice(symbols)
+    free_slice(nodes)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

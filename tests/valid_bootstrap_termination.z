@@ -1,0 +1,59 @@
+import "../bootstrap/lexer.z"
+import "../bootstrap/termination.z"
+import "../bootstrap/io.z"
+
+def check_metrics() -> bool:
+    source: mut slice[i64] = alloc_i64(4096)
+    tokens: mut slice[i64] = alloc_i64(4096)
+    header: mut slice[i64] = alloc_i64(517)
+    count: i64 = read_prefix("tests/valid_mutual_recursion.z", source)
+    valid: bool = count > 0 and count < 4096
+    if valid:
+        lex_bytes(source, count, tokens)
+        found: i64 = 0
+        for i in range(0, count):
+            if i >= 0 and i < count and tokens[i] == 1 and typed_def(source, count, i):
+                if not parse_signature(source, tokens, count, i, header):
+                    valid = False
+                else:
+                    slot: i64 = term_metric_slot(source, tokens, count, header, count)
+                    if found < 2 and slot != 0:
+                        valid = False
+                    if found == 2 and slot != -1:
+                        valid = False
+                    if found >= 0 and found < 4:
+                        found += 1
+                    else:
+                        valid = False
+        valid = valid and found == 3
+    free_slice(header)
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def check_edges() -> bool:
+    matrix: mut slice[i64] = alloc_i64(16)
+    ids: mut slice[i64] = alloc_i64(1)
+    offsets: mut slice[i64] = alloc_i64(1)
+    valid: bool = dbm_init(matrix, 4) and dbm_assume(matrix, 4, 0, 1, 0)
+    valid = valid and term_enter(matrix, 4, 1, 2)
+    valid = valid and dbm_assume(matrix, 4, 0, 1, -1)
+    valid = valid and dbm_assign(matrix, 4, 1, 1, -1)
+    valid = valid and not term_call_safe(matrix, 4, 2, -1, ids, offsets, 10, 20)
+    ids[0] = 1
+    valid = valid and term_call_safe(matrix, 4, 2, 0, ids, offsets, 20, 10)
+    ids[0] = 2
+    valid = valid and not term_call_safe(matrix, 4, 2, 0, ids, offsets, 20, 10)
+    valid = valid and not term_call_safe(matrix, 4, -1, -1, ids, offsets, 20, 10)
+    valid = valid and term_call_safe(matrix, 4, -1, -1, ids, offsets, 10, 20)
+    free_slice(offsets)
+    free_slice(ids)
+    free_slice(matrix)
+    return valid
+
+def main() -> i64:
+    if check_metrics() and check_edges():
+        print(True)
+        return 0
+    print(False)
+    return 1

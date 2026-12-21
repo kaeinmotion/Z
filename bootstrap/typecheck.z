@@ -1,0 +1,336 @@
+@pure
+def is_main_name(source: slice[i64], byte_count: i64, start: i64, end: i64) -> bool:
+    requires byte_count >= 0 and byte_count <= len(source)
+    if start < 0 or start >= end or end > byte_count:
+        return False
+    state: i64 = 0
+    for cursor in range(0, byte_count):
+        if cursor >= end:
+            break
+        if cursor >= start and cursor < end:
+            if state == 0 and source[cursor] == 109:
+                state = 1
+            elif state == 1 and source[cursor] == 97:
+                state = 2
+            elif state == 2 and source[cursor] == 105:
+                state = 3
+            elif state == 3 and source[cursor] == 110:
+                state = 4
+            else:
+                return False
+    return state == 4
+
+@pure
+def is_i64_type(source: slice[i64], byte_count: i64, start: i64, end: i64) -> bool:
+    requires byte_count >= 0 and byte_count <= len(source)
+    if start < 0 or start >= end or end > byte_count:
+        return False
+    state: i64 = 0
+    for cursor in range(0, byte_count):
+        if cursor >= end:
+            break
+        if cursor >= start and cursor < end:
+            if state == 0 and source[cursor] == 105:
+                state = 1
+            elif state == 1 and source[cursor] == 54:
+                state = 2
+            elif state == 2 and source[cursor] == 52:
+                state = 3
+            else:
+                return False
+    return state == 3
+
+@pure
+def same_name(source: slice[i64], first_start: i64, first_end: i64, second_start: i64, second_end: i64) -> bool:
+    if first_start < 0 or first_start >= first_end or first_end > len(source):
+        return False
+    if second_start < 0 or second_start >= second_end or second_end > len(source):
+        return False
+    other: i64 = second_start
+    for cursor in range(first_start, first_end):
+        if cursor >= first_start and cursor < first_end:
+            if other < 0 or other >= second_end or other >= len(source):
+                return False
+            if source[cursor] != source[other]:
+                return False
+            if other < 1000000:
+                other += 1
+            else:
+                return False
+    return other == second_end
+
+def check_body_shape(source: slice[i64], tokens: slice[i64], byte_count: i64, header: slice[i64], body: slice[i64], until: i64) -> i64:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires byte_count <= len(tokens)
+    requires len(header) >= 13
+    requires len(body) >= 2
+    if header[4] < 0 or header[4] >= body[0] or body[0] >= body[1] or body[1] > until or until > byte_count:
+        return 0
+    state: i64 = 0
+    direction: i64 = 0
+    has_lower: bool = False
+    has_upper: bool = False
+    for cursor in range(0, byte_count):
+        if cursor >= header[4] and cursor < body[0]:
+            if source[cursor] == 10 and state >= 15 and state < 20:
+                return 0
+            if state == 0:
+                if tokens[cursor] == 0:
+                    state = 0
+                elif tokens[cursor] == 3 and source[cursor] == 58:
+                    state = 1
+                else:
+                    return 0
+            elif state == 1:
+                if tokens[cursor] == 0:
+                    state = 1
+                elif tokens[cursor] == 1 and source[cursor] == 114:
+                    state = 2
+                else:
+                    return 0
+            elif state == 2 and source[cursor] == 101:
+                state = 3
+            elif state == 3:
+                if source[cursor] == 116:
+                    state = 4
+                elif source[cursor] == 113:
+                    state = 10
+                else:
+                    return 0
+            elif state == 4 and source[cursor] == 117:
+                state = 5
+            elif state == 5 and source[cursor] == 114:
+                state = 6
+            elif state == 6 and source[cursor] == 110:
+                state = 7
+            elif state == 7 and tokens[cursor] == 0:
+                state = 7
+            elif state == 10 and source[cursor] == 117:
+                state = 11
+            elif state == 11 and source[cursor] == 105:
+                state = 12
+            elif state == 12 and source[cursor] == 114:
+                state = 13
+            elif state == 13 and source[cursor] == 101:
+                state = 14
+            elif state == 14 and source[cursor] == 115:
+                state = 15
+            elif state == 15:
+                if tokens[cursor] == 0:
+                    state = 15
+                elif tokens[cursor] == 1 and header[2] == 1:
+                    if not same_name(source, cursor, token_end(source, byte_count, cursor), header[5], header[6]):
+                        return 0
+                    state = 16
+                else:
+                    return 0
+            elif state == 16:
+                if tokens[cursor] <= 0:
+                    state = 16
+                elif tokens[cursor] == 3 and source[cursor] == 62:
+                    direction = 1
+                    state = 17
+                elif tokens[cursor] == 3 and source[cursor] == 60:
+                    direction = 2
+                    state = 17
+                else:
+                    return 0
+            elif state == 17 and tokens[cursor] == 3 and source[cursor] == 61:
+                state = 18
+            elif state == 18:
+                if tokens[cursor] == 0:
+                    state = 18
+                elif tokens[cursor] == 3 and source[cursor] == 45:
+                    state = 19
+                elif tokens[cursor] == 2:
+                    size: i64 = token_length(source, byte_count, cursor)
+                    if size > 6 or (size > 1 and source[cursor] == 48):
+                        return 0
+                    state = 20
+                else:
+                    return 0
+            elif state == 19:
+                if tokens[cursor] == 0:
+                    state = 19
+                elif tokens[cursor] == 2:
+                    size: i64 = token_length(source, byte_count, cursor)
+                    if size > 6 or (size > 1 and source[cursor] == 48):
+                        return 0
+                    state = 20
+                else:
+                    return 0
+            elif state == 20:
+                if source[cursor] == 10:
+                    if direction == 1:
+                        has_lower = True
+                    elif direction == 2:
+                        has_upper = True
+                    else:
+                        return 0
+                    state = 1
+                elif tokens[cursor] <= 0:
+                    state = 20
+                else:
+                    return 0
+            else:
+                return 0
+        if cursor >= body[1] and cursor < until and tokens[cursor] != 0:
+            return 0
+    if state != 7:
+        return 0
+    if has_lower and has_upper:
+        return 2
+    return 1
+
+def check_call_argument(source: slice[i64], tokens: slice[i64], byte_count: i64, header: slice[i64], cursor: i64) -> bool:
+    if byte_count < 0 or byte_count > len(source) or byte_count > len(tokens) or len(header) < 13:
+        return False
+    if cursor < 0 or cursor >= byte_count:
+        return False
+    if tokens[cursor] == 2:
+        size: i64 = token_length(source, byte_count, cursor)
+        return size <= 6 and (size == 1 or source[cursor] != 48)
+    if tokens[cursor] != 1 or header[2] < 1:
+        return False
+    end: i64 = token_end(source, byte_count, cursor)
+    if same_name(source, cursor, end, header[5], header[6]):
+        return True
+    return header[2] == 2 and same_name(source, cursor, end, header[9], header[10])
+
+def check_prior_call(source: slice[i64], tokens: slice[i64], byte_count: i64, header: slice[i64], body: slice[i64]) -> bool:
+    if byte_count < 0 or byte_count > len(source) or byte_count > len(tokens) or len(header) < 13 or len(body) < 2:
+        return False
+    if body[0] < 0 or body[0] >= body[1] or body[1] > byte_count:
+        return False
+    argument_count: i64 = 0
+    name_end: i64 = 0
+    for cursor in range(0, byte_count):
+        if cursor == body[0]:
+            name_end = token_end(source, byte_count, cursor)
+        if cursor >= 0 and cursor < byte_count and cursor > body[0] and cursor < body[1] and (tokens[cursor] == 1 or tokens[cursor] == 2):
+            if cursor >= 0 and cursor < byte_count:
+                if not check_call_argument(source, tokens, byte_count, header, cursor):
+                    return False
+            else:
+                return False
+            if argument_count < 0 or argument_count >= 2:
+                return False
+            argument_count += 1
+    if header[2] >= 1 and same_name(source, body[0], name_end, header[5], header[6]):
+        return False
+    if header[2] == 2 and same_name(source, body[0], name_end, header[9], header[10]):
+        return False
+    candidate: mut slice[i64] = alloc_i64(13)
+    found: bool = False
+    for cursor in range(0, byte_count):
+        if cursor < byte_count - 2 and cursor < header[0] and tokens[cursor] == 1 and source[cursor] == 100 and token_length(source, byte_count, cursor) == 3:
+            if source[cursor + 1] == 101 and source[cursor + 2] == 102:
+                if cursor >= 0 and cursor < byte_count:
+                    if parse_function_header_at(source, tokens, byte_count, cursor, candidate):
+                        if same_name(source, body[0], name_end, candidate[0], candidate[1]):
+                            if candidate[2] == argument_count and not is_main_name(source, byte_count, candidate[0], candidate[1]):
+                                saw_colon: bool = False
+                                for position in range(0, byte_count):
+                                    if position >= candidate[4] and tokens[position] > 0:
+                                        if not saw_colon:
+                                            saw_colon = True
+                                        else:
+                                            if source[position] != 114 or token_length(source, byte_count, position) != 8:
+                                                found = True
+                                            else:
+                                                # A declaration beginning with r is permitted only if it is not requires.
+                                                if position >= 0 and position < byte_count - 7:
+                                                    if source[position + 1] != 101 or source[position + 2] != 113 or source[position + 3] != 117 or source[position + 4] != 105 or source[position + 5] != 114 or source[position + 6] != 101 or source[position + 7] != 115:
+                                                        found = True
+                                            break
+    free_slice(candidate)
+    return found
+
+def check_i64_signature(source: slice[i64], byte_count: i64, header: slice[i64]) -> bool:
+    if byte_count < 0 or byte_count > len(source) or len(header) < 13:
+        return False
+    if header[2] < 0 or header[2] > 2:
+        return False
+    if is_main_name(source, byte_count, header[0], header[1]) and header[2] != 0:
+        return False
+    if not is_i64_type(source, byte_count, header[3], header[4]):
+        return False
+    if header[2] >= 1 and not is_i64_type(source, byte_count, header[7], header[8]):
+        return False
+    if header[2] == 2:
+        if not is_i64_type(source, byte_count, header[11], header[12]):
+            return False
+        if same_name(source, header[5], header[6], header[9], header[10]):
+            return False
+    return True
+
+def check_i64_function(source: slice[i64], tokens: slice[i64], byte_count: i64, header: slice[i64], body: slice[i64], until: i64) -> bool:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires byte_count <= len(tokens)
+    requires len(header) >= 13
+    requires len(body) >= 2
+    shape: i64 = check_body_shape(source, tokens, byte_count, header, body, until)
+    if shape == 0:
+        return False
+    if not check_i64_signature(source, byte_count, header):
+        return False
+    if body[0] < 0 or body[0] >= body[1] or body[1] > byte_count:
+        return False
+    for cursor in range(0, byte_count):
+        if cursor >= 0 and cursor < byte_count and cursor == body[0] and tokens[cursor] == 1:
+            end: i64 = token_end(source, byte_count, cursor)
+            if end < 0 or end > byte_count:
+                return False
+            is_call: bool = False
+            found_next: bool = False
+            for position in range(0, byte_count):
+                if position >= 0 and position < len(tokens) and position < len(source):
+                    if not found_next and position >= end and tokens[position] > 0:
+                        found_next = True
+                        is_call = tokens[position] == 3 and source[position] == 40 and position < body[1]
+            if is_call:
+                return check_prior_call(source, tokens, byte_count, header, body)
+    terms: i64 = 0
+    has_name: bool = False
+    has_operator: bool = False
+    has_multiply: bool = False
+    has_other_operator: bool = False
+    for cursor in range(0, byte_count):
+        if cursor >= body[0] and cursor < body[1]:
+            if tokens[cursor] == 2:
+                if token_end(source, byte_count, cursor) <= cursor:
+                    return False
+                size: i64 = token_length(source, byte_count, cursor)
+                if size > 6 or (size > 1 and source[cursor] == 48):
+                    return False
+                if terms < 0 or terms >= 100:
+                    return False
+                terms += 1
+            elif tokens[cursor] == 3 and cursor > body[0]:
+                if source[cursor] != 43 and source[cursor] != 45 and source[cursor] != 42:
+                    return False
+                if source[cursor] == 42:
+                    if has_multiply:
+                        return False
+                    has_multiply = True
+                else:
+                    has_other_operator = True
+                has_operator = True
+            elif tokens[cursor] == 1:
+                if terms < 0 or terms >= 100:
+                    return False
+                terms += 1
+                has_name = True
+                if header[2] == 0:
+                    return False
+                name_end: i64 = token_end(source, byte_count, cursor)
+                if not same_name(source, cursor, name_end, header[5], header[6]):
+                    if header[2] != 2 or not same_name(source, cursor, name_end, header[9], header[10]):
+                        return False
+    if has_multiply and (has_other_operator or terms != 2):
+        return False
+    if has_name and has_operator and (shape != 2 or header[2] != 1):
+        return False
+    if terms == 0 and not has_name:
+        return False
+    return True

@@ -1,0 +1,27 @@
+import "../bootstrap/branches.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(256)
+    tokens: mut slice[i64] = alloc_i64(256)
+    header: mut slice[i64] = alloc_i64(13)
+    body: mut slice[i64] = alloc_i64(2)
+    count: i64 = read_prefix("tests/branch_input.txt", source)
+    valid: bool = False
+    if count > 0 and count <= len(source) and count <= len(tokens):
+        lex_bytes(source, count, tokens)
+        if parse_function_header_at(source, tokens, count, 0, header):
+            valid = process_branch(-1, source, tokens, count, header, body, count)
+            output: i64 = file_create("tests/bin/branch-generated.txt")
+            if output >= 0:
+                if valid:
+                    valid = process_branch(output, source, tokens, count, header, body, count)
+                file_close(output)
+            else:
+                valid = False
+    print(valid)
+    free_slice(body)
+    free_slice(header)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

@@ -1,3 +1,5 @@
+import "signature.z"
+
 @pure
 def last_def_start(source: slice[i64], tokens: slice[i64], byte_count: i64) -> i64:
     requires byte_count >= 0 and byte_count <= len(source)
@@ -20,87 +22,9 @@ def parse_function_header_at(source: slice[i64], tokens: slice[i64], byte_count:
     output[2] = 0
     output[3] = -1
     output[4] = 0
-    if def_start < 0:
-        return False
-    state: i64 = -1
-    cursor: i64 = 0
-    parameter_slot: i64 = 5
-    while cursor < byte_count:
-        invariant cursor >= 0 and cursor <= byte_count
-        invariant parameter_slot >= 5 and parameter_slot <= len(output) - 4
-        decreases byte_count - cursor
-        if tokens[cursor] <= 0:
-            cursor += 1
-        else:
-            token_start: i64 = cursor
-            size: i64 = token_length(source, byte_count, token_start)
-            if state == -1:
-                if token_start == def_start:
-                    state = 10
-            elif state == 10:
-                if tokens[token_start] != 1:
-                    return False
-                output[0] = token_start
-                output[1] = token_end(source, byte_count, token_start)
-                state = 1
-            elif state == 1:
-                if tokens[token_start] != 3 or source[token_start] != 40:
-                    return False
-                state = 2
-            elif state == 2:
-                if tokens[token_start] == 3 and source[token_start] == 41:
-                    state = 6
-                elif tokens[token_start] == 1:
-                    if parameter_slot > len(output) - 4:
-                        return False
-                    output[parameter_slot] = token_start
-                    output[parameter_slot + 1] = token_end(source, byte_count, token_start)
-                    output[2] += 1
-                    state = 3
-                else:
-                    return False
-            elif state == 3:
-                if tokens[token_start] != 3 or source[token_start] != 58:
-                    return False
-                state = 4
-            elif state == 4:
-                if tokens[token_start] != 1:
-                    return False
-                output[parameter_slot + 2] = token_start
-                output[parameter_slot + 3] = token_end(source, byte_count, token_start)
-                state = 5
-            elif state == 5:
-                if tokens[token_start] != 3:
-                    return False
-                if source[token_start] == 44:
-                    parameter_slot += 4
-                    if parameter_slot > len(output) - 4:
-                        return False
-                    state = 2
-                elif source[token_start] == 41:
-                    state = 6
-                else:
-                    return False
-            elif state == 6:
-                if tokens[token_start] != 3 or source[token_start] != 45:
-                    return False
-                state = 7
-            elif state == 7:
-                if tokens[token_start] != 3 or source[token_start] != 62:
-                    return False
-                state = 8
-            elif state == 8:
-                if tokens[token_start] != 1:
-                    return False
-                output[3] = token_start
-                output[4] = token_end(source, byte_count, token_start)
-                state = 9
-            elif state == 9:
-                if tokens[token_start] != 3 or source[token_start] != 58:
-                    return False
-                return True
-            cursor += 1
-    return False
+    # Signature parsing also accepts supported slice types. Failed parses may
+    # leave partial output; callers should only consume it after success.
+    return parse_signature(source, tokens, byte_count, def_start, output)
 
 def parse_function_header(source: slice[i64], tokens: slice[i64], byte_count: i64, output: mut slice[i64]) -> bool:
     requires byte_count >= 0 and byte_count <= len(source)
@@ -116,15 +40,19 @@ def parse_function_header(source: slice[i64], tokens: slice[i64], byte_count: i6
     output[4] = 0
     return False
 
-def parse_return_literal(source: slice[i64], tokens: slice[i64], byte_count: i64, output: mut slice[i64]) -> bool:
+def parse_return_literal_between(source: slice[i64], tokens: slice[i64], byte_count: i64, from: i64, until: i64, output: mut slice[i64]) -> bool:
     requires byte_count >= 0 and byte_count <= len(source)
     requires byte_count <= len(tokens)
+    requires from >= 0 and from <= byte_count
+    requires until >= from and until <= byte_count
     requires len(output) >= 2
     output[0] = -1
     output[1] = -1
     state: i64 = 0
     sign_start: i64 = -1
-    for cursor in range(0, byte_count):
+    expression_start: i64 = -1
+    expression_end: i64 = -1
+    for cursor in range(from, until):
         if state == 0:
             if tokens[cursor] == 1 and source[cursor] == 114:
                 state = 1
@@ -159,9 +87,13 @@ def parse_return_literal(source: slice[i64], tokens: slice[i64], byte_count: i64
             if tokens[cursor] == 0:
                 state = 6
             elif tokens[cursor] == 2:
-                output[0] = cursor
-                output[1] = token_end(source, byte_count, cursor)
-                return True
+                expression_start = cursor
+                expression_end = token_end(source, byte_count, cursor)
+                state = 8
+            elif tokens[cursor] == 1:
+                expression_start = cursor
+                expression_end = token_end(source, byte_count, cursor)
+                state = 8
             elif tokens[cursor] == 3 and source[cursor] == 45:
                 sign_start = cursor
                 state = 7
@@ -171,9 +103,84 @@ def parse_return_literal(source: slice[i64], tokens: slice[i64], byte_count: i64
             if tokens[cursor] == 0:
                 state = 7
             elif tokens[cursor] == 2:
-                output[0] = sign_start
-                output[1] = token_end(source, byte_count, cursor)
-                return True
+                expression_start = sign_start
+                expression_end = token_end(source, byte_count, cursor)
+                state = 8
             else:
                 state = 0
+        elif state == 8:
+            if source[cursor] == 10:
+                output[0] = expression_start
+                output[1] = expression_end
+                return True
+            elif tokens[cursor] <= 0:
+                state = 8
+            elif tokens[cursor] == 3:
+                if source[cursor] == 43 or source[cursor] == 45 or source[cursor] == 42:
+                    state = 9
+                elif source[cursor] == 40 and expression_start >= 0:
+                    state = 10
+                else:
+                    return False
+            else:
+                return False
+        elif state == 9:
+            if tokens[cursor] == 0:
+                state = 9
+            elif tokens[cursor] == 2 or tokens[cursor] == 1:
+                expression_end = token_end(source, byte_count, cursor)
+                state = 8
+            else:
+                return False
+        elif state == 10 or state == 12:
+            if tokens[cursor] <= 0:
+                state = state
+            elif state == 10 and tokens[cursor] == 3 and source[cursor] == 41:
+                expression_end = cursor + 1
+                state = 14
+            elif tokens[cursor] == 1 or tokens[cursor] == 2:
+                if state == 10:
+                    state = 11
+                else:
+                    state = 13
+            else:
+                return False
+        elif state == 11 or state == 13:
+            if tokens[cursor] <= 0:
+                state = state
+            elif tokens[cursor] == 3 and source[cursor] == 41:
+                expression_end = cursor + 1
+                state = 14
+            elif state == 11 and tokens[cursor] == 3 and source[cursor] == 44:
+                state = 12
+            else:
+                return False
+        elif state == 14:
+            if source[cursor] == 10:
+                output[0] = expression_start
+                output[1] = expression_end
+                return True
+            if tokens[cursor] > 0:
+                return False
+    if state == 8:
+        output[0] = expression_start
+        output[1] = expression_end
+        return True
+    if state == 14:
+        output[0] = expression_start
+        output[1] = expression_end
+        return True
     return False
+
+def parse_return_literal_from(source: slice[i64], tokens: slice[i64], byte_count: i64, from: i64, output: mut slice[i64]) -> bool:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires byte_count <= len(tokens)
+    requires from >= 0 and from <= byte_count
+    requires len(output) >= 2
+    return parse_return_literal_between(source, tokens, byte_count, from, byte_count, output)
+
+def parse_return_literal(source: slice[i64], tokens: slice[i64], byte_count: i64, output: mut slice[i64]) -> bool:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires byte_count <= len(tokens)
+    requires len(output) >= 2
+    return parse_return_literal_from(source, tokens, byte_count, 0, output)

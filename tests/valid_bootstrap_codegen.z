@@ -15,6 +15,34 @@ def main() -> i64:
     literal_output: i64 = file_create("tests/bin/bootstrap-literal.c")
     literal_wrote: bool = emit_i64_return_function(literal_output, source, 0, 5, 5, 7)
     file_close(literal_output)
-    print(wrote and literal_wrote)
+    identity_output: i64 = file_create("tests/bin/bootstrap-identity.c")
+    identity_wrote: bool = emit_i64_identity_function(identity_output, source, 0, 5, 0, 5)
+    file_close(identity_output)
+    expression_source: mut slice[i64] = alloc_i64(7)
+    expression_source[0] = 105
+    expression_source[1] = 110
+    expression_source[2] = 99
+    expression_source[3] = 120
+    expression_source[4] = 120
+    expression_source[5] = 43
+    expression_source[6] = 49
+    expression_output: i64 = file_create("tests/bin/bootstrap-param-expr.c")
+    expression_wrote: bool = emit_i64_param_expr_function(expression_output, expression_source, 0, 3, 3, 4, 4, 7)
+    file_close(expression_output)
+    free_slice(expression_source)
+    pair_source: mut slice[i64] = alloc_i64(8)
+    pair_source[0] = 97
+    pair_source[1] = 100
+    pair_source[2] = 100
+    pair_source[3] = 120
+    pair_source[4] = 121
+    pair_source[5] = 120
+    pair_source[6] = 43
+    pair_source[7] = 121
+    pair_output: i64 = file_create("tests/bin/bootstrap-pair.c")
+    pair_wrote: bool = emit_i64_two_param_expr_function(pair_output, pair_source, 0, 3, 3, 4, 4, 5, 5, 8)
+    file_close(pair_output)
+    free_slice(pair_source)
+    print(wrote and literal_wrote and identity_wrote and expression_wrote and pair_wrote)
     free_slice(source)
     return 0

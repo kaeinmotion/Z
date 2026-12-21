@@ -1,0 +1,4 @@
+def lower(x: i64, y: i64) -> i64:
+    requires x <= y
+    ensures result < y
+    return x

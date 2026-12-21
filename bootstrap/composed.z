@@ -1,0 +1,797 @@
+import "typed_scan.z"
+import "termination.z"
+import "typed_expr.z"
+
+# Statement compiler for the compositional frontend. All mutable scalar state
+# is represented by DBM variables; allocated slices cannot escape their scope.
+def comp_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, function_start: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: slice[i64], size: i64, result: mut slice[i64]) -> bool:
+    if first < 0 or first >= end or end > 64:
+        return False
+    start: i64 = typed_position(positions, first)
+    last: i64 = typed_position(positions, end - 1)
+    finish: i64 = range_token_end(source, count, last)
+    if start < 0 or finish <= start or finish > count:
+        return False
+    return typed_expr_compile(output, source, tokens, count, start, finish, function_start, symbols, types, ids, matrix, size, result)
+
+def comp_kind(source: slice[i64], count: i64, first: i64, last: i64) -> i64:
+    if signature_word(source, count, first) == 3:
+        return 7
+    return typed_signature_kind(source, count, first, last)
+
+def comp_bind(source: slice[i64], tokens: slice[i64], count: i64, name: i64, kind: i64, symbols: mut slice[i64], types: mut slice[i64], ids: mut slice[i64], next_id: mut slice[i64], matrix: mut slice[i64], size: i64) -> i64:
+    if size < 3 or size > 64 or kind < 1 or (kind > 5 and kind != 7 and kind != 8 and kind != 9 and (kind < 16 or kind > 1000016)):
+        return -1
+    id: i64 = slice_ir_get(next_id, 0)
+    if id < 1 or id >= size - 1 or not range_bind(source, tokens, count, name, kind, symbols, types):
+        return -1
+    slice_ir_set(ids, name, id)
+    slice_ir_set(next_id, 0, id + 1)
+    if (kind == 4 or kind == 5 or kind == 8 or kind == 9) and not dbm_assume(matrix, size, 0, id, 0):
+        return -1
+    return id
+
+def comp_value(matrix: mut slice[i64], size: i64, id: i64, result: slice[i64]) -> bool:
+    if id < 1 or id >= size or len(result) < 5:
+        return False
+    source: i64 = slice_ir_get(result, 1)
+    offset: i64 = slice_ir_get(result, 2)
+    valid: bool = False
+    if source < 0:
+        valid = dbm_forget(matrix, size, id)
+    else:
+        valid = dbm_assign(matrix, size, id, source, offset)
+    lower: i64 = slice_ir_get(result, 3)
+    upper: i64 = slice_ir_get(result, 4)
+    if valid and lower > -1000000000 and lower < 1000000000:
+        valid = dbm_assume(matrix, size, 0, id, -lower)
+    if valid and upper > -1000000000 and upper < 1000000000:
+        valid = dbm_assume(matrix, size, id, 0, upper)
+    return valid
+
+def comp_pure(tokens: slice[i64], count: i64, start: i64) -> bool:
+    if count < 1 or count > 1000000:
+        return False
+    if start < 0 or start >= count - 1:
+        return False
+    return scan_byte(tokens, count, start + 1) == -4
+
+def comp_alloc_word(source: slice[i64], count: i64, pos: i64, kind: i64) -> bool:
+    if count < 9 or count > 1000000 or count > len(source):
+        return False
+    if pos < 0 or pos > count - 9:
+        return False
+    return token_length(source, count, pos) == 9 and scan_byte(source, count, pos) == 97 and scan_byte(source, count, pos + 1) == 108 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 111 and scan_byte(source, count, pos + 4) == 99 and scan_byte(source, count, pos + 5) == 95 and ((kind == 9 and scan_byte(source, count, pos + 6) == 102) or (kind == 5 and scan_byte(source, count, pos + 6) == 105)) and scan_byte(source, count, pos + 7) == 54 and scan_byte(source, count, pos + 8) == 52
+
+def comp_alloc_pointer(output: i64, kind: i64) -> bool:
+    if kind == 9:
+        return file_write_str(output, "; double *")
+    return file_write_str(output, "; int64_t *")
+
+def comp_alloc_size(output: i64, kind: i64) -> bool:
+    if kind == 9:
+        return file_write_str(output, "_len, sizeof(double)); ")
+    return file_write_str(output, "_len, sizeof(int64_t)); ")
+
+def comp_free_word(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 10 or count > 1000000 or count > len(source):
+        return False
+    if pos < 0 or pos > count - 10:
+        return False
+    return token_length(source, count, pos) == 10 and scan_byte(source, count, pos) == 102 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 101 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 115 and scan_byte(source, count, pos + 6) == 108 and scan_byte(source, count, pos + 7) == 105 and scan_byte(source, count, pos + 8) == 99 and scan_byte(source, count, pos + 9) == 101
+
+def comp_no_live(owners: slice[i64], count: i64) -> bool:
+    if count < 0 or count > len(owners):
+        return False
+    for i in range(0, count):
+        if i >= 0 and i < len(owners) and owners[i] == 1:
+            return False
+    return True
+
+def comp_is_index(frames: slice[i64], depth: i64, target: i64) -> bool:
+    if depth < 0 or depth > 16 or target < 0:
+        return False
+    for i in range(0, 16):
+        if i < depth and scan_frame_get(frames, i, 2) == 6 and scan_frame_get(frames, i, 7) == target:
+            return True
+    return False
+
+def comp_condition_assume(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], size: i64, truth: bool) -> bool:
+    if width == 3:
+        return True
+    return scan_condition_assume(source, tokens, count, positions, width, symbols, types, ids, matrix, size, truth)
+
+def comp_open_condition(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], remaining: mut slice[i64], frames: mut slice[i64], depth: i64, size: i64, reachable: bool) -> bool:
+    if depth < 0 or depth >= 16:
+        return False
+    scratch: mut slice[i64] = alloc_i64(1024)
+    if not scan_matrix_copy(scratch, matrix, size):
+        free_slice(scratch)
+        return False
+    no: bool = comp_condition_assume(source, tokens, count, positions, width, symbols, types, ids, scratch, size, False) and reachable
+    yes: bool = comp_condition_assume(source, tokens, count, positions, width, symbols, types, ids, matrix, size, True) and reachable
+    valid: bool = scan_matrix_save(remaining, depth, scratch, size) and scan_frame_set(frames, depth, 3, 0) and scan_frame_set(frames, depth, 6, 0)
+    if no:
+        valid = valid and scan_frame_set(frames, depth, 3, 1)
+    if yes:
+        valid = valid and scan_frame_set(frames, depth, 6, 1)
+    free_slice(scratch)
+    return valid
+
+def comp_local(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, function_start: i64, depth: i64, symbols: mut slice[i64], types: mut slice[i64], ids: mut slice[i64], next_id: mut slice[i64], matrix: mut slice[i64], size: i64, owners: mut slice[i64]) -> bool:
+    if width < 5 or width > 64 or not scalar_range_punct(source, count, positions, 1, 58):
+        return False
+    eq: i64 = -1
+    for p in range(3, 64):
+        if p < width and eq < 0 and scalar_range_punct(source, count, positions, p, 61):
+            eq = p
+    if eq < 3 or eq >= width - 1:
+        return False
+    name: i64 = typed_position(positions, 0)
+    type_first: i64 = typed_position(positions, 2)
+    type_end: i64 = range_token_end(source, count, typed_position(positions, eq - 1))
+    kind: i64 = comp_kind(source, count, type_first, type_end)
+    if kind != 1 and kind != 2 and kind != 3 and kind != 5 and kind != 7 and kind != 9 and kind < 16:
+        return False
+    value: mut slice[i64] = alloc_i64(5)
+    valid: bool = False
+    alloc: bool = kind == 5 or kind == 9
+    if alloc:
+        if not comp_pure(tokens, count, function_start) and depth == 0 and eq + 4 < width and comp_alloc_word(source, count, typed_position(positions, eq + 1), kind) and scalar_range_punct(source, count, positions, eq + 2, 40) and scalar_range_punct(source, count, positions, width - 1, 41):
+            valid = comp_expr(-1, source, tokens, count, positions, eq + 3, width - 1, function_start, symbols, types, ids, matrix, size, value)
+            if valid:
+                valid = value[0] == 1 and value[1] >= 0 and dbm_proves(matrix, size, value[1], value[2], 4, 0, 0)
+    else:
+        valid = comp_expr(-1, source, tokens, count, positions, eq + 1, width, function_start, symbols, types, ids, matrix, size, value)
+        if valid:
+            valid = value[0] == kind
+    if valid and output >= 0:
+        if alloc:
+            valid = file_write_str(output, "int64_t ") and typed_emit_atom(output, source, tokens, count, name, 1) and file_write_str(output, "_len = ") and comp_expr(output, source, tokens, count, positions, eq + 3, width - 1, function_start, symbols, types, ids, matrix, size, value) and comp_alloc_pointer(output, kind) and typed_emit_atom(output, source, tokens, count, name, 1) and file_write_str(output, "_ptr = z_alloc_aligned_zero(") and typed_emit_atom(output, source, tokens, count, name, 1) and comp_alloc_size(output, kind)
+        else:
+            if kind >= 16:
+                valid = ts_c_type(output, source, count, kind) and file_write_str(output, " ")
+            elif kind == 2:
+                valid = file_write_str(output, "bool ")
+            elif kind == 3:
+                valid = file_write_str(output, "const char *")
+            elif kind == 7:
+                valid = file_write_str(output, "double ")
+            else:
+                valid = file_write_str(output, "int64_t ")
+            if valid:
+                valid = typed_emit_atom(output, source, tokens, count, name, 1) and file_write_str(output, " = ") and comp_expr(output, source, tokens, count, positions, eq + 1, width, function_start, symbols, types, ids, matrix, size, value) and file_write_str(output, "; ")
+    if valid:
+        id: i64 = comp_bind(source, tokens, count, name, kind, symbols, types, ids, next_id, matrix, size)
+        valid = id > 0
+        if valid and kind == 1:
+            valid = comp_value(matrix, size, id, value)
+        if valid and alloc:
+            valid = dbm_assign(matrix, size, id, value[1], value[2])
+            if valid and name >= 0 and name < len(owners):
+                owners[name] = 1
+            else:
+                valid = False
+    free_slice(value)
+    return valid
+
+def comp_assignment(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, function_start: i64, body: i64, depth: i64, frames: slice[i64], symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], size: i64) -> bool:
+    if width < 3 or width > 64:
+        return False
+    eq: i64 = -1
+    for p in range(1, 64):
+        if p < width and eq < 0 and scalar_range_punct(source, count, positions, p, 61):
+            eq = p
+    if eq < 1 or eq >= width - 1:
+        return False
+    name: i64 = typed_position(positions, 0)
+    slot: i64 = scalar_lookup(source, tokens, count, name, symbols)
+    kind: i64 = range_kind(slot, types)
+    if slot < 0:
+        return False
+    if eq == 1:
+        if slot < body or (kind != 1 and kind != 2 and kind != 7 and kind < 16) or comp_is_index(frames, depth, slot):
+            return False
+    elif eq == 3 and kind >= 16 and scalar_range_punct(source, count, positions, 1, 46):
+        # Structs are passed and assigned by value. The expression checker
+        # verifies the named field and its type before any C is emitted.
+        if comp_is_index(frames, depth, slot):
+            return False
+    elif (kind != 5 and kind != 9) or comp_pure(tokens, count, function_start) or not scalar_range_punct(source, count, positions, 1, 91) or not scalar_range_punct(source, count, positions, eq - 1, 93):
+        return False
+    left: mut slice[i64] = alloc_i64(5)
+    right: mut slice[i64] = alloc_i64(5)
+    valid: bool = comp_expr(-1, source, tokens, count, positions, 0, eq, function_start, symbols, types, ids, matrix, size, left) and comp_expr(-1, source, tokens, count, positions, eq + 1, width, function_start, symbols, types, ids, matrix, size, right)
+    if valid:
+        if eq == 1:
+            valid = left[0] == right[0] and left[0] == kind
+        elif kind >= 16 and eq == 3:
+            valid = left[0] == right[0]
+        else:
+            valid = (kind == 5 and left[0] == 1 and right[0] == 1) or (kind == 9 and left[0] == 7 and right[0] == 7)
+    if valid and output >= 0:
+        valid = comp_expr(output, source, tokens, count, positions, 0, eq, function_start, symbols, types, ids, matrix, size, left) and file_write_str(output, " = ") and comp_expr(output, source, tokens, count, positions, eq + 1, width, function_start, symbols, types, ids, matrix, size, right) and file_write_str(output, "; ")
+    if valid and eq == 1 and kind == 1:
+        valid = comp_value(matrix, size, slice_ir_get(ids, slot), right)
+    free_slice(right)
+    free_slice(left)
+    return valid
+
+def comp_for(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, function_start: i64, body: i64, depth: i64, frames: mut slice[i64], symbols: mut slice[i64], types: mut slice[i64], ids: mut slice[i64], next_id: mut slice[i64], matrix: mut slice[i64], size: i64) -> bool:
+    if size < 3 or size > 32 or width < 10 or width > 64 or depth < 0 or depth >= 16:
+        return False
+    if not range_word(source, count, typed_position(positions, 2), 3) or not range_word(source, count, typed_position(positions, 3), 1) or not scalar_range_punct(source, count, positions, 4, 40) or not scalar_range_punct(source, count, positions, width - 2, 41) or not scalar_range_punct(source, count, positions, width - 1, 58):
+        return False
+    comma: i64 = -1
+    for p in range(6, 63):
+        if p < width - 2 and comma < 0 and scalar_range_punct(source, count, positions, p, 44):
+            comma = p
+    if comma < 6 or comma >= width - 3:
+        return False
+    low: mut slice[i64] = alloc_i64(5)
+    high: mut slice[i64] = alloc_i64(5)
+    valid: bool = comp_expr(-1, source, tokens, count, positions, 5, comma, function_start, symbols, types, ids, matrix, size, low) and comp_expr(-1, source, tokens, count, positions, comma + 1, width - 2, function_start, symbols, types, ids, matrix, size, high)
+    if valid:
+        valid = low[0] == 1 and high[0] == 1 and low[1] >= 0 and high[1] >= 0 and dbm_proves(matrix, size, low[1], low[2], 1, high[1], high[2])
+    name: i64 = typed_position(positions, 1)
+    if valid and output >= 0:
+        valid = file_write_str(output, "{ int64_t __z_range_start = ") and comp_expr(output, source, tokens, count, positions, 5, comma, function_start, symbols, types, ids, matrix, size, low) and file_write_str(output, "; int64_t __z_range_end = ") and comp_expr(output, source, tokens, count, positions, comma + 1, width - 2, function_start, symbols, types, ids, matrix, size, high) and file_write_str(output, "; for (int64_t ") and typed_emit_atom(output, source, tokens, count, name, 1) and file_write_str(output, " = __z_range_start; ") and typed_emit_atom(output, source, tokens, count, name, 1) and file_write_str(output, " < __z_range_end; ++") and typed_emit_atom(output, source, tokens, count, name, 1) and file_write_str(output, ") { ")
+    # Save bound values before forgetting potentially reassigned local values.
+    lo_id: i64 = slice_ir_get(next_id, 0)
+    hi_id: i64 = -1
+    if valid and lo_id > 0 and lo_id < size - 3:
+        hi_id = lo_id + 1
+        slice_ir_set(next_id, 0, hi_id + 1)
+        valid = dbm_assign(matrix, size, lo_id, low[1], low[2]) and dbm_assign(matrix, size, hi_id, high[1], high[2]) and scan_forget_locals(symbols, types, ids, matrix, size, body, count)
+    else:
+        valid = False
+    if valid:
+        id: i64 = comp_bind(source, tokens, count, name, 1, symbols, types, ids, next_id, matrix, size)
+        valid = id > 0 and dbm_assume_comparison(matrix, size, id, 0, 4, lo_id, 0) and dbm_assume_comparison(matrix, size, id, 0, 2, hi_id, 0) and scan_frame_set(frames, depth, 7, name)
+    free_slice(high)
+    free_slice(low)
+    return valid
+
+def comp_require(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, function_start: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], size: i64) -> bool:
+    if width < 2 or width > 64:
+        return False
+    value: mut slice[i64] = alloc_i64(5)
+    valid: bool = comp_expr(-1, source, tokens, count, positions, 1, width, function_start, symbols, types, ids, matrix, size, value)
+    if valid:
+        valid = value[0] == 2
+    if valid and output >= 0:
+        valid = file_write_str(output, "if (!(") and comp_expr(output, source, tokens, count, positions, 1, width, function_start, symbols, types, ids, matrix, size, value) and file_write_str(output, ")) abort(); ")
+    if valid and width >= 4:
+        shifted: mut slice[i64] = alloc_i64(64)
+        for p in range(0, 63):
+            if p < width - 1:
+                slice_ir_set(shifted, p, typed_position(positions, p + 1))
+        valid = scan_assume_path(source, tokens, count, shifted, width - 1, symbols, types, ids, matrix, size, True)
+        free_slice(shifted)
+    free_slice(value)
+    return valid
+
+# A postcondition is proved at every reachable return using an isolated DBM.
+# The special result name is bound only for this proof and never emitted.
+def comp_result_word(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 6 or count > 1000000 or count > len(source):
+        return False
+    if pos < 0 or pos > 999994:
+        return False
+    if pos > count - 6:
+        return False
+    return token_length(source, count, pos) == 6 and scan_byte(source, count, pos) == 114 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 115 and scan_byte(source, count, pos + 3) == 117 and scan_byte(source, count, pos + 4) == 108 and scan_byte(source, count, pos + 5) == 116
+
+def comp_post(source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], rows: i64, positions: mut slice[i64], function_start: i64, body: i64, result_kind: i64, return_width: i64, symbols: mut slice[i64], types: mut slice[i64], ids: mut slice[i64], next_id: slice[i64], matrix: slice[i64], size: i64) -> bool:
+    if rows < 0 or rows > 256 or size < 3 or size > 32:
+        return False
+    scratch: mut slice[i64] = alloc_i64(1024)
+    value: mut slice[i64] = alloc_i64(5)
+    shifted: mut slice[i64] = alloc_i64(64)
+    valid: bool = scan_matrix_copy(scratch, matrix, size)
+    id: i64 = slice_ir_get(next_id, 0)
+    name: i64 = -1
+    active: bool = True
+    # Save the returned expression before the position buffer is reused.
+    if return_width > 1:
+        valid = valid and comp_expr(-1, source, tokens, count, positions, 1, return_width, function_start, symbols, types, ids, scratch, size, value)
+    for row in range(0, 256):
+        if valid and active and row < rows:
+            first: i64 = slice_ir_get(records, row * 4 + 2)
+            last: i64 = slice_ir_get(records, row * 4 + 3)
+            keyword: i64 = statement_keyword(source, count, first)
+            if keyword == 8:
+                n: i64 = lookahead_collect(source, tokens, count, first, last, positions)
+                if n < 4 or n > 64:
+                    valid = False
+                else:
+                    for p in range(1, 64):
+                        if valid and p < n:
+                            pos: i64 = typed_position(positions, p)
+                            if comp_result_word(source, count, pos) and name < 0:
+                                name = pos
+                                if result_kind != 1 or return_width <= 1 or id < 1 or id >= size - 1 or scalar_lookup(source, tokens, count, name, symbols) >= 0:
+                                    valid = False
+                                elif not comp_value(scratch, size, id, value):
+                                    valid = False
+                                else:
+                                    slice_ir_set(symbols, name, range_token_end(source, count, name))
+                                    slice_ir_set(types, name, 1)
+                                    slice_ir_set(ids, name, id)
+                    if valid:
+                        for p in range(0, 63):
+                            if p < n - 1:
+                                pos: i64 = typed_position(positions, p + 1)
+                                slot: i64 = scalar_lookup(source, tokens, count, pos, symbols)
+                                if slot >= body and slot != name:
+                                    valid = False
+                                slice_ir_set(shifted, p, pos)
+                        valid = valid and scan_fact_proven(source, tokens, count, shifted, n - 1, symbols, types, ids, scratch, size)
+            elif keyword != 7 and keyword != 10:
+                active = False
+    if name >= 0:
+        slice_ir_set(symbols, name, 0)
+        slice_ir_set(types, name, 0)
+        slice_ir_set(ids, name, 0)
+    free_slice(shifted)
+    free_slice(value)
+    free_slice(scratch)
+    return valid
+
+def comp_return(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, function_start: i64, result_kind: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: slice[i64], size: i64, owners: slice[i64]) -> bool:
+    if width < 1 or width > 64 or not comp_no_live(owners, count):
+        return False
+    if width == 1:
+        return result_kind == 6 and (output < 0 or file_write_str(output, "return; "))
+    value: mut slice[i64] = alloc_i64(5)
+    valid: bool = comp_expr(-1, source, tokens, count, positions, 1, width, function_start, symbols, types, ids, matrix, size, value)
+    if valid:
+        valid = value[0] == result_kind and result_kind != 4 and result_kind != 5 and result_kind != 8 and result_kind != 9 and result_kind != 6
+    if valid and output >= 0:
+        valid = file_write_str(output, "return ") and comp_expr(output, source, tokens, count, positions, 1, width, function_start, symbols, types, ids, matrix, size, value) and file_write_str(output, "; ")
+    free_slice(value)
+    return valid
+
+def comp_free(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, depth: i64, symbols: mut slice[i64], types: mut slice[i64], owners: mut slice[i64]) -> bool:
+    if width != 4 or depth != 0 or not scalar_range_punct(source, count, positions, 1, 40) or not scalar_range_punct(source, count, positions, 3, 41):
+        return False
+    name: i64 = typed_position(positions, 2)
+    slot: i64 = scalar_lookup(source, tokens, count, name, symbols)
+    if slot < 0 or slot >= len(owners) or (range_kind(slot, types) != 5 and range_kind(slot, types) != 9):
+        return False
+    if slice_ir_get(owners, slot) != 1:
+        return False
+    if output >= 0:
+        if not file_write_str(output, "free(") or not typed_emit_atom(output, source, tokens, count, name, 1) or not file_write_str(output, "_ptr); "):
+            return False
+    slice_ir_set(owners, slot, 2)
+    slice_ir_set(symbols, slot, 0)
+    slice_ir_set(types, slot, 0)
+    return True
+
+# Check or assume the conjunction in a loop invariant. The restricted DBM
+# proof accepts comparisons of scalar variables, lengths and constants.
+def comp_predicate(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], size: i64, assume: bool) -> bool:
+    if width < 4 or width > 64:
+        return False
+    shifted: mut slice[i64] = alloc_i64(64)
+    for p in range(0, 63):
+        if p < width - 1:
+            slice_ir_set(shifted, p, typed_position(positions, p + 1))
+    valid: bool = False
+    if assume:
+        valid = scan_assume_path(source, tokens, count, shifted, width - 1, symbols, types, ids, matrix, size, True)
+    else:
+        valid = scan_fact_proven(source, tokens, count, shifted, width - 1, symbols, types, ids, matrix, size)
+    free_slice(shifted)
+    return valid
+
+def comp_invariants(source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], first_row: i64, end_row: i64, indent: i64, positions: mut slice[i64], function_start: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], size: i64, assume: bool) -> bool:
+    if first_row < 0 or end_row <= first_row or end_row > 256 or indent < 0 or indent > 64:
+        return False
+    value: mut slice[i64] = alloc_i64(5)
+    valid: bool = True
+    for row in range(0, 256):
+        if valid and row >= first_row and row < end_row:
+            pos: i64 = slice_ir_get(records, row * 4 + 2)
+            end: i64 = slice_ir_get(records, row * 4 + 3)
+            width: i64 = lookahead_collect(source, tokens, count, pos, end, positions)
+            valid = slice_ir_get(records, row * 4 + 1) == indent and width >= 4 and statement_keyword(source, count, typed_position(positions, 0)) == 9
+            if valid and not assume:
+                valid = comp_expr(-1, source, tokens, count, positions, 1, width, function_start, symbols, types, ids, matrix, size, value)
+                if valid:
+                    valid = value[0] == 2
+            if valid:
+                valid = comp_predicate(source, tokens, count, positions, width, symbols, types, ids, matrix, size, assume)
+    free_slice(value)
+    return valid
+
+def comp_variant(source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], row: i64, indent: i64, positions: mut slice[i64], function_start: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: slice[i64], size: i64, value: mut slice[i64]) -> bool:
+    if row < 0 or row >= 256 or len(value) < 3:
+        return False
+    pos: i64 = slice_ir_get(records, row * 4 + 2)
+    end: i64 = slice_ir_get(records, row * 4 + 3)
+    width: i64 = lookahead_collect(source, tokens, count, pos, end, positions)
+    return slice_ir_get(records, row * 4 + 1) == indent and width >= 2 and statement_keyword(source, count, typed_position(positions, 0)) == 10 and comp_expr(-1, source, tokens, count, positions, 1, width, function_start, symbols, types, ids, matrix, size, value) and value[0] == 1 and value[1] >= 0
+
+def comp_while_open(output: i64, source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], rows: i64, row: i64, indent: i64, positions: mut slice[i64], width: i64, function_start: i64, body: i64, depth: i64, frames: mut slice[i64], meta: mut slice[i64], remaining: mut slice[i64], symbols: mut slice[i64], types: mut slice[i64], ids: mut slice[i64], next_id: mut slice[i64], matrix: mut slice[i64], size: i64, reachable: bool) -> i64:
+    if size < 3 or size > 64 or row < 0 or row >= 254 or rows > 256 or depth < 0 or depth >= 16 or indent < 0 or indent > 60 or width < 3:
+        return -1
+    contract_first: i64 = row + 1
+    variant_row: i64 = -1
+    for r in range(0, 256):
+        if r >= contract_first and r < rows and variant_row < 0:
+            pos: i64 = slice_ir_get(records, r * 4 + 2)
+            if statement_keyword(source, count, pos) != 9:
+                variant_row = r
+    if variant_row <= contract_first or variant_row >= rows:
+        return -1
+    if not comp_invariants(source, tokens, count, records, contract_first, variant_row, indent + 4, positions, function_start, symbols, types, ids, matrix, size, False):
+        return -1
+    variant: mut slice[i64] = alloc_i64(5)
+    valid: bool = comp_variant(source, tokens, count, records, variant_row, indent + 4, positions, function_start, symbols, types, ids, matrix, size, variant)
+    if valid:
+        valid = dbm_proves(matrix, size, variant[1], variant[2], 4, 0, 0)
+    if valid:
+        valid = scan_matrix_save(remaining, depth, matrix, size) and scan_forget_locals(symbols, types, ids, matrix, size, body, count) and comp_invariants(source, tokens, count, records, contract_first, variant_row, indent + 4, positions, function_start, symbols, types, ids, matrix, size, True)
+    if valid:
+        pos: i64 = slice_ir_get(records, row * 4 + 2)
+        end: i64 = slice_ir_get(records, row * 4 + 3)
+        width = lookahead_collect(source, tokens, count, pos, end, positions)
+        valid = width >= 3 and scalar_range_punct(source, count, positions, width - 1, 58) and comp_expr(-1, source, tokens, count, positions, 1, width - 1, function_start, symbols, types, ids, matrix, size, variant)
+        if valid:
+            valid = variant[0] == 2
+        if valid and output >= 0:
+            valid = file_write_str(output, "while (") and comp_expr(output, source, tokens, count, positions, 1, width - 1, function_start, symbols, types, ids, matrix, size, variant) and file_write_str(output, ") { ")
+        if valid:
+            valid = comp_condition_assume(source, tokens, count, positions, width, symbols, types, ids, matrix, size, True)
+    old_id: i64 = slice_ir_get(next_id, 0)
+    if valid and old_id > 0 and old_id < size - 1:
+        valid = comp_variant(source, tokens, count, records, variant_row, indent + 4, positions, function_start, symbols, types, ids, matrix, size, variant)
+        if valid:
+            valid = dbm_proves(matrix, size, variant[1], variant[2], 4, 0, 0) and dbm_assign(matrix, size, old_id, variant[1], variant[2])
+        if valid:
+            slice_ir_set(next_id, 0, old_id + 1)
+            base: i64 = depth * 5
+            slice_ir_set(meta, base, row)
+            slice_ir_set(meta, base + 1, contract_first)
+            slice_ir_set(meta, base + 2, variant_row)
+            slice_ir_set(meta, base + 3, old_id)
+    else:
+        valid = False
+    free_slice(variant)
+    if valid:
+        return variant_row
+    return -1
+
+def comp_while_close(source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], depth: i64, indent: i64, positions: mut slice[i64], function_start: i64, body: i64, meta: slice[i64], remaining: slice[i64], symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], size: i64, reachable: bool) -> i64:
+    if depth < 0 or depth >= 16:
+        return -1
+    base: i64 = depth * 5
+    row: i64 = slice_ir_get(meta, base)
+    first: i64 = slice_ir_get(meta, base + 1)
+    variant_row: i64 = slice_ir_get(meta, base + 2)
+    old_id: i64 = slice_ir_get(meta, base + 3)
+    if row < 0 or row >= 256 or old_id < 1 or old_id >= size or indent < 0 or indent > 60:
+        return -1
+    variant: mut slice[i64] = alloc_i64(5)
+    valid: bool = True
+    if reachable:
+        valid = comp_invariants(source, tokens, count, records, first, variant_row, indent + 4, positions, function_start, symbols, types, ids, matrix, size, False) and comp_variant(source, tokens, count, records, variant_row, indent + 4, positions, function_start, symbols, types, ids, matrix, size, variant)
+        if valid:
+            valid = dbm_proves(matrix, size, variant[1], variant[2], 2, old_id, 0)
+    if valid:
+        valid = scan_matrix_load(matrix, remaining, depth, size) and scan_forget_locals(symbols, types, ids, matrix, size, body, count) and comp_invariants(source, tokens, count, records, first, variant_row, indent + 4, positions, function_start, symbols, types, ids, matrix, size, True)
+    exit_path: bool = False
+    if valid:
+        pos: i64 = slice_ir_get(records, row * 4 + 2)
+        end: i64 = slice_ir_get(records, row * 4 + 3)
+        width: i64 = lookahead_collect(source, tokens, count, pos, end, positions)
+        valid = width >= 3
+        if valid:
+            exit_path = comp_condition_assume(source, tokens, count, positions, width, symbols, types, ids, matrix, size, False)
+    free_slice(variant)
+    if not valid:
+        return -1
+    if exit_path:
+        return 1
+    return 0
+
+def comp_body(output: i64, source: slice[i64], tokens: slice[i64], count: i64, function_start: i64, body: i64, until: i64, result_kind: i64, metric_id: i64, symbols: mut slice[i64], types: mut slice[i64], ids: mut slice[i64], next_id: mut slice[i64], matrix: mut slice[i64], size: i64, owners: mut slice[i64]) -> bool:
+    if size < 3 or size > 64:
+        return False
+    records: mut slice[i64] = alloc_i64(1024)
+    positions: mut slice[i64] = alloc_i64(64)
+    frames: mut slice[i64] = alloc_i64(128)
+    meta: mut slice[i64] = alloc_i64(80)
+    remaining: mut slice[i64] = alloc_i64(16384)
+    exits: mut slice[i64] = alloc_i64(16384)
+    scratch: mut slice[i64] = alloc_i64(1024)
+    value: mut slice[i64] = alloc_i64(5)
+    rows: i64 = scan_statements(source, tokens, count, body, until, records)
+    valid: bool = rows > 0 and rows <= 256
+    depth: i64 = 0
+    reachable: bool = True
+    started: bool = False
+    terminal: bool = False
+    skip: i64 = -1
+    for row in range(0, 256):
+        if row < rows and row > skip and valid:
+            indent: i64 = slice_ir_get(records, row * 4 + 1)
+            first: i64 = slice_ir_get(records, row * 4 + 2)
+            last: i64 = slice_ir_get(records, row * 4 + 3)
+            width: i64 = lookahead_collect(source, tokens, count, first, last, positions)
+            keyword: i64 = statement_keyword(source, count, typed_position(positions, 0))
+            if width < 1 or terminal:
+                valid = False
+            else:
+                continuing: bool = False
+                for pop in range(0, 16):
+                    if depth > 0 and depth <= 16 and valid and not continuing:
+                        top: i64 = depth - 1
+                        top_indent: i64 = scan_frame_get(frames, top, 0)
+                        if indent <= top_indent:
+                            kind: i64 = scan_frame_get(frames, top, 2)
+                            if scan_frame_get(frames, top, 5) != 1:
+                                valid = False
+                            elif indent == top_indent and (keyword == 3 or keyword == 4) and (kind == 2 or kind == 3):
+                                path: i64 = scan_frame_switch(frames, top, reachable, matrix, remaining, exits, size, scratch)
+                                if path < 0:
+                                    valid = False
+                                else:
+                                    reachable = path == 1
+                                    range_clear_loop(symbols, types, scan_frame_get(frames, top, 1), count)
+                                    continuing = True
+                                    valid = range_close_block(output)
+                            else:
+                                if kind == 5:
+                                    path: i64 = comp_while_close(source, tokens, count, records, top, top_indent, positions, function_start, body, meta, remaining, symbols, types, ids, matrix, size, reachable)
+                                    if path < 0:
+                                        valid = False
+                                    else:
+                                        reachable = path == 1 and scan_frame_get(frames, top, 3) == 1
+                                elif kind == 6:
+                                    valid = scan_loop_exit(frames, top, remaining, matrix, size, symbols, types, ids, body, count)
+                                    reachable = scan_frame_get(frames, top, 3) == 1
+                                else:
+                                    path: i64 = scan_frame_finish(frames, top, reachable, matrix, remaining, exits, size, scratch)
+                                    if path < 0:
+                                        valid = False
+                                    else:
+                                        reachable = path == 1
+                                range_clear_loop(symbols, types, scan_frame_get(frames, top, 1), count)
+                                if valid:
+                                    if kind == 6 and output >= 0:
+                                        valid = file_write_str(output, "} } ")
+                                    else:
+                                        valid = range_close_block(output)
+                                depth -= 1
+                if valid:
+                    expected: i64 = typed_while_indent(depth, 0)
+                    if continuing and depth > 0 and depth <= 16:
+                        expected = scan_frame_get(frames, depth - 1, 0)
+                    if indent != expected:
+                        valid = False
+                    elif continuing and depth > 0 and depth <= 16:
+                        if keyword == 4:
+                            valid = width == 2 and scalar_range_punct(source, count, positions, 1, 58) and (output < 0 or file_write_str(output, "else { "))
+                            if valid:
+                                valid = scan_frame_set(frames, depth - 1, 3, 0) and scan_frame_set(frames, depth - 1, 2, 4) and scan_frame_set(frames, depth - 1, 5, 0)
+                        elif keyword == 3 and width >= 3 and scalar_range_punct(source, count, positions, width - 1, 58):
+                            valid = comp_expr(-1, source, tokens, count, positions, 1, width - 1, function_start, symbols, types, ids, matrix, size, value)
+                            if valid:
+                                valid = value[0] == 2
+                            if valid and output >= 0:
+                                valid = file_write_str(output, "else if (") and comp_expr(output, source, tokens, count, positions, 1, width - 1, function_start, symbols, types, ids, matrix, size, value) and file_write_str(output, ") { ")
+                            if valid:
+                                valid = comp_open_condition(source, tokens, count, positions, width, symbols, types, ids, matrix, remaining, frames, depth - 1, size, reachable)
+                                reachable = scan_frame_get(frames, depth - 1, 6) == 1
+                                scan_frame_set(frames, depth - 1, 2, 3)
+                                scan_frame_set(frames, depth - 1, 5, 0)
+                        else:
+                            valid = False
+                    elif not reachable:
+                        valid = False
+                    else:
+                        valid = scan_mark_seen(frames, depth)
+                        if valid and keyword == 7 and indent == 4 and not started:
+                            valid = comp_require(output, source, tokens, count, positions, width, function_start, symbols, types, ids, matrix, size)
+                        elif valid and keyword == 8 and indent == 4 and not started:
+                            valid = width >= 4 and (result_kind == 1 or result_kind == 6)
+                        elif valid and keyword == 10 and indent == 4 and not started:
+                            valid = metric_id > 0 and term_enter(matrix, size, metric_id, size - 1)
+                            started = True
+                        elif valid and keyword == 2 and width >= 3 and scalar_range_punct(source, count, positions, width - 1, 58):
+                            started = True
+                            valid = comp_expr(-1, source, tokens, count, positions, 1, width - 1, function_start, symbols, types, ids, matrix, size, value)
+                            if valid:
+                                valid = value[0] == 2
+                            if valid and output >= 0:
+                                valid = file_write_str(output, "if (") and comp_expr(output, source, tokens, count, positions, 1, width - 1, function_start, symbols, types, ids, matrix, size, value) and file_write_str(output, ") { ")
+                            if valid:
+                                valid = scan_frame_open(frames, depth, indent, first, 2, reachable) and comp_open_condition(source, tokens, count, positions, width, symbols, types, ids, matrix, remaining, frames, depth, size, reachable)
+                                reachable = scan_frame_get(frames, depth, 6) == 1
+                            if valid and depth >= 0 and depth < 16:
+                                depth += 1
+                            elif valid:
+                                valid = False
+                        elif valid and keyword == 5 and width >= 3 and scalar_range_punct(source, count, positions, width - 1, 58):
+                            started = True
+                            valid = scan_frame_open(frames, depth, indent, first, 5, reachable)
+                            if valid:
+                                skip = comp_while_open(output, source, tokens, count, records, rows, row, indent, positions, width, function_start, body, depth, frames, meta, remaining, symbols, types, ids, next_id, matrix, size, reachable)
+                                valid = skip >= 0
+                            if valid and depth >= 0 and depth < 16:
+                                depth += 1
+                            elif valid:
+                                valid = False
+                        elif valid and keyword == 6:
+                            started = True
+                            valid = scan_frame_open(frames, depth, indent, first, 6, reachable) and scan_matrix_save(remaining, depth, matrix, size)
+                            if valid:
+                                valid = comp_for(output, source, tokens, count, positions, width, function_start, body, depth, frames, symbols, types, ids, next_id, matrix, size)
+                            if valid and depth >= 0 and depth < 16:
+                                depth += 1
+                            elif valid:
+                                valid = False
+                        elif valid and keyword == 14:
+                            started = True
+                            valid = width == 1 and (output < 0 or file_write_str(output, "; "))
+                        elif valid and keyword == 1:
+                            started = True
+                            valid = comp_post(source, tokens, count, records, rows, positions, function_start, body, result_kind, width, symbols, types, ids, next_id, matrix, size)
+                            if valid:
+                                # Reload the return statement after checking contracts.
+                                width = lookahead_collect(source, tokens, count, first, last, positions)
+                                valid = comp_return(output, source, tokens, count, positions, width, function_start, result_kind, symbols, types, ids, matrix, size, owners)
+                            reachable = False
+                            if depth == 0:
+                                terminal = valid
+                        elif valid and keyword == 0:
+                            started = True
+                            if width >= 2 and scalar_range_punct(source, count, positions, 1, 58):
+                                valid = comp_local(output, source, tokens, count, positions, width, function_start, depth, symbols, types, ids, next_id, matrix, size, owners)
+                            elif comp_free_word(source, count, typed_position(positions, 0)):
+                                if comp_pure(tokens, count, function_start):
+                                    valid = False
+                                else:
+                                    valid = comp_free(output, source, tokens, count, positions, width, depth, symbols, types, owners)
+                            else:
+                                has_assign: bool = False
+                                for p in range(1, 64):
+                                    if p < width and scalar_range_punct(source, count, positions, p, 61):
+                                        has_assign = True
+                                if has_assign:
+                                    valid = comp_assignment(output, source, tokens, count, positions, width, function_start, body, depth, frames, symbols, types, ids, matrix, size)
+                                else:
+                                    valid = comp_expr(-1, source, tokens, count, positions, 0, width, function_start, symbols, types, ids, matrix, size, value)
+                                    if valid and output >= 0:
+                                        valid = comp_expr(output, source, tokens, count, positions, 0, width, function_start, symbols, types, ids, matrix, size, value) and file_write_str(output, "; ")
+                        else:
+                            valid = False
+    for pop in range(0, 16):
+        if depth > 0 and depth <= 16 and valid:
+            top: i64 = depth - 1
+            if scan_frame_get(frames, top, 5) != 1:
+                valid = False
+            elif scan_frame_get(frames, top, 2) == 5:
+                path: i64 = comp_while_close(source, tokens, count, records, top, scan_frame_get(frames, top, 0), positions, function_start, body, meta, remaining, symbols, types, ids, matrix, size, reachable)
+                if path < 0:
+                    valid = False
+                else:
+                    reachable = path == 1 and scan_frame_get(frames, top, 3) == 1
+            elif scan_frame_get(frames, top, 2) == 6:
+                valid = scan_loop_exit(frames, top, remaining, matrix, size, symbols, types, ids, body, count)
+                reachable = scan_frame_get(frames, top, 3) == 1
+            else:
+                path: i64 = scan_frame_finish(frames, top, reachable, matrix, remaining, exits, size, scratch)
+                if path < 0:
+                    valid = False
+                else:
+                    reachable = path == 1
+            range_clear_loop(symbols, types, scan_frame_get(frames, top, 1), count)
+            if valid:
+                if scan_frame_get(frames, top, 2) == 6 and output >= 0:
+                    valid = file_write_str(output, "} } ")
+                else:
+                    valid = range_close_block(output)
+            depth -= 1
+    if valid and reachable and result_kind == 6:
+        valid = comp_post(source, tokens, count, records, rows, positions, function_start, body, result_kind, 1, symbols, types, ids, next_id, matrix, size)
+    valid = valid and depth == 0 and comp_no_live(owners, count) and (terminal or (result_kind == 6 and reachable) or not reachable)
+    free_slice(value)
+    free_slice(scratch)
+    free_slice(exits)
+    free_slice(remaining)
+    free_slice(meta)
+    free_slice(frames)
+    free_slice(positions)
+    free_slice(records)
+    return valid
+
+def comp_pass(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    if range_decorated(source, count, start):
+        if start >= 1000000 or scan_byte(tokens, count, start + 1) != -4:
+            return False
+    header: mut slice[i64] = alloc_i64(517)
+    symbols: mut slice[i64] = alloc_i64(count)
+    types: mut slice[i64] = alloc_i64(count)
+    ids: mut slice[i64] = alloc_i64(count)
+    owners: mut slice[i64] = alloc_i64(count)
+    next_id: mut slice[i64] = alloc_i64(1)
+    matrix: mut slice[i64] = alloc_i64(1024)
+    size: i64 = 32
+    slice_ir_set(next_id, 0, 1)
+    valid: bool = dbm_init(matrix, size) and parse_signature(source, tokens, count, start, header)
+    result_kind: i64 = 0
+    if valid:
+        result_kind = comp_kind(source, count, header[3], header[4])
+        valid = (result_kind == 1 or result_kind == 2 or result_kind == 3 or result_kind == 6 or result_kind == 7 or result_kind >= 16) and typed_binding_safe(source, count, header[0])
+    for p in range(0, 128):
+        if valid and p < header[2]:
+            slot: i64 = 5 + p * 4
+            if slot < 0 or slot > len(header) - 4:
+                valid = False
+            else:
+                kind: i64 = comp_kind(source, count, header[slot + 2], header[slot + 3])
+                valid = comp_bind(source, tokens, count, header[slot], kind, symbols, types, ids, next_id, matrix, size) > 0
+    body: i64 = -1
+    colon: bool = False
+    if valid:
+        for i in range(0, count):
+            if i >= header[4] and i < until and body < 0 and i >= 0 and i < len(source) and i < len(tokens):
+                if tokens[i] > 0:
+                    if colon or source[i] != 58:
+                        valid = False
+                    colon = True
+                if source[i] == 10:
+                    if colon:
+                        body = i + 1
+                    else:
+                        valid = False
+        if body < 0 or body >= until:
+            valid = False
+    metric_id: i64 = -1
+    if valid:
+        metric: i64 = term_metric_slot(source, tokens, count, header, until)
+        if metric < -1:
+            valid = False
+        elif metric >= 0 and metric < 128:
+            slot: i64 = 5 + metric * 4
+            if slot < 0 or slot >= len(header):
+                valid = False
+            else:
+                metric_id = slice_ir_get(ids, header[slot])
+                valid = metric_id > 0 and metric_id < size - 1
+        elif metric >= 0:
+            valid = False
+    if valid and output >= 0:
+        valid = write_signature(output, source, tokens, count, header) and file_write_str(output, " { ")
+        for p in range(0, 128):
+            if valid and p < header[2]:
+                slot: i64 = 5 + p * 4
+                if slot >= 0 and slot < len(header) - 3:
+                    kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
+                    if kind == 4 or kind == 5 or kind == 8 or kind == 9:
+                        valid = file_write_str(output, "if (") and range_emit_len(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
+                else:
+                    valid = False
+    if valid:
+        valid = comp_body(output, source, tokens, count, start, body, until, result_kind, metric_id, symbols, types, ids, next_id, matrix, size, owners)
+    if valid and output >= 0:
+        valid = file_write_str(output, "}\n")
+    free_slice(matrix)
+    free_slice(next_id)
+    free_slice(owners)
+    free_slice(ids)
+    free_slice(types)
+    free_slice(symbols)
+    free_slice(header)
+    return valid
+
+def process_composed(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if not comp_pass(-1, source, tokens, count, start, until):
+        return False
+    return output < 0 or comp_pass(output, source, tokens, count, start, until)

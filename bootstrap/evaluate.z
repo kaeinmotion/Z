@@ -1,0 +1,246 @@
+import "postfix.z"
+import "interval.z"
+
+def resolve_symbol(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, symbols: slice[i64], lower: slice[i64], upper: slice[i64], bounds: mut slice[i64]) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or count > len(symbols) or count > len(lower) or count > len(upper) or len(bounds) < 2:
+        return False
+    if pos < 0 or pos >= count:
+        return False
+    size: i64 = token_length(source, count, pos)
+    found: bool = False
+    for candidate in range(0, count):
+        if symbols[candidate] > candidate:
+            end: i64 = symbols[candidate]
+            if end > count or end > 1000000 or candidate < 0 or candidate > 1000000:
+                return False
+            if end >= candidate and end <= 1000000 and candidate >= 0 and candidate <= 1000000:
+                if tokens[candidate] != 1 or end - candidate != size or token_length(source, count, candidate) != size:
+                    continue
+                equal: bool = True
+                offset: i64 = 0
+                for i in range(0, count):
+                    if i >= candidate and i < end:
+                        if offset >= 0 and offset <= 1000000 and pos >= 0 and pos <= 1000000 and offset < count - pos:
+                            target: i64 = pos + offset
+                            if target >= 0 and target < len(source):
+                                if source[i] != source[target]:
+                                    equal = False
+                            else:
+                                equal = False
+                            if offset < count:
+                                offset += 1
+                        else:
+                            equal = False
+                if equal:
+                    unknown: bool = lower[candidate] == -1000000001 and upper[candidate] == 1000000001
+                    if found or (not unknown and (lower[candidate] < -1000000000 or upper[candidate] > 1000000000 or lower[candidate] > upper[candidate])):
+                        return False
+                    bounds[0] = lower[candidate]
+                    bounds[1] = upper[candidate]
+                    found = True
+    return found
+
+# Result stores lower bound, upper bound and type (1 integer, 2 boolean).
+def evaluate_nodes(source: slice[i64], tokens: slice[i64], count: i64, nodes: slice[i64], node_count: i64, symbols: slice[i64], lower: slice[i64], upper: slice[i64], result: mut slice[i64], stack: mut slice[i64], bounds: mut slice[i64]) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or node_count < 1 or node_count > 1000000 or node_count > len(nodes):
+        return False
+    if len(result) < 3 or len(stack) < node_count * 3 or len(bounds) < 2:
+        return False
+    depth: i64 = 0
+    for index in range(0, node_count):
+        node: i64 = nodes[index]
+        if node > 0:
+            pos: i64 = node - 1
+            value: i64 = 0
+            kind: i64 = 1
+            if pos < 0 or pos >= count:
+                return False
+            if tokens[pos] == 2:
+                size: i64 = token_length(source, count, pos)
+                if size > 9 or size < 1 or (size > 1 and source[pos] == 48):
+                    return False
+                if pos > count - size:
+                    return False
+                for digit in range(0, count):
+                    if digit >= pos and digit - pos < size:
+                        if source[digit] < 48 or source[digit] > 57:
+                            return False
+                        number: i64 = source[digit]
+                        if number >= 48 and number <= 57 and value >= 0 and value <= 99999999:
+                            value = value * 10 + (number - 48)
+                        else:
+                            return False
+            elif tokens[pos] == 1:
+                size: i64 = token_length(source, count, pos)
+                if size == 4 and pos <= count - 4:
+                    if source[pos] == 84 and source[pos + 1] == 114 and source[pos + 2] == 117 and source[pos + 3] == 101:
+                        kind = 2
+                        value = 1
+                elif size == 5 and pos <= count - 5:
+                    if source[pos] == 70 and source[pos + 1] == 97 and source[pos + 2] == 108 and source[pos + 3] == 115 and source[pos + 4] == 101:
+                        kind = 2
+                if kind == 1:
+                    if not resolve_symbol(source, tokens, count, pos, symbols, lower, upper, bounds):
+                        return False
+                    value = bounds[0]
+            else:
+                return False
+            if depth < 0 or depth >= node_count:
+                return False
+            if depth >= 0 and depth < len(stack) // 3:
+                offset: i64 = depth * 3
+                if offset >= 0 and offset < len(stack) - 2:
+                    stack[offset] = value
+                    stack[offset + 1] = value
+                    if kind == 1 and tokens[pos] == 1:
+                        stack[offset + 1] = bounds[1]
+                    stack[offset + 2] = kind
+                else:
+                    return False
+                depth += 1
+            else:
+                return False
+        else:
+            unary: bool = node == -14 or node == -15 or node == -16
+            if depth < 1 or depth > node_count or (not unary and depth < 2):
+                return False
+            right: i64 = depth - 1
+            if right < 0 or right >= len(stack) // 3:
+                return False
+            if right < 0 or right > 1000000 or right * 3 >= len(stack) - 2:
+                return False
+            right_offset: i64 = right * 3
+            if right_offset < 0 or right_offset >= len(stack) - 2:
+                return False
+            low: i64 = stack[right_offset]
+            high: i64 = stack[right_offset + 1]
+            kind: i64 = stack[right_offset + 2]
+            unknown_right: bool = low == -1000000001 and high == 1000000001
+            if not unknown_right and (low < -1000000000 or high > 1000000000 or low > high):
+                return False
+            if unary:
+                if node == -14:
+                    if kind != 2 or low < 0 or high > 1:
+                        return False
+                    if low >= 0 and low <= 1 and high >= 0 and high <= 1:
+                        bounds[0] = 1 - high
+                        bounds[1] = 1 - low
+                    else:
+                        return False
+                else:
+                    if kind != 1:
+                        return False
+                    if unknown_right and node == -15:
+                        return False
+                    bounds[0] = low
+                    bounds[1] = high
+                    if node == -15:
+                        if low >= -1000000000 and low <= 1000000000 and high >= -1000000000 and high <= 1000000000:
+                            bounds[0] = -high
+                            bounds[1] = -low
+                        else:
+                            return False
+                stack[right_offset] = bounds[0]
+                stack[right_offset + 1] = bounds[1]
+            else:
+                left: i64 = right - 1
+                if left < 0 or left >= len(stack) // 3:
+                    return False
+                left_offset: i64 = left * 3
+                if left_offset < 0 or left_offset >= len(stack) - 2:
+                    return False
+                a: i64 = stack[left_offset]
+                b: i64 = stack[left_offset + 1]
+                left_kind: i64 = stack[left_offset + 2]
+                unknown_left: bool = a == -1000000001 and b == 1000000001
+                if (unknown_left or unknown_right) and not (node <= -6 and node >= -11):
+                    return False
+                if node <= -1 and node >= -5:
+                    if kind != 1 or left_kind != 1:
+                        return False
+                    op: i64 = 43
+                    if node == -2:
+                        op = 45
+                    elif node == -3:
+                        op = 42
+                    elif node == -4:
+                        op = 47
+                    elif node == -5:
+                        op = 37
+                    if not interval_binary(op, a, b, low, high, bounds):
+                        return False
+                elif node <= -6 and node >= -11:
+                    if kind != 1 or left_kind != 1:
+                        return False
+                    certain: bool = False
+                    impossible: bool = False
+                    if node == -6:
+                        certain = b < low
+                        impossible = a >= high
+                    elif node == -7:
+                        certain = b <= low
+                        impossible = a > high
+                    elif node == -8:
+                        certain = a > high
+                        impossible = b <= low
+                    elif node == -9:
+                        certain = a >= high
+                        impossible = b < low
+                    elif node == -10:
+                        certain = a == b and a == low and low == high
+                        impossible = b < low or high < a
+                    else:
+                        certain = b < low or high < a
+                        impossible = a == b and a == low and low == high
+                    bounds[0] = 0
+                    bounds[1] = 1
+                    if certain:
+                        bounds[0] = 1
+                    if impossible:
+                        bounds[1] = 0
+                    kind = 2
+                elif node == -12 or node == -13:
+                    if kind != 2 or left_kind != 2 or a < 0 or b > 1 or low < 0 or high > 1:
+                        return False
+                    if node == -12:
+                        if a >= 0 and a <= 1 and b >= 0 and b <= 1 and low >= 0 and low <= 1 and high >= 0 and high <= 1:
+                            bounds[0] = a * low
+                            bounds[1] = b * high
+                        else:
+                            return False
+                    else:
+                        bounds[0] = a
+                        if low > a:
+                            bounds[0] = low
+                        bounds[1] = b
+                        if high > b:
+                            bounds[1] = high
+                    kind = 2
+                else:
+                    return False
+                stack[left_offset] = bounds[0]
+                stack[left_offset + 1] = bounds[1]
+                stack[left_offset + 2] = kind
+                depth -= 1
+    if depth != 1 or len(result) < 3 or len(stack) < 3:
+        return False
+    result[0] = stack[0]
+    result[1] = stack[1]
+    result[2] = stack[2]
+    return True
+
+def evaluate_postfix_symbols(source: slice[i64], tokens: slice[i64], count: i64, nodes: slice[i64], node_count: i64, symbols: slice[i64], lower: slice[i64], upper: slice[i64], result: mut slice[i64]) -> bool:
+    if node_count < 1 or node_count > 1000000:
+        return False
+    stack: mut slice[i64] = alloc_i64(node_count * 3)
+    bounds: mut slice[i64] = alloc_i64(2)
+    valid: bool = evaluate_nodes(source, tokens, count, nodes, node_count, symbols, lower, upper, result, stack, bounds)
+    free_slice(bounds)
+    free_slice(stack)
+    return valid
+
+def evaluate_postfix(source: slice[i64], tokens: slice[i64], count: i64, nodes: slice[i64], node_count: i64, result: mut slice[i64]) -> bool:
+    empty: mut slice[i64] = alloc_i64(0)
+    valid: bool = evaluate_postfix_symbols(source, tokens, count, nodes, node_count, empty, empty, empty, result)
+    free_slice(empty)
+    return valid

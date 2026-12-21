@@ -1,0 +1,24 @@
+import "../bootstrap/statements.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(8)
+    spans: mut slice[i64] = alloc_i64(6)
+    source[0] = 120
+    source[1] = 58
+    source[2] = 32
+    source[3] = 105
+    source[4] = 54
+    source[5] = 52
+    source[6] = 61
+    source[7] = 49
+    valid: bool = parse_declaration_line(source, 8, 0, spans)
+    if valid:
+        print(spans[0])
+        print(spans[1])
+        print(spans[2])
+        print(spans[3])
+        print(spans[4])
+        print(spans[5])
+    free_slice(spans)
+    free_slice(source)
+    return 0

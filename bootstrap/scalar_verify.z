@@ -1,0 +1,249 @@
+import "scalar_body.z"
+import "scalar_symbols.z"
+import "evaluate.z"
+import "signature.z"
+
+# Verify an expression against the current scalar environment.
+def verify_scalar_expr(source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64, symbols: slice[i64], lower: slice[i64], upper: slice[i64], types: slice[i64], nodes: mut slice[i64], result: mut slice[i64]) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or start < 0 or start >= end or end > count:
+        return False
+    # Use the emitter's supported grammar as well as the interval evaluator.
+    # In particular, logical words, booleans and division need distinct C
+    # translation and are deliberately excluded for now.
+    if not scalar_expression(source, tokens, count, start, end):
+        return False
+    if count > len(types) or count > len(symbols):
+        return False
+    for cursor in range(0, count):
+        if cursor >= start and cursor < end and tokens[cursor] == 1:
+            slot: i64 = scalar_lookup(source, tokens, count, cursor, symbols)
+            if slot >= 0:
+                if scan_at(types, count, slot) != 1:
+                    return False
+    size: i64 = compile_postfix(source, tokens, count, start, end, nodes)
+    return evaluate_postfix_symbols(source, tokens, count, nodes, size, symbols, lower, upper, result)
+
+def verify_scalar_assignment(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, kind: i64, depth: i64, symbols: mut slice[i64], lower: mut slice[i64], upper: mut slice[i64], types: mut slice[i64], depths: mut slice[i64], nodes: mut slice[i64], result: mut slice[i64]) -> bool:
+    if len(result) < 3:
+        return False
+    if count < 0 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > count:
+        return False
+    if scan_at(tokens, count, first) != 1:
+        return False
+    if scalar_reserved(source, count, first):
+        return False
+    name_end: i64 = scalar_end(source, count, first)
+    separator: i64 = scalar_next(tokens, count, name_end)
+    typ: i64 = 0
+    if kind == 15:
+        if scan_at(source, count, separator) != 58:
+            return False
+        type_pos: i64 = scalar_next(tokens, count, scalar_end(source, count, separator))
+        if type_pos < 0 or type_pos >= count:
+            return False
+        word: i64 = signature_word(source, count, type_pos)
+        if word == 1:
+            typ = 1
+        elif word == 6:
+            typ = 2
+        else:
+            return False
+        separator = scalar_next(tokens, count, scalar_end(source, count, type_pos))
+    if separator < 0 or separator >= last or scan_at(source, count, separator) != 61:
+        return False
+    expr: i64 = scalar_next(tokens, count, scalar_end(source, count, separator))
+    if expr < 0 or expr >= last:
+        return False
+    if not verify_scalar_expr(source, tokens, count, expr, last, symbols, lower, upper, types, nodes, result):
+        return False
+    if kind == 15:
+        if result[2] != typ:
+            return False
+        return scalar_declare(source, tokens, count, first, depth, typ, result[0], result[1], symbols, lower, upper, types, depths)
+    slot: i64 = scalar_lookup(source, tokens, count, first, symbols)
+    if slot < 0 or slot >= count:
+        return False
+    # Branch-local updates may not change an enclosing environment.
+    if scan_at(depths, count, slot) != depth:
+        return False
+    return scalar_assign(slot, result[2], result[0], result[1], symbols, lower, upper, types)
+
+def close_scalar_frames(depth: i64, current: i64, frames: mut slice[i64], chains: mut slice[i64], returns: mut slice[i64], symbols: mut slice[i64], depths: slice[i64]) -> bool:
+    if depth < 0 or current < depth or current > 64 or len(frames) < 65 or len(chains) < 65 or len(returns) < 65:
+        return False
+    child: i64 = current
+    while child > depth:
+        invariant child >= 0 and child <= 64
+        decreases child
+        if child > 0 and child <= 64:
+            parent: i64 = child - 1
+            if parent >= 0 and parent < len(frames) and child < len(returns):
+                if frames[parent] == 2 or frames[parent] == 3 or frames[parent] == 4:
+                    if returns[child] == 0:
+                        chains[parent] = 0
+                    if frames[parent] == 4 and chains[parent] == 1:
+                        returns[parent] = 1
+                if not scalar_leave_scope(child, symbols, depths):
+                    return False
+            else:
+                return False
+            child -= 1
+        else:
+            return False
+    return True
+
+def verify_scalar_records(source: slice[i64], tokens: slice[i64], count: i64, header: slice[i64], start: i64, end: i64, symbols: mut slice[i64], lower: mut slice[i64], upper: mut slice[i64], types: mut slice[i64], depths: mut slice[i64], nodes: mut slice[i64], result: mut slice[i64], records: mut slice[i64], frames: mut slice[i64], chains: mut slice[i64], returns: mut slice[i64]) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or len(header) < 13 or len(result) < 3:
+        return False
+    if len(symbols) < count or len(lower) < count or len(upper) < count or len(types) < count or len(depths) < count or len(nodes) < count:
+        return False
+    if len(frames) < 65 or len(chains) < 65 or len(returns) < 65:
+        return False
+    if header[2] < 0 or header[2] > 2 or header[3] < 0 or header[3] >= count:
+        return False
+    expected: i64 = 0
+    word: i64 = signature_word(source, count, header[3])
+    if word == 1:
+        expected = 1
+    elif word == 6:
+        expected = 2
+    else:
+        return False
+    for param in range(0, 2):
+        if param < header[2]:
+            slot: i64 = 5 + param * 4
+            if slot >= 0 and slot < len(header) - 3:
+                name: i64 = header[slot]
+                typ: i64 = header[slot + 2]
+                if name < 0 or name >= count or typ < 0 or typ >= count:
+                    return False
+                if scalar_reserved(source, count, name):
+                    return False
+                pword: i64 = signature_word(source, count, typ)
+                if pword == 1:
+                    if not scalar_declare(source, tokens, count, name, 0, 1, -1000000001, 1000000001, symbols, lower, upper, types, depths):
+                        return False
+                elif pword == 6:
+                    if not scalar_declare(source, tokens, count, name, 0, 2, 0, 1, symbols, lower, upper, types, depths):
+                        return False
+                else:
+                    return False
+            else:
+                return False
+    lines: i64 = scan_statements(source, tokens, count, start, end, records)
+    if lines <= 0 or lines > 1024:
+        return False
+    base: i64 = -1
+    current: i64 = 0
+    pending: bool = False
+    for line in range(0, 1024):
+        if line < lines:
+            slot: i64 = line * 4
+            kind: i64 = scan_at(records, len(records), slot)
+            indent: i64 = scan_at(records, len(records), slot + 1)
+            first: i64 = scan_at(records, len(records), slot + 2)
+            last: i64 = scan_at(records, len(records), slot + 3)
+            if base < 0:
+                base = indent
+            if base < 0 or base > 1000000 or indent < base or indent > 1000000:
+                return False
+            if indent - base > 256 or (indent - base) % 4 != 0:
+                return False
+            depth: i64 = (indent - base) // 4
+            if depth < 0 or depth >= 65 or current < 0 or current >= 65:
+                return False
+            if pending:
+                if depth != current + 1:
+                    return False
+                pending = False
+                if depth >= 0 and depth < len(returns):
+                    returns[depth] = 0
+                    frames[depth] = 0
+                    chains[depth] = 0
+                else:
+                    return False
+            elif depth > current:
+                return False
+            if depth < current:
+                if not close_scalar_frames(depth, current, frames, chains, returns, symbols, depths):
+                    return False
+            current = depth
+            if depth < 0 or depth >= len(returns) or depth >= len(frames) or depth >= len(chains):
+                return False
+            if returns[depth] != 0:
+                return False
+            if kind == 1 or kind == 2 or kind == 3 or kind == 4 or kind == 15 or kind == 16:
+                if first < 0 or first >= last or last > count:
+                    return False
+                if kind == 15 or kind == 16:
+                    if not verify_scalar_assignment(source, tokens, count, first, last, kind, depth, symbols, lower, upper, types, depths, nodes, result):
+                        return False
+                    frames[depth] = kind
+                elif kind == 1:
+                    expr: i64 = scalar_end(source, count, first)
+                    if expr < 0 or expr >= last:
+                        return False
+                    if not verify_scalar_expr(source, tokens, count, expr, last, symbols, lower, upper, types, nodes, result):
+                        return False
+                    if result[2] != expected:
+                        return False
+                    returns[depth] = 1
+                    frames[depth] = kind
+                else:
+                    if last <= 0 or scan_at(source, count, last - 1) != 58:
+                        return False
+                    expr: i64 = scalar_end(source, count, first)
+                    if kind == 4:
+                        if scalar_next(tokens, count, expr) != last - 1 or (frames[depth] != 2 and frames[depth] != 3):
+                            return False
+                    else:
+                        if expr < 0 or expr >= last - 1:
+                            return False
+                        if not verify_scalar_expr(source, tokens, count, expr, last - 1, symbols, lower, upper, types, nodes, result):
+                            return False
+                        if result[2] != 2:
+                            return False
+                        if kind == 3 and frames[depth] != 2 and frames[depth] != 3:
+                            return False
+                    if kind == 2:
+                        chains[depth] = 1
+                    frames[depth] = kind
+                    pending = True
+            else:
+                return False
+    if pending:
+        return False
+    if current > 0:
+        if not close_scalar_frames(0, current, frames, chains, returns, symbols, depths):
+            return False
+    return scan_at(returns, len(returns), 0) == 1
+
+# Verify a complete body for scalar i64/bool functions with up to two parameters.
+# Loops, contracts and writes to enclosing scopes are conservatively rejected.
+def verify_scalar_body(source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64, header: slice[i64]) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    symbols: mut slice[i64] = alloc_i64(count)
+    lower: mut slice[i64] = alloc_i64(count)
+    upper: mut slice[i64] = alloc_i64(count)
+    types: mut slice[i64] = alloc_i64(count)
+    depths: mut slice[i64] = alloc_i64(count)
+    nodes: mut slice[i64] = alloc_i64(count)
+    result: mut slice[i64] = alloc_i64(3)
+    records: mut slice[i64] = alloc_i64(4096)
+    frames: mut slice[i64] = alloc_i64(65)
+    chains: mut slice[i64] = alloc_i64(65)
+    returns: mut slice[i64] = alloc_i64(65)
+    valid: bool = verify_scalar_records(source, tokens, count, header, start, end, symbols, lower, upper, types, depths, nodes, result, records, frames, chains, returns)
+    free_slice(returns)
+    free_slice(chains)
+    free_slice(frames)
+    free_slice(records)
+    free_slice(result)
+    free_slice(nodes)
+    free_slice(depths)
+    free_slice(types)
+    free_slice(upper)
+    free_slice(lower)
+    free_slice(symbols)
+    return valid

@@ -1,0 +1,33 @@
+import "locals.z"
+
+# Locate a single-line return expression. Its syntax and types are checked separately.
+def locate_return_expression(source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64, body: mut slice[i64]) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or len(body) < 2:
+        return False
+    if start < 0 or start > until or until > count:
+        return False
+    body[0] = -1
+    body[1] = -1
+    state: i64 = 0
+    for cursor in range(0, count):
+        if cursor >= start and cursor < until and cursor >= 0 and cursor < len(source) and cursor < len(tokens):
+            if state == 0 and tokens[cursor] == 1:
+                end: i64 = token_end(source, count, cursor)
+                if is_return_word(source, count, cursor, end):
+                    state = 1
+            elif state == 1 or state == 2:
+                if source[cursor] == 10:
+                    if state == 2:
+                        return True
+                    return False
+                if tokens[cursor] > 0:
+                    if state == 1:
+                        body[0] = cursor
+                        state = 2
+                    if tokens[cursor] == 1 or tokens[cursor] == 2:
+                        body[1] = token_end(source, count, cursor)
+                    elif cursor < 1000000:
+                        body[1] = cursor + 1
+                    else:
+                        return False
+    return state == 2

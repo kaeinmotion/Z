@@ -1,0 +1,7 @@
+def main() -> i64:
+    value: i64 = 20
+    if value < 42:
+        value = value + 22
+    else:
+        value = 0
+    return value

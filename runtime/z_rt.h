@@ -10,17 +10,38 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static int z_process_argc;
+static char **z_process_argv;
+
+static inline void z_set_args(int argc, char **argv) {
+    z_process_argc = argc;
+    z_process_argv = argv;
+}
+
+static inline int64_t z_arg_count(void) {
+    return z_process_argc;
+}
+
+static inline const char *z_arg_at(int64_t index) {
+    if (index < 0 || index >= z_process_argc || !z_process_argv) return "";
+    return z_process_argv[index];
+}
 
 /* Byte-oriented file access for self-hosted tools. Handles are checked slots. */
-#define Z_FILE_SLOTS 64
+#define Z_FILE_SLOTS 256
 static FILE *z_file_slots[Z_FILE_SLOTS];
+static char z_file_paths[Z_FILE_SLOTS][4096];
 
-static inline int64_t z_file_open(const char *path) {
-    FILE *file = fopen(path, "rb");
+static inline int64_t z_file_temp(void) {
+    FILE *file = tmpfile();
     if (!file) return -1;
     for (int64_t i = 0; i < Z_FILE_SLOTS; i++) {
         if (!z_file_slots[i]) {
             z_file_slots[i] = file;
+            z_file_paths[i][0] = '\0';
             return i;
         }
     }
@@ -28,16 +49,70 @@ static inline int64_t z_file_open(const char *path) {
     return -1;
 }
 
-static inline int64_t z_file_create(const char *path) {
-    FILE *file = fopen(path, "wb");
+static inline int64_t z_file_open(const char *path) {
+    if (!path || strlen(path) >= sizeof(z_file_paths[0])) return -1;
+    FILE *file = fopen(path, "rb");
     if (!file) return -1;
     for (int64_t i = 0; i < Z_FILE_SLOTS; i++) {
         if (!z_file_slots[i]) {
             z_file_slots[i] = file;
+            strcpy(z_file_paths[i], path);
             return i;
         }
     }
     fclose(file);
+    return -1;
+}
+
+static inline int64_t z_file_open_import(const char *base, const int64_t *source,
+                                         int64_t length, int64_t start, int64_t end) {
+    char path[4096];
+    if (!base || !source || start < 0 || end <= start || end > length) return -1;
+    const char *slash = strrchr(base, '/');
+    size_t prefix = slash ? (size_t)(slash - base + 1) : 0;
+    if (source[start] == '/') prefix = 0;
+    if (prefix >= sizeof(path) || (uint64_t)(end - start) >= sizeof(path) - prefix) return -1;
+    memcpy(path, base, prefix);
+    for (int64_t i = start; i < end; i++) {
+        if (source[i] <= 0 || source[i] > 255) return -1;
+        path[prefix++] = (char)source[i];
+    }
+    path[prefix] = '\0';
+    return z_file_open(path);
+}
+
+static inline int64_t z_file_open_child(int64_t handle, const int64_t *source,
+                                       int64_t length, int64_t start, int64_t end) {
+    if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle] ||
+        !z_file_paths[handle][0]) return -1;
+    return z_file_open_import(z_file_paths[handle], source, length, start, end);
+}
+
+static inline bool z_file_rewind(int64_t handle) {
+    return handle >= 0 && handle < Z_FILE_SLOTS && z_file_slots[handle] &&
+           fseek(z_file_slots[handle], 0, SEEK_SET) == 0;
+}
+
+static inline bool z_file_same(int64_t first, int64_t second) {
+    struct stat a, b;
+    return first >= 0 && first < Z_FILE_SLOTS && second >= 0 && second < Z_FILE_SLOTS &&
+           z_file_slots[first] && z_file_slots[second] &&
+           fstat(fileno(z_file_slots[first]), &a) == 0 &&
+           fstat(fileno(z_file_slots[second]), &b) == 0 &&
+           a.st_dev == b.st_dev && a.st_ino == b.st_ino;
+}
+
+static inline int64_t z_file_create(const char *path) {
+    if (!path) return -1;
+    for (int64_t i = 0; i < Z_FILE_SLOTS; i++) {
+        if (!z_file_slots[i]) {
+            FILE *file = fopen(path, "wb");
+            if (!file) return -1;
+            z_file_slots[i] = file;
+            z_file_paths[i][0] = '\0';
+            return i;
+        }
+    }
     return -1;
 }
 
@@ -62,6 +137,7 @@ static inline void z_file_close(int64_t handle) {
     if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle]) return;
     fclose(z_file_slots[handle]);
     z_file_slots[handle] = NULL;
+    z_file_paths[handle][0] = '\0';
 }
 
 #if defined(__clang__) || defined(__GNUC__)

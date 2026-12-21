@@ -1,0 +1,44 @@
+def unsafe_read(data: slice[i64]) -> i64:
+    return data[0]
+
+def unsafe_index(data: slice[i64]) -> i64:
+    if len(data) > 0:
+        return data[1]
+    return 0
+
+def readonly(data: slice[i64]) -> i64:
+    if len(data) > 0:
+        data[0] = 4
+    return 0
+
+def bad_guard(data: slice[i64]) -> i64:
+    if len(data) != 01:
+        return data[0]
+    return 0
+
+def wrong_branch(data: slice[i64]) -> i64:
+    if len(data) > 0:
+        return 0
+    else:
+        return data[0]
+    return 0
+
+def unsafe_value(data: mut slice[i64], value: i64) -> i64:
+    if len(data) > 0:
+        data[0] = value + 1
+    return 0
+
+def abi_collision(data: slice[i64]) -> i64:
+    data_ptr: i64 = 1
+    return data_ptr
+
+def branch_assignment(value: i64) -> i64:
+    if value > 0:
+        value = 1
+    return value
+
+@pure
+def pure_mutable(data: mut slice[i64]) -> i64:
+    if len(data) > 0:
+        data[0] = 1
+    return 0

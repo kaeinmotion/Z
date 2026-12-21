@@ -1,0 +1,19 @@
+import "../bootstrap/nested_structured.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(4096)
+    tokens: mut slice[i64] = alloc_i64(4096)
+    count: i64 = read_prefix("tests/bootstrap_nested_bad_input.z", source)
+    lex_bytes(source, count, tokens)
+    handle: i64 = file_create("tests/bin/bootstrap-nested_bad.c")
+    start: i64 = 0
+    for i in range(1, count):
+        if i >= 0 and i < count and tokens[i] == 1 and typed_def(source, count, i):
+            print(process_nested_structured(handle, source, tokens, count, start, i))
+            start = i
+    print(process_nested_structured(handle, source, tokens, count, start, count))
+    file_close(handle)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

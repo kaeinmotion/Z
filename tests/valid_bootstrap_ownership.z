@@ -1,0 +1,25 @@
+import "../bootstrap/ownership.z"
+
+def main() -> i64:
+    states: mut slice[i64] = alloc_i64(5)
+    ids: mut slice[i64] = alloc_i64(5)
+    depths: mut slice[i64] = alloc_i64(5)
+    print(ownership_allocate(0, 0, states, ids, depths))
+    print(ownership_borrow(0, 1, 1, False, states, ids, depths))
+    print(ownership_access(0, True, states, ids, depths))
+    print(ownership_borrow(0, 2, 1, True, states, ids, depths))
+    print(ownership_release(0, states, ids, depths))
+    print(ownership_scope_clean(1, states, depths))
+    print(ownership_release(1, states, ids, depths))
+    print(ownership_scope_clean(1, states, depths))
+    print(ownership_borrow(0, 2, 1, True, states, ids, depths))
+    print(ownership_access(0, False, states, ids, depths))
+    print(ownership_release(2, states, ids, depths))
+    print(ownership_release(0, states, ids, depths))
+    print(ownership_release(0, states, ids, depths))
+    print(ownership_access(0, False, states, ids, depths))
+    print(ownership_scope_clean(0, states, depths))
+    free_slice(depths)
+    free_slice(ids)
+    free_slice(states)
+    return 0

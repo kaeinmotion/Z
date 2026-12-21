@@ -1,0 +1,35 @@
+import "../bootstrap/scalar_body.z"
+import "../bootstrap/evaluate.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(512)
+    tokens: mut slice[i64] = alloc_i64(512)
+    nodes: mut slice[i64] = alloc_i64(512)
+    result: mut slice[i64] = alloc_i64(3)
+    count: i64 = read_prefix("tests/bootstrap_logic_cases.txt", source)
+    lex_bytes(source, count, tokens)
+    first: i64 = 0
+    for i in range(0, count):
+        if i >= 0 and i < len(source) and source[i] == 10:
+            valid: bool = False
+            if first >= 0 and first < i and i <= count:
+                valid = scalar_expression(source, tokens, count, first, i)
+                if valid:
+                    size: i64 = compile_postfix(source, tokens, count, first, i, nodes)
+                    valid = evaluate_postfix(source, tokens, count, nodes, size, result)
+                    if valid:
+                        valid = result[2] == 2
+            print(valid)
+            if first == 0 and valid:
+                handle: i64 = file_create("tests/bin/bootstrap-logic.c")
+                if handle >= 0:
+                    print(write_expression(handle, source, tokens, count, first, i))
+                    file_close(handle)
+            if i >= 0 and i < 1000000:
+                first = i + 1
+    free_slice(result)
+    free_slice(nodes)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

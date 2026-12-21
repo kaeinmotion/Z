@@ -1,0 +1,181 @@
+import "expression.z"
+
+# Postfix nodes use positive source offsets plus one for operands.
+# Negative values encode operators: -1 +, -2 -, -3 *, -4 /, -5 %,
+# -6 <, -7 <=, -8 >, -9 >=, -10 ==, -11 !=, -12 and, -13 or,
+# -14 not, -15 unary minus, -16 unary plus.
+@pure
+def postfix_precedence(op: i64) -> i64:
+    if op == -14:
+        return 3
+    if op == -15 or op == -16:
+        return 7
+    if op == -3 or op == -4 or op == -5:
+        return 6
+    if op == -1 or op == -2:
+        return 5
+    if op <= -6 and op >= -11:
+        return 4
+    if op == -12:
+        return 2
+    if op == -13:
+        return 1
+    return 0
+
+def compile_postfix(source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64, nodes: mut slice[i64]) -> i64:
+    requires count >= 0 and count <= len(source) and count <= len(tokens)
+    requires start >= 0 and start <= end and end <= count
+    stack: mut slice[i64] = alloc_i64(count)
+    depth: i64 = 0
+    written: i64 = 0
+    operand: bool = True
+    valid: bool = True
+    skip: i64 = 0
+    for i in range(0, count):
+        if i >= start and i < end and tokens[i] > 0 and valid:
+            b: i64 = source[i]
+            op: i64 = 0
+            if skip != 0:
+                expected: i64 = skip
+                skip = 0
+                if b != expected:
+                    valid = False
+            elif tokens[i] == 1 or tokens[i] == 2:
+                if expression_word(source, count, i, 1):
+                    if not operand:
+                        valid = False
+                    op = -14
+                elif expression_word(source, count, i, 2):
+                    if operand:
+                        valid = False
+                    op = -12
+                elif expression_word(source, count, i, 3):
+                    if operand:
+                        valid = False
+                    op = -13
+                else:
+                    if not operand or written < 0 or written >= len(nodes):
+                        valid = False
+                    elif i < 1000000:
+                        nodes[written] = i + 1
+                        written += 1
+                        operand = False
+                    else:
+                        valid = False
+            elif b == 40:
+                if operand and depth >= 0 and depth < len(stack):
+                    stack[depth] = 1
+                    depth += 1
+                else:
+                    valid = False
+            elif b == 41:
+                closed: bool = False
+                while depth > 0 and valid and not closed:
+                    if depth <= len(stack):
+                        depth -= 1
+                        if depth >= 0 and depth < len(stack):
+                            top: i64 = stack[depth]
+                            if top == 1:
+                                closed = True
+                            elif written >= 0 and written < len(nodes):
+                                nodes[written] = top
+                                written += 1
+                            else:
+                                valid = False
+                        else:
+                            valid = False
+                    else:
+                        valid = False
+                if not closed or operand:
+                    valid = False
+            elif b == 43:
+                if operand:
+                    op = -16
+                else:
+                    op = -1
+            elif b == 45:
+                if operand:
+                    op = -15
+                else:
+                    op = -2
+            elif b == 42:
+                op = -3
+            elif b == 47:
+                op = -4
+                if i < end - 1 and i < count - 1:
+                    if i >= 0 and i + 1 < len(source):
+                        if source[i + 1] == 47:
+                            skip = 47
+            elif b == 37:
+                op = -5
+            elif b == 60 or b == 62 or b == 61 or b == 33:
+                paired: bool = False
+                if i < end - 1 and i < count - 1:
+                    if i >= 0 and i + 1 < len(source):
+                        paired = source[i + 1] == 61
+                if b == 60:
+                    op = -6
+                    if paired:
+                        op = -7
+                elif b == 62:
+                    op = -8
+                    if paired:
+                        op = -9
+                elif paired and b == 61:
+                    op = -10
+                elif paired and b == 33:
+                    op = -11
+                else:
+                    valid = False
+                if paired:
+                    skip = 61
+            else:
+                valid = False
+            if op != 0 and valid:
+                unary: bool = op == -14 or op == -15 or op == -16
+                if operand and not unary:
+                    valid = False
+                else:
+                    popping: bool = not unary
+                    while depth > 0 and popping and valid:
+                        if depth <= len(stack):
+                            if depth - 1 >= 0 and depth - 1 < len(stack):
+                                top: i64 = stack[depth - 1]
+                                if top == 1 or postfix_precedence(top) < postfix_precedence(op):
+                                    popping = False
+                                elif written >= 0 and written < len(nodes):
+                                    nodes[written] = top
+                                    written += 1
+                                    depth -= 1
+                                else:
+                                    valid = False
+                            else:
+                                valid = False
+                        else:
+                            valid = False
+                    if depth >= 0 and depth < len(stack):
+                        stack[depth] = op
+                        depth += 1
+                        operand = True
+                    else:
+                        valid = False
+    while depth > 0 and valid:
+        if depth <= len(stack):
+            depth -= 1
+            if depth >= 0 and depth < len(stack):
+                top: i64 = stack[depth]
+                if top == 1:
+                    valid = False
+                elif written >= 0 and written < len(nodes):
+                    nodes[written] = top
+                    written += 1
+                else:
+                    valid = False
+            else:
+                valid = False
+        else:
+            valid = False
+    free_slice(stack)
+    if not valid or operand or skip != 0:
+        return -1
+    return written

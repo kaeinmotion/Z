@@ -1,0 +1,230 @@
+import "dbm.z"
+import "contracts.z"
+import "abi.z"
+import "statement_scan.z"
+
+# Resolve a single name or nonnegative decimal literal to (variable, offset).
+def relation_operand(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, header: slice[i64], result_var: i64, value: mut slice[i64]) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or pos < 0 or pos >= count or len(header) < 13 or len(value) < 2:
+        return False
+    if tokens[pos] == 2:
+        size: i64 = token_length(source, count, pos)
+        if size < 1 or size > 6:
+            return False
+        if pos > count - size:
+            return False
+        if size > 1 and source[pos] == 48:
+            return False
+        number: i64 = 0
+        for i in range(0, count):
+            if i >= pos and i - pos < size and i < len(source):
+                byte: i64 = source[i]
+                if byte < 48 or byte > 57 or number < 0 or number > 99999:
+                    return False
+                number = number * 10 + (byte - 48)
+        value[0] = 0
+        value[1] = number
+        return True
+    if tokens[pos] != 1:
+        return False
+    end: i64 = token_end(source, count, pos)
+    variable: i64 = -1
+    if same_name(source, pos, end, header[5], header[6]):
+        variable = 1
+    elif same_name(source, pos, end, header[9], header[10]):
+        variable = 2
+    elif result_var > 0 and is_contract_result(source, count, pos):
+        variable = result_var
+    if variable < 0:
+        return False
+    value[0] = variable
+    value[1] = 0
+    return True
+
+# Recognize exactly one comparison between two atoms.
+def relation_clause(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, header: slice[i64], result_var: i64, matrix: mut slice[i64], assume: bool) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > count or len(header) < 13 or len(matrix) < 9:
+        return False
+    positions: mut slice[i64] = alloc_i64(4)
+    left: mut slice[i64] = alloc_i64(2)
+    right: mut slice[i64] = alloc_i64(2)
+    n: i64 = 0
+    valid: bool = True
+    for i in range(first, last):
+        if i >= 0 and i < count and i < len(tokens) and tokens[i] > 0:
+            if n >= 0 and n < 4:
+                positions[n] = i
+                n += 1
+            else:
+                valid = False
+    op: i64 = 0
+    right_slot: i64 = 2
+    if valid and (n == 3 or n == 4):
+        operator: i64 = positions[1]
+        if operator >= 0 and operator < count:
+            byte: i64 = source[operator]
+            paired: bool = False
+            if n == 4:
+                if operator < count - 1 and positions[2] == operator + 1 and positions[2] < len(source):
+                    paired = scan_at(source, count, positions[2]) == 61
+                if not paired:
+                    valid = False
+                right_slot = 3
+            if byte == 60:
+                op = 2
+                if paired:
+                    op = 1
+            elif byte == 62:
+                op = 5
+                if paired:
+                    op = 4
+            elif byte == 61 and paired:
+                op = 3
+            elif byte == 33 and paired:
+                op = 6
+            else:
+                valid = False
+        else:
+            valid = False
+    else:
+        valid = False
+    if valid and right_slot >= 0 and right_slot < len(positions):
+        valid = relation_operand(source, tokens, count, positions[0], header, result_var, left)
+        if valid:
+            valid = relation_operand(source, tokens, count, positions[right_slot], header, result_var, right)
+        if valid:
+            if assume:
+                valid = dbm_assume_comparison(matrix, 3, left[0], left[1], op, right[0], right[1])
+            else:
+                valid = dbm_proves(matrix, 3, left[0], left[1], op, right[0], right[1])
+    else:
+        valid = False
+    free_slice(right)
+    free_slice(left)
+    free_slice(positions)
+    return valid
+
+# Compile two-parameter identity functions with relational contracts. Arithmetic
+# and disjunctive assumptions remain unsupported.
+def relational_pass(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    header: mut slice[i64] = alloc_i64(13)
+    records: mut slice[i64] = alloc_i64(256)
+    matrix: mut slice[i64] = alloc_i64(9)
+    valid: bool = parse_signature(source, tokens, count, start, header)
+    if valid:
+        valid = header[2] == 2 and not is_main_name(source, count, header[0], header[1])
+    if valid:
+        valid = signature_word(source, count, header[3]) == 1 and signature_word(source, count, header[7]) == 1 and signature_word(source, count, header[11]) == 1
+        if same_name(source, header[5], header[6], header[9], header[10]) or is_contract_result(source, count, header[5]) or is_contract_result(source, count, header[9]):
+            valid = False
+    body: i64 = -1
+    colon: bool = False
+    if valid:
+        for i in range(start, until):
+            if i >= header[4] and i >= 0 and i < count and i < len(source) and i < len(tokens) and body < 0:
+                if not colon and tokens[i] > 0:
+                    colon = source[i] == 58
+                    if not colon:
+                        valid = False
+                elif colon and source[i] == 10:
+                    body = i + 1
+    lines: i64 = -1
+    if valid and body >= 0 and body < until:
+        lines = scan_statements(source, tokens, count, body, until, records)
+        valid = lines >= 2 and lines <= 64
+    else:
+        valid = False
+    result_var: i64 = 0
+    if valid:
+        for row in range(0, 64):
+            if row < lines and valid:
+                slot: i64 = row * 4
+                kind: i64 = records[slot]
+                indent: i64 = records[slot + 1]
+                first: i64 = records[slot + 2]
+                last: i64 = records[slot + 3]
+                if indent != 4 or first < 0 or first >= last or last > count:
+                    valid = False
+                elif row == lines - 1:
+                    if kind != 1:
+                        valid = False
+                    else:
+                        pos: i64 = next_token_start(tokens, count, token_end(source, count, first))
+                        if pos < 0 or pos >= last:
+                            valid = False
+                        else:
+                            end: i64 = token_end(source, count, pos)
+                            if end != last:
+                                valid = False
+                            elif same_name(source, pos, end, header[5], header[6]):
+                                result_var = 1
+                            elif same_name(source, pos, end, header[9], header[10]):
+                                result_var = 2
+                            else:
+                                valid = False
+                elif kind != 7 and kind != 8:
+                    valid = False
+    if valid:
+        valid = dbm_init(matrix, 3)
+    # Preconditions are accumulated before any postcondition is checked.
+    if valid:
+        for phase in range(0, 2):
+            for row in range(0, 64):
+                if row < lines - 1 and valid:
+                    slot: i64 = row * 4
+                    kind: i64 = records[slot]
+                    if (phase == 0 and kind == 7) or (phase == 1 and kind == 8):
+                        first: i64 = records[slot + 2]
+                        last: i64 = records[slot + 3]
+                        if first >= 0 and first < count:
+                            expr: i64 = next_token_start(tokens, count, token_end(source, count, first))
+                            if expr >= 0 and expr < last:
+                                variable: i64 = 0
+                                if phase == 1:
+                                    variable = result_var
+                                valid = relation_clause(source, tokens, count, expr, last, header, variable, matrix, phase == 0)
+                            else:
+                                valid = False
+                        else:
+                            valid = False
+    if valid and output >= 0:
+        valid = write_signature(output, source, tokens, count, header) and file_write_str(output, " { ")
+        for row in range(0, 64):
+            if row < lines - 1 and valid:
+                slot: i64 = row * 4
+                if records[slot] == 7:
+                    first: i64 = records[slot + 2]
+                    last: i64 = records[slot + 3]
+                    if first >= 0 and first < count:
+                        expr: i64 = next_token_start(tokens, count, token_end(source, count, first))
+                        valid = file_write_str(output, "if (!(")
+                        if valid:
+                            valid = write_expression(output, source, tokens, count, expr, last)
+                        if valid:
+                            valid = file_write_str(output, ")) abort(); ")
+                    else:
+                        valid = False
+        if valid:
+            valid = file_write_str(output, "return ")
+        if valid:
+            if result_var == 1:
+                valid = write_expression(output, source, tokens, count, header[5], header[6])
+            elif result_var == 2:
+                valid = write_expression(output, source, tokens, count, header[9], header[10])
+            else:
+                valid = False
+        if valid:
+            valid = file_write_str(output, "; }\n")
+    free_slice(matrix)
+    free_slice(records)
+    free_slice(header)
+    return valid
+
+def process_relational_function(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if not relational_pass(-1, source, tokens, count, start, until):
+        return False
+    if output < 0:
+        return True
+    return relational_pass(output, source, tokens, count, start, until)

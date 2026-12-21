@@ -1,0 +1,3 @@
+def bad() -> i64:
+    print(1)
+    return 2

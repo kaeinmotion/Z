@@ -1,0 +1,31 @@
+def copy_prefix(source: slice[i64], dest: mut slice[i64], n: i64) -> i64:
+    requires n >= 0 and n <= len(source)
+    requires len(dest) >= n
+    value: i64 = 0
+    for i in range(0, n):
+        value = source[i]
+        dest[i] = value
+    return n
+
+@pure
+def identity(value: i64) -> i64:
+    return value
+
+def call_identity(value: i64) -> i64:
+    return identity(value)
+
+@pure
+def token_length(source: slice[i64], count: i64, pos: i64) -> i64:
+    return 3
+
+@pure
+def last_def_start(source: slice[i64], tokens: slice[i64], byte_count: i64) -> i64:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires byte_count <= len(tokens)
+    last: i64 = -1
+    for i in range(0, byte_count - 2):
+        if tokens[i] == 1:
+            size: i64 = token_length(source, byte_count, i)
+            if size == 3 and source[i] == 100 and source[i + 1] == 101 and source[i + 2] == 102:
+                last = i
+    return last

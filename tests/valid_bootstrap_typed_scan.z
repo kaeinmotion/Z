@@ -1,0 +1,72 @@
+import "../bootstrap/typed_scan.z"
+import "../bootstrap/io.z"
+import "../bootstrap/decorators.z"
+
+def scan_test_append(path: str, source: mut slice[i64], offset: i64) -> i64:
+    if offset < 0 or offset > len(source) or len(source) > 32768:
+        return -1
+    temporary: mut slice[i64] = alloc_i64(16384)
+    size: i64 = read_prefix(path, temporary)
+    if size < 0 or size > 16384 or size > len(source) - offset:
+        size = -1
+    else:
+        for i in range(0, size):
+            if i >= 0 and i < len(temporary) and i < len(source) - offset:
+                pos: i64 = offset + i
+                if pos >= 0 and pos < len(source) and i < len(temporary):
+                    source[pos] = temporary[i]
+    free_slice(temporary)
+    return size
+
+def scan_test_definition(output: i64, source: slice[i64], tokens: slice[i64], count: i64, ordinal: i64, until: i64) -> bool:
+    if count < 1 or count > len(source) or count > len(tokens) or ordinal < 1 or ordinal > 128 or until > count:
+        return False
+    found: i64 = 0
+    start: i64 = -1
+    for i in range(0, until):
+        if i > 0 and scan_byte(source, count, i - 1) == 10 and typed_def(source, count, i) and found >= 0 and found < 128 and found < ordinal:
+            found += 1
+            if found == ordinal:
+                start = i
+    if start < 0:
+        return False
+    end: i64 = until
+    for i in range(0, until):
+        if i > start and i > 0 and scan_byte(source, count, i - 1) == 10 and typed_def(source, count, i) and end == until:
+            end = i
+    return process_typed_scan(output, source, tokens, count, start, end)
+
+def scan_test_run() -> bool:
+    source: mut slice[i64] = alloc_i64(32768)
+    tokens: mut slice[i64] = alloc_i64(32768)
+    first: i64 = scan_test_append("bootstrap/lexer.z", source, 0)
+    second: i64 = -1
+    third: i64 = -1
+    if first >= 0:
+        second = scan_test_append("bootstrap/signature.z", source, first)
+    if second >= 0 and first >= 0 and first <= 16384:
+        third = scan_test_append("bootstrap/parser.z", source, first + second)
+    valid: bool = False
+    if third >= 0 and second >= 0 and first >= 0 and first <= 16384 and second <= 16384 and third <= 16384:
+        count: i64 = first + second + third
+        if count <= len(source):
+            lex_bytes(source, count, tokens)
+            if mask_pure_decorators(source, tokens, count):
+                sig: i64 = file_create("tests/bin/typed-scan-signature.c")
+                wrapper: i64 = file_create("tests/bin/typed-scan-wrapper.c")
+                if sig >= 0 and wrapper >= 0:
+                    valid = scan_test_definition(sig, source, tokens, count, 9, first + second) and scan_test_definition(wrapper, source, tokens, count, 12, count)
+                if sig >= 0:
+                    file_close(sig)
+                if wrapper >= 0:
+                    file_close(wrapper)
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def main() -> i64:
+    if scan_test_run():
+        print(True)
+        return 0
+    print(False)
+    return 1

@@ -1,0 +1,91 @@
+import "signature.z"
+import "emitter.z"
+
+def write_c_type(output: i64, word: i64) -> bool:
+    if word == 1:
+        return file_write_str(output, "int64_t")
+    if word == 2:
+        return file_write_str(output, "uint64_t")
+    if word == 3:
+        return file_write_str(output, "double")
+    if word == 4:
+        return file_write_str(output, "const char *")
+    if word == 6:
+        return file_write_str(output, "bool")
+    if word == 7:
+        return file_write_str(output, "void")
+    return False
+
+# Emit a C declaration with the same pointer/length ABI as the C compiler.
+def write_signature(output: i64, source: slice[i64], tokens: slice[i64], count: i64, header: slice[i64]) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or len(header) < 5:
+        return False
+    params: i64 = header[2]
+    if params < 0 or params > 128 or params > (len(header) - 5) / 4:
+        return False
+    if header[0] < 0 or header[0] >= header[1] or header[1] > count:
+        return False
+    result_word: i64 = signature_word(source, count, header[3])
+    if result_word == 0:
+        if not ts_c_type(output, source, count, ts_nominal(source, count, header[3])):
+            return False
+    elif not write_c_type(output, result_word):
+        return False
+    if not file_write_str(output, " "):
+        return False
+    if not write_expression(output, source, tokens, count, header[0], header[1]):
+        return False
+    if not file_write_str(output, "("):
+        return False
+    if params == 0:
+        if not file_write_str(output, "void"):
+            return False
+    for index in range(0, 128):
+        if index < params:
+            slot: i64 = 5 + index * 4
+            if slot < 0 or slot >= len(header) - 3:
+                return False
+            if index > 0:
+                if not file_write_str(output, ", "):
+                    return False
+            name_start: i64 = header[slot]
+            name_end: i64 = header[slot + 1]
+            type_start: i64 = header[slot + 2]
+            type_end: i64 = header[slot + 3]
+            if name_start < 0 or name_start >= name_end or name_end > count or type_start < 0 or type_start >= type_end or type_end > count:
+                return False
+            word: i64 = signature_word(source, count, type_start)
+            if word == 5 or word == 8:
+                element: i64 = 0
+                for cursor in range(0, count):
+                    if cursor > type_start and cursor < type_end and cursor >= 0 and cursor < len(tokens):
+                        if tokens[cursor] == 1:
+                            candidate: i64 = signature_word(source, count, cursor)
+                            if candidate >= 1 and candidate <= 3:
+                                element = candidate
+                if word == 8:
+                    if not file_write_str(output, "const "):
+                        return False
+                if not write_c_type(output, element):
+                    return False
+                if not file_write_str(output, " * Z_RESTRICT "):
+                    return False
+                if not write_expression(output, source, tokens, count, name_start, name_end):
+                    return False
+                if not file_write_str(output, "_ptr, int64_t "):
+                    return False
+                if not write_expression(output, source, tokens, count, name_start, name_end):
+                    return False
+                if not file_write_str(output, "_len"):
+                    return False
+            else:
+                if word == 0:
+                    if not ts_c_type(output, source, count, ts_nominal(source, count, type_start)):
+                        return False
+                elif word == 7 or not write_c_type(output, word):
+                    return False
+                if not file_write_str(output, " "):
+                    return False
+                if not write_expression(output, source, tokens, count, name_start, name_end):
+                    return False
+    return file_write_str(output, ")")

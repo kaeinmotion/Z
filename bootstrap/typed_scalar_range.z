@@ -1,0 +1,546 @@
+import "typed_range.z"
+
+# Scalar-bounded loops over multiple slices. Contracts establish 0 <= n <=
+# len(s) for each indexed slice. Parameter bindings and the induction variable
+# are immutable throughout this subset. Slice accesses use only that index.
+def scalar_range_requires(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source):
+        return False
+    if pos < 0 or pos > count - 8:
+        return False
+    if token_length(source, count, pos) != 8:
+        return False
+    return scan_byte(source, count, pos) == 114 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 113 and scan_byte(source, count, pos + 3) == 117 and scan_byte(source, count, pos + 4) == 105 and scan_byte(source, count, pos + 5) == 114 and scan_byte(source, count, pos + 6) == 101 and scan_byte(source, count, pos + 7) == 115
+
+def scalar_range_punct(source: slice[i64], count: i64, positions: slice[i64], index: i64, byte: i64) -> bool:
+    return scan_byte(source, count, typed_position(positions, index)) == byte
+
+def scalar_range_ge(source: slice[i64], count: i64, positions: slice[i64], index: i64) -> bool:
+    if index < 0 or index > 32:
+        return False
+    return scalar_range_punct(source, count, positions, index, 62) and scalar_range_punct(source, count, positions, index + 1, 61) and range_adjacent(positions, index, index + 1)
+
+def scalar_range_le(source: slice[i64], count: i64, positions: slice[i64], index: i64) -> bool:
+    if index < 0 or index > 32:
+        return False
+    return scalar_range_punct(source, count, positions, index, 60) and scalar_range_punct(source, count, positions, index + 1, 61) and range_adjacent(positions, index, index + 1)
+
+# Return 1 for a nonnegative scalar, 2 for a slice length bound, and
+# 0 for an unsupported clause. The relation is stored by declaration offset.
+def scalar_range_clause(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, size: i64, params_end: i64, symbols: slice[i64], types: slice[i64], nonnegative: mut slice[i64], relations: mut slice[i64]) -> bool:
+    if first < 0 or first > 32 or size < 0 or size > 32:
+        return False
+    if size == 5 and scalar_range_ge(source, count, positions, first + 1) and range_zero(source, count, typed_position(positions, first + 3)):
+        return False
+    if size == 4 and scalar_range_ge(source, count, positions, first + 1) and range_zero(source, count, typed_position(positions, first + 3)):
+        slot: i64 = range_slot(source, tokens, count, positions, first, symbols)
+        if slot < 0 or slot >= params_end or range_kind(slot, types) != 1:
+            return False
+        slice_ir_set(nonnegative, slot, 1)
+        if output >= 0:
+            return file_write_str(output, "if (") and typed_emit_atom(output, source, tokens, count, typed_position(positions, first), 1) and file_write_str(output, " < 0) abort(); ")
+        return True
+    scalar_pos: i64 = -1
+    slice_pos: i64 = -1
+    if size == 7 and scalar_range_le(source, count, positions, first + 1) and range_word(source, count, typed_position(positions, first + 3), 2) and scalar_range_punct(source, count, positions, first + 4, 40) and scalar_range_punct(source, count, positions, first + 6, 41):
+        scalar_pos = first
+        slice_pos = first + 5
+    elif size == 7 and range_word(source, count, typed_position(positions, first), 2) and scalar_range_punct(source, count, positions, first + 1, 40) and scalar_range_punct(source, count, positions, first + 3, 41) and scalar_range_ge(source, count, positions, first + 4):
+        slice_pos = first + 2
+        scalar_pos = first + 6
+    else:
+        return False
+    scalar: i64 = range_slot(source, tokens, count, positions, scalar_pos, symbols)
+    target: i64 = range_slot(source, tokens, count, positions, slice_pos, symbols)
+    kind: i64 = range_kind(target, types)
+    if scalar < 0 or scalar >= params_end or target < 0 or target >= params_end or range_kind(scalar, types) != 1 or (kind != 4 and kind != 5):
+        return False
+    # Conflicting bounds cannot be represented by this subset.
+    old: i64 = slice_ir_get(relations, target)
+    if old != 0 and old != scalar + 1:
+        return False
+    slice_ir_set(relations, target, scalar + 1)
+    if output >= 0:
+        return file_write_str(output, "if (") and typed_emit_atom(output, source, tokens, count, typed_position(positions, scalar_pos), 1) and file_write_str(output, " > ") and range_emit_len(output, source, tokens, count, typed_position(positions, slice_pos)) and file_write_str(output, ") abort(); ")
+    return True
+
+# Check a scalar value (one atom or a slice indexed by the current induction
+# variable). A negative output suppresses C emission.
+def scalar_range_value(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, size: i64, symbols: slice[i64], types: slice[i64], relations: slice[i64], index: i64, bound: i64) -> bool:
+    if first < 0 or first > 32 or size < 0 or size > 32 or bound > 1000000:
+        return False
+    if size == 1:
+        pos: i64 = typed_position(positions, first)
+        if typed_atom_kind(source, tokens, count, pos, symbols, types) != 1:
+            return False
+        return output < 0 or typed_emit_atom(output, source, tokens, count, pos, 1)
+    if size != 4 or index < 0 or bound < 0 or not scalar_range_punct(source, count, positions, first + 1, 91) or not scalar_range_punct(source, count, positions, first + 3, 93):
+        return False
+    target: i64 = range_slot(source, tokens, count, positions, first, symbols)
+    sub: i64 = range_slot(source, tokens, count, positions, first + 2, symbols)
+    kind: i64 = range_kind(target, types)
+    if target < 0 or (kind != 4 and kind != 5) or sub != index or slice_ir_get(relations, target) != bound + 1:
+        return False
+    return range_emit_index(output, source, tokens, count, typed_position(positions, first), typed_position(positions, first + 2))
+
+def scalar_range_logic(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count:
+        return 0
+    if range_and(source, count, pos):
+        return 1
+    if pos >= 0 and pos <= 1000000 and token_length(source, count, pos) == 2:
+        if scan_byte(source, count, pos) == 111 and scan_byte(source, count, pos + 1) == 114:
+            return 2
+    return 0
+
+def scalar_range_not(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count or pos > 1000000:
+        return False
+    if token_length(source, count, pos) != 3:
+        return False
+    return scan_byte(source, count, pos) == 110 and scan_byte(source, count, pos + 1) == 111 and scan_byte(source, count, pos + 2) == 116
+
+# Operands are atoms, indexed slices, or unary calls to a preceding function
+# accepting and returning i64 without contracts.
+def scalar_range_operand_width(source: slice[i64], count: i64, positions: slice[i64], first: i64, size: i64) -> i64:
+    if first < 0 or first > 32 or size < 1 or size > 32:
+        return 0
+    if size >= 2 and scalar_range_punct(source, count, positions, first, 45):
+        return 2
+    if size >= 2 and scalar_range_punct(source, count, positions, first + 1, 91):
+        if size >= 4:
+            return 4
+        return 0
+    if size >= 2 and scalar_range_punct(source, count, positions, first + 1, 40):
+        if size >= 4 and scalar_range_punct(source, count, positions, first + 3, 41):
+            return 4
+        if size >= 7 and scalar_range_punct(source, count, positions, first + 6, 41):
+            return 7
+        return 0
+    return 1
+
+def scalar_range_operand(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, size: i64, symbols: slice[i64], types: slice[i64], relations: slice[i64], index: i64, bound: i64, function_start: i64) -> i64:
+    if first < 0 or first > 32 or size < 1 or size > 32:
+        return 0
+    pos: i64 = typed_position(positions, first)
+    if size == 1:
+        kind: i64 = typed_atom_kind(source, tokens, count, pos, symbols, types)
+        if kind != 1 and kind != 2:
+            return 0
+        if output >= 0 and not typed_emit_atom(output, source, tokens, count, pos, kind):
+            return 0
+        return kind
+    if size == 2 and scalar_range_punct(source, count, positions, first, 45):
+        number: i64 = typed_position(positions, first + 1)
+        if scan_byte(tokens, count, number) != 2 or typed_atom_kind(source, tokens, count, number, symbols, types) != 1:
+            return 0
+        if output >= 0 and (not file_write_str(output, "-") or not typed_emit_atom(output, source, tokens, count, number, 1)):
+            return 0
+        return 1
+    if size == 4 and scalar_range_punct(source, count, positions, first + 1, 91):
+        if scalar_range_value(output, source, tokens, count, positions, first, size, symbols, types, relations, index, bound):
+            return 1
+        return 0
+    if (size != 4 and size != 7) or not scalar_range_punct(source, count, positions, first + 1, 40) or not scalar_range_punct(source, count, positions, first + size - 1, 41):
+        return 0
+    if scalar_lookup(source, tokens, count, pos, symbols) >= 0:
+        return 0
+    header: mut slice[i64] = alloc_i64(517)
+    valid: bool = typed_prior(source, tokens, count, pos, function_start, header)
+    if valid:
+        valid = header[2] == 1 and typed_signature_kind(source, count, header[3], header[4]) == 1 and typed_signature_kind(source, count, header[7], header[8]) == 1
+    if valid and output >= 0:
+        valid = write_expression(output, source, tokens, count, pos, range_token_end(source, count, pos)) and file_write_str(output, "(")
+    if valid:
+        if size == 4:
+            valid = scalar_range_value(output, source, tokens, count, positions, first + 2, 1, symbols, types, relations, index, bound)
+        else:
+            valid = scalar_range_value(output, source, tokens, count, positions, first + 2, 4, symbols, types, relations, index, bound)
+    if valid and output >= 0:
+        valid = file_write_str(output, ")")
+    free_slice(header)
+    if valid:
+        return 1
+    return 0
+
+def scalar_range_compare(source: slice[i64], count: i64, positions: slice[i64], first: i64, size: i64) -> i64:
+    if size < 1 or first < 0 or first > 32:
+        return 0
+    a: i64 = scan_byte(source, count, typed_position(positions, first))
+    b: i64 = scan_byte(source, count, typed_position(positions, first + 1))
+    if size == 2 and range_adjacent(positions, first, first + 1) and b == 61:
+        if a == 61:
+            return 1
+        if a == 33:
+            return 2
+        if a == 60:
+            return 5
+        if a == 62:
+            return 6
+    if size == 1:
+        if a == 60:
+            return 3
+        if a == 62:
+            return 4
+    return 0
+
+def scalar_range_emit_compare(output: i64, op: i64) -> bool:
+    if output < 0:
+        return True
+    if op == 1:
+        return file_write_str(output, " == ")
+    if op == 2:
+        return file_write_str(output, " != ")
+    if op == 3:
+        return file_write_str(output, " < ")
+    if op == 4:
+        return file_write_str(output, " > ")
+    if op == 5:
+        return file_write_str(output, " <= ")
+    if op == 6:
+        return file_write_str(output, " >= ")
+    return False
+
+def scalar_range_term(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, size: i64, symbols: slice[i64], types: slice[i64], relations: slice[i64], index: i64, bound: i64, function_start: i64) -> i64:
+    if first < 0 or first > 32 or size < 1 or size > 32:
+        return 0
+    begin: i64 = first
+    negate: bool = scalar_range_not(source, count, typed_position(positions, first))
+    if negate:
+        begin += 1
+        size -= 1
+    width: i64 = scalar_range_operand_width(source, count, positions, begin, size)
+    if width == 0 or width > size:
+        return 0
+    if negate and output >= 0 and not file_write_str(output, "!("):
+        return 0
+    left: i64 = scalar_range_operand(output, source, tokens, count, positions, begin, width, symbols, types, relations, index, bound, function_start)
+    if left == 0:
+        return 0
+    if width == size:
+        if negate:
+            if left != 2 or (output >= 0 and not file_write_str(output, ")")):
+                return 0
+            return 2
+        return left
+    if size < 0 or size > 32 or begin < 0 or begin > 33 or width < 0 or width > 32:
+        return 0
+    rest: i64 = size - width
+    op_width: i64 = 1
+    if rest >= 2 and scalar_range_punct(source, count, positions, begin + width + 1, 61):
+        op_width = 2
+    op: i64 = scalar_range_compare(source, count, positions, begin + width, op_width)
+    if op == 0 or (left == 2 and op != 1 and op != 2):
+        return 0
+    if not scalar_range_emit_compare(output, op):
+        return 0
+    right: i64 = scalar_range_operand(output, source, tokens, count, positions, begin + width + op_width, rest - op_width, symbols, types, relations, index, bound, function_start)
+    if right != left:
+        return 0
+    if negate and output >= 0 and not file_write_str(output, ")"):
+        return 0
+    return 2
+
+def scalar_range_expression(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, size: i64, symbols: slice[i64], types: slice[i64], relations: slice[i64], index: i64, bound: i64, function_start: i64) -> i64:
+    if first < 0 or first > 32 or size < 1 or size > 32:
+        return 0
+    begin: i64 = first
+    limit: i64 = first + size
+    kind: i64 = 0
+    valid: bool = True
+    for cursor in range(0, 33):
+        if cursor >= begin and cursor <= limit and valid:
+            logic: i64 = 0
+            if cursor < limit:
+                logic = scalar_range_logic(source, count, typed_position(positions, cursor))
+            if cursor == limit or logic != 0:
+                if begin < 0 or begin > 33:
+                    return 0
+                kind = scalar_range_term(output, source, tokens, count, positions, begin, cursor - begin, symbols, types, relations, index, bound, function_start)
+                if kind == 0 or (logic != 0 and kind != 2):
+                    valid = False
+                if valid and logic != 0:
+                    if output >= 0:
+                        if logic == 1:
+                            valid = file_write_str(output, " && ")
+                        else:
+                            valid = file_write_str(output, " || ")
+                    begin = cursor + 1
+                elif valid and begin != first and kind != 2:
+                    valid = False
+    if valid and begin <= limit and limit <= 32:
+        return kind
+    return 0
+
+# 0 means rejected, 1 a statement, 2 a return.
+def scalar_range_line(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], size: i64, symbols: mut slice[i64], types: mut slice[i64], relations: slice[i64], index: i64, bound: i64, params_end: i64, function_start: i64) -> i64:
+    if size < 1 or size > 32 or bound > 1000000:
+        return 0
+    first: i64 = typed_position(positions, 0)
+    if statement_keyword(source, count, first) == 1:
+        if scalar_range_expression(-1, source, tokens, count, positions, 1, size - 1, symbols, types, relations, index, bound, function_start) != 1:
+            return 0
+        return 2
+    if size >= 5 and scalar_range_punct(source, count, positions, 1, 58):
+        word: i64 = signature_word(source, count, typed_position(positions, 2))
+        kind: i64 = 0
+        if word == 1:
+            kind = 1
+        elif word == 6:
+            kind = 2
+        if kind == 0 or not scalar_range_punct(source, count, positions, 3, 61) or not range_bind(source, tokens, count, first, kind, symbols, types):
+            return 0
+        if output >= 0:
+            if kind == 1:
+                if not file_write_str(output, "int64_t "):
+                    return 0
+            elif not file_write_str(output, "bool "):
+                return 0
+            if not typed_emit_atom(output, source, tokens, count, first, kind) or not file_write_str(output, " = "):
+                return 0
+        if scalar_range_expression(output, source, tokens, count, positions, 4, size - 4, symbols, types, relations, index, bound, function_start) != kind:
+            return 0
+        if output >= 0 and not file_write_str(output, "; "):
+            return 0
+        return 1
+    if size >= 6 and scalar_range_punct(source, count, positions, 1, 91) and scalar_range_punct(source, count, positions, 3, 93) and scalar_range_punct(source, count, positions, 4, 61):
+        target: i64 = range_slot(source, tokens, count, positions, 0, symbols)
+        sub: i64 = range_slot(source, tokens, count, positions, 2, symbols)
+        if target < 0 or range_kind(target, types) != 5 or sub != index or bound < 0 or slice_ir_get(relations, target) != bound + 1:
+            return 0
+        if not range_emit_index(output, source, tokens, count, first, typed_position(positions, 2)):
+            return 0
+        if output >= 0 and not file_write_str(output, " = "):
+            return 0
+        if scalar_range_expression(output, source, tokens, count, positions, 5, size - 5, symbols, types, relations, index, bound, function_start) != 1:
+            return 0
+        if output >= 0 and not file_write_str(output, "; "):
+            return 0
+        return 1
+    if size >= 3 and scalar_range_punct(source, count, positions, 1, 61):
+        slot: i64 = range_slot(source, tokens, count, positions, 0, symbols)
+        kind: i64 = range_kind(slot, types)
+        if slot < params_end or slot == index or (kind != 1 and kind != 2):
+            return 0
+        if output >= 0 and (not typed_emit_atom(output, source, tokens, count, first, kind) or not file_write_str(output, " = ")):
+            return 0
+        if scalar_range_expression(output, source, tokens, count, positions, 2, size - 2, symbols, types, relations, index, bound, function_start) != kind:
+            return 0
+        if output >= 0 and not file_write_str(output, "; "):
+            return 0
+        return 1
+    return 0
+
+def scalar_range_contract(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], size: i64, params_end: i64, symbols: slice[i64], types: slice[i64], nonnegative: mut slice[i64], relations: mut slice[i64]) -> bool:
+    if size < 2 or size > 32 or not scalar_range_requires(source, count, typed_position(positions, 0)):
+        return False
+    if size == 13 and range_and(source, count, typed_position(positions, 5)):
+        return scalar_range_clause(output, source, tokens, count, positions, 1, 4, params_end, symbols, types, nonnegative, relations) and scalar_range_clause(output, source, tokens, count, positions, 6, 7, params_end, symbols, types, nonnegative, relations)
+    return scalar_range_clause(output, source, tokens, count, positions, 1, size - 1, params_end, symbols, types, nonnegative, relations)
+
+def scalar_range_header(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], size: i64, symbols: slice[i64], types: slice[i64], nonnegative: slice[i64], params_end: i64) -> i64:
+    if size != 10 or statement_keyword(source, count, typed_position(positions, 0)) != 6 or not range_word(source, count, typed_position(positions, 2), 3) or not range_word(source, count, typed_position(positions, 3), 1):
+        return -1
+    if not scalar_range_punct(source, count, positions, 4, 40) or not range_zero(source, count, typed_position(positions, 5)) or not scalar_range_punct(source, count, positions, 6, 44) or not scalar_range_punct(source, count, positions, 8, 41) or not scalar_range_punct(source, count, positions, 9, 58):
+        return -1
+    bound: i64 = range_slot(source, tokens, count, positions, 7, symbols)
+    if bound < 0 or bound >= params_end or range_kind(bound, types) != 1 or slice_ir_get(nonnegative, bound) != 1:
+        return -1
+    return bound
+
+# Frames contain indentation, source offset, keyword and whether a body was seen.
+def scalar_range_branch(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], size: i64, symbols: slice[i64], types: slice[i64], relations: slice[i64], index: i64, bound: i64, function_start: i64, keyword: i64) -> bool:
+    if size < 2 or size > 32:
+        return False
+    if not scalar_range_punct(source, count, positions, size - 1, 58):
+        return False
+    if keyword == 4:
+        return size == 2 and (output < 0 or file_write_str(output, "else { "))
+    if keyword != 2 and keyword != 3:
+        return False
+    if output >= 0:
+        if keyword == 2:
+            if not file_write_str(output, "if ("):
+                return False
+        elif not file_write_str(output, "else if ("):
+            return False
+    if scalar_range_expression(output, source, tokens, count, positions, 1, size - 2, symbols, types, relations, index, bound, function_start) != 2:
+        return False
+    return output < 0 or file_write_str(output, ") { ")
+
+def scalar_range_mark_frame(frames: mut slice[i64], depth: i64) -> void:
+    if depth > 0 and depth <= 16:
+        slot: i64 = (depth - 1) * 4 + 3
+        slice_ir_set(frames, slot, 1)
+
+def scalar_range_push_frame(frames: mut slice[i64], depth: i64, indent: i64, first: i64, keyword: i64) -> bool:
+    if depth < 0 or depth >= 16:
+        return False
+    slot: i64 = depth * 4
+    slice_ir_set(frames, slot, indent)
+    slice_ir_set(frames, slot + 1, first)
+    slice_ir_set(frames, slot + 2, keyword)
+    slice_ir_set(frames, slot + 3, 0)
+    return True
+
+def scalar_range_indent(depth: i64) -> i64:
+    if depth < 0 or depth >= 16:
+        return -1
+    return 8 + depth * 4
+
+def scalar_range_body(output: i64, source: slice[i64], tokens: slice[i64], count: i64, function_start: i64, body: i64, until: i64, symbols: mut slice[i64], types: mut slice[i64], nonnegative: mut slice[i64], relations: mut slice[i64]) -> bool:
+    records: mut slice[i64] = alloc_i64(512)
+    positions: mut slice[i64] = alloc_i64(32)
+    frames: mut slice[i64] = alloc_i64(64)
+    rows: i64 = scan_statements(source, tokens, count, body, until, records)
+    valid: bool = rows > 0 and rows <= 128
+    stage: i64 = 0
+    depth: i64 = 0
+    index: i64 = -1
+    bound: i64 = -1
+    started: bool = False
+    terminal: bool = False
+    for row in range(0, 128):
+        if row < rows and valid:
+            indent: i64 = slice_ir_get(records, row * 4 + 1)
+            first: i64 = slice_ir_get(records, row * 4 + 2)
+            last: i64 = slice_ir_get(records, row * 4 + 3)
+            size: i64 = range_collect(source, tokens, count, first, last, positions)
+            if size < 1 or terminal:
+                valid = False
+            else:
+                keyword: i64 = statement_keyword(source, count, typed_position(positions, 0))
+                continuation: bool = False
+                # Close branches from the inside out before processing this line.
+                for pop in range(0, 16):
+                    if depth > 0 and depth <= 16 and valid:
+                        top: i64 = (depth - 1) * 4
+                        top_indent: i64 = slice_ir_get(frames, top)
+                        if indent <= top_indent:
+                            if slice_ir_get(frames, top + 3) != 1:
+                                valid = False
+                            else:
+                                if indent == top_indent and (keyword == 3 or keyword == 4) and slice_ir_get(frames, top + 2) != 4:
+                                    continuation = True
+                                range_clear_loop(symbols, types, slice_ir_get(frames, top + 1), count)
+                                valid = range_close_block(output)
+                                depth -= 1
+                if valid and stage == 1 and indent == 4:
+                    valid = depth == 0 and range_close_block(output)
+                    range_clear_loop(symbols, types, index, count)
+                    stage = 2
+                if valid:
+                    if stage == 0 and indent == 4 and scalar_range_requires(source, count, typed_position(positions, 0)):
+                        if started:
+                            valid = False
+                        else:
+                            valid = scalar_range_contract(output, source, tokens, count, positions, size, body, symbols, types, nonnegative, relations)
+                    elif stage == 0 and indent == 4 and keyword == 6:
+                        started = True
+                        bound = scalar_range_header(source, tokens, count, positions, size, symbols, types, nonnegative, body)
+                        index = typed_position(positions, 1)
+                        if bound < 0 or not range_bind(source, tokens, count, index, 1, symbols, types):
+                            valid = False
+                        else:
+                            stage = 1
+                            if output >= 0:
+                                valid = file_write_str(output, "for (int64_t ") and typed_emit_atom(output, source, tokens, count, index, 1) and file_write_str(output, " = 0; ") and typed_emit_atom(output, source, tokens, count, index, 1) and file_write_str(output, " < ") and typed_emit_atom(output, source, tokens, count, typed_position(positions, 7), 1) and file_write_str(output, "; ++") and typed_emit_atom(output, source, tokens, count, index, 1) and file_write_str(output, ") { ")
+                    elif stage == 1 and depth >= 0 and depth < 16 and indent == scalar_range_indent(depth):
+                        scalar_range_mark_frame(frames, depth)
+                        if keyword == 2 or keyword == 3 or keyword == 4:
+                            if (keyword == 3 or keyword == 4) and not continuation:
+                                valid = False
+                            else:
+                                valid = scalar_range_branch(output, source, tokens, count, positions, size, symbols, types, relations, index, bound, function_start, keyword)
+                                if valid:
+                                    valid = scalar_range_push_frame(frames, depth, indent, first, keyword)
+                                    if valid and depth >= 0 and depth < 16:
+                                        depth += 1
+                                    elif valid:
+                                        valid = False
+                        elif continuation:
+                            valid = False
+                        else:
+                            valid = scalar_range_line(output, source, tokens, count, positions, size, symbols, types, relations, index, bound, body, function_start) == 1
+                    elif (stage == 0 or stage == 2) and indent == 4 and depth == 0:
+                        started = True
+                        if keyword == 1:
+                            if stage != 2:
+                                valid = False
+                            else:
+                                valid = scalar_range_line(-1, source, tokens, count, positions, size, symbols, types, relations, -1, -1, body, function_start) == 2
+                                if valid and output >= 0:
+                                    valid = file_write_str(output, "return ") and scalar_range_expression(output, source, tokens, count, positions, 1, size - 1, symbols, types, relations, -1, -1, function_start) == 1 and file_write_str(output, "; ")
+                                terminal = valid
+                        else:
+                            valid = scalar_range_line(output, source, tokens, count, positions, size, symbols, types, relations, -1, -1, body, function_start) == 1
+                    else:
+                        valid = False
+    valid = valid and terminal
+    free_slice(frames)
+    free_slice(positions)
+    free_slice(records)
+    return valid
+
+def scalar_range_pass(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count or range_decorated(source, count, start):
+        return False
+    header: mut slice[i64] = alloc_i64(517)
+    symbols: mut slice[i64] = alloc_i64(count)
+    types: mut slice[i64] = alloc_i64(count)
+    nonnegative: mut slice[i64] = alloc_i64(count)
+    relations: mut slice[i64] = alloc_i64(count)
+    valid: bool = parse_signature(source, tokens, count, start, header)
+    if valid:
+        valid = signature_word(source, count, header[3]) == 1 and not is_main_name(source, count, header[0], header[1]) and typed_binding_safe(source, count, header[0])
+    for p in range(0, 128):
+        if valid and p < header[2]:
+            slot: i64 = 5 + p * 4
+            if slot < 0 or slot > len(header) - 4:
+                valid = False
+            else:
+                kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
+                if kind < 1 or kind > 5 or not range_bind(source, tokens, count, header[slot], kind, symbols, types):
+                    valid = False
+    body: i64 = -1
+    colon: bool = False
+    if valid:
+        for i in range(0, count):
+            if i >= header[4] and i < until and body < 0 and i >= 0 and i < len(source) and i < len(tokens):
+                if tokens[i] > 0:
+                    if colon or source[i] != 58:
+                        valid = False
+                    colon = True
+                if source[i] == 10:
+                    if colon:
+                        body = i + 1
+                    else:
+                        valid = False
+        if body < 0 or body >= until:
+            valid = False
+    if valid and output >= 0:
+        valid = write_signature(output, source, tokens, count, header) and file_write_str(output, " { ")
+        for p in range(0, 128):
+            if valid and p < header[2]:
+                slot: i64 = 5 + p * 4
+                if slot >= 0 and slot < len(header) - 3:
+                    kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
+                    if kind == 4 or kind == 5:
+                        valid = file_write_str(output, "if (") and range_emit_len(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
+                else:
+                    valid = False
+    if valid:
+        valid = scalar_range_body(output, source, tokens, count, start, body, until, symbols, types, nonnegative, relations)
+    if valid and output >= 0:
+        valid = file_write_str(output, "}\n")
+    free_slice(relations)
+    free_slice(nonnegative)
+    free_slice(types)
+    free_slice(symbols)
+    free_slice(header)
+    return valid
+
+def process_typed_scalar_range(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if not scalar_range_pass(-1, source, tokens, count, start, until):
+        return False
+    return output < 0 or scalar_range_pass(output, source, tokens, count, start, until)

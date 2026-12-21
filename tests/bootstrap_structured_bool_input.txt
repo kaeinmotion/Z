@@ -1,0 +1,13 @@
+@pure
+def negate(flag: bool) -> bool:
+    return not flag
+
+def decide(enabled: bool, value: i64) -> bool:
+    answer: bool = enabled and value > 0
+    answer = negate(answer)
+    if enabled and value > 0:
+        return not answer
+    return answer
+
+def invalid(enabled: bool) -> i64:
+    return enabled + 1

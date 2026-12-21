@@ -1,0 +1,10 @@
+    requires x >= 0
+    value: i64 = 0
+    while value < x:
+        invariant value >= 0
+        decreases x - value
+        if value == 1:
+            value = value + 1
+        else:
+            value = value + 2
+    return value # final result

@@ -1,0 +1,11 @@
+def read_prefix(path: str, output: mut slice[i64]) -> i64:
+    ensures result >= 0 and result <= len(output)
+    handle: i64 = file_open(path)
+    for i in range(0, len(output)):
+        byte: i64 = file_read_byte(handle)
+        if byte == -1:
+            file_close(handle)
+            return byte
+        output[i] = byte
+    file_close(handle)
+    return len(output)

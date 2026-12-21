@@ -1,0 +1,14 @@
+def copy(x: i64) -> i64:
+    first: i64 = x
+    result: i64 = first
+    first = result
+    return first
+
+def use_copy() -> i64:
+    return copy(42)
+
+def main() -> i64:
+    answer: i64 = 10 * 2
+    result_value: i64 = 22
+    answer = answer + 1
+    return (answer + result_value) - 1

@@ -1,0 +1,2 @@
+def choose(flag: bool) -> i64:
+    return flag + 1

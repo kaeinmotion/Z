@@ -1,0 +1,71 @@
+import "state_facts.z"
+import "mut_call.z"
+
+# Function metrics currently accept a single integer parameter.
+# Return -1 for no metric and -2 for an unsupported or duplicate metric.
+def term_metric_slot(source: slice[i64], tokens: slice[i64], count: i64, header: slice[i64], until: i64) -> i64:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or len(header) < 9:
+        return -2
+    if header[4] < 0 or header[4] >= until or until > count:
+        return -2
+    colon: i64 = scalar_next(tokens, count, header[4])
+    if colon < 0 or colon >= until or scan_at(source, count, colon) != 58:
+        return -2
+    cursor: i64 = scalar_next(tokens, count, colon + 1)
+    metric: i64 = -1
+    for row in range(0, 32):
+        if cursor < 0 or cursor >= until:
+            return metric
+        kind: i64 = statement_keyword(source, count, cursor)
+        if kind != 7 and kind != 8 and kind != 10:
+            return metric
+        line_end: i64 = -1
+        for byte in range(cursor, until):
+            if scan_at(source, count, byte) == 10:
+                line_end = byte
+                break
+        if line_end < 0 or line_end >= count or line_end >= 1000000:
+            return -2
+        if kind == 10:
+            if metric != -1:
+                return -2
+            name: i64 = scalar_next(tokens, count, token_end(source, count, cursor))
+            if name < 0 or name >= line_end or name >= count:
+                return -2
+            slot: i64 = mut_call_parameter(source, count, name, header)
+            if slot < 5 or slot >= len(header) - 3:
+                return -2
+            if typed_signature_kind(source, count, header[slot + 2], header[slot + 3]) != 1:
+                return -2
+            after: i64 = scalar_next(tokens, count, token_end(source, count, name))
+            if after >= 0 and after < line_end:
+                return -2
+            metric = (slot - 5) / 4
+        cursor = scalar_next(tokens, count, line_end + 1)
+    return -2
+
+# Snapshot the entry metric in a fresh DBM variable. The snapshot must remain
+# immutable when the parameter is assigned in the function body.
+def term_enter(matrix: mut slice[i64], size: i64, parameter_id: i64, snapshot: i64) -> bool:
+    if size < 2 or size > 64 or parameter_id < 1 or parameter_id >= size or snapshot < 1 or snapshot >= size or snapshot == parameter_id:
+        return False
+    if not dbm_proves(matrix, size, parameter_id, 0, 4, 0, 0):
+        return False
+    return dbm_assign(matrix, size, snapshot, parameter_id, 0)
+
+# Unmeasured functions may call only earlier functions. Measured functions
+# must call measured functions with a strictly smaller nonnegative metric.
+def term_call_safe(matrix: slice[i64], size: i64, before: i64, callee_metric: i64, actual_ids: slice[i64], offsets: slice[i64], callee_start: i64, caller_start: i64) -> bool:
+    if size < 1 or size > 64 or before < -1 or callee_start < 0 or caller_start < 0 or callee_metric < -1:
+        return False
+    if before < 0:
+        return callee_start < caller_start
+    if callee_metric < 0:
+        return False
+    if before >= size or callee_metric >= len(actual_ids) or callee_metric >= len(offsets):
+        return False
+    after: i64 = actual_ids[callee_metric]
+    offset: i64 = offsets[callee_metric]
+    if after < 0 or after >= size or not fact_safe_offset(matrix, size, after, offset):
+        return False
+    return dbm_proves(matrix, size, before, 0, 4, 0, 0) and dbm_proves(matrix, size, after, offset, 4, 0, 0) and dbm_proves(matrix, size, after, offset, 2, before, 0)

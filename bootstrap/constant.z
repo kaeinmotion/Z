@@ -1,0 +1,23 @@
+import "return_expression.z"
+import "evaluate.z"
+
+def check_constant_function(source: slice[i64], tokens: slice[i64], count: i64, header: slice[i64], body: slice[i64], until: i64) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or count > 1000000 or len(header) < 13 or len(body) < 2:
+        return False
+    if not check_i64_signature(source, count, header):
+        return False
+    if check_body_shape(source, tokens, count, header, body, until) == 0:
+        return False
+    start: i64 = body[0]
+    end: i64 = body[1]
+    if start < 0 or start >= end or end > count:
+        return False
+    nodes: mut slice[i64] = alloc_i64(count)
+    result: mut slice[i64] = alloc_i64(3)
+    size: i64 = compile_postfix(source, tokens, count, start, end, nodes)
+    valid: bool = evaluate_postfix(source, tokens, count, nodes, size, result)
+    if valid:
+        valid = result[2] == 1
+    free_slice(result)
+    free_slice(nodes)
+    return valid

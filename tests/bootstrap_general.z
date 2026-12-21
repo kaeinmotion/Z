@@ -1,0 +1,9 @@
+@pure
+def less(x: i64, y: i64, unused: i64) -> bool:
+    return x < y and y != 0
+
+def select(x: i64, y: i64, z: i64) -> i64:
+    return z
+
+def main() -> i64:
+    return select(1, 2, 42)

@@ -1,0 +1,248 @@
+import "mut_call.z"
+
+# Match a required comparison against a dominating condition. A preceding
+# guard which returns contributes the negation of each disjunct.
+def guarded_atom(source: slice[i64], tokens: slice[i64], count: i64, needed: slice[i64], nf: i64, nl: i64, actual: slice[i64], af: i64, al: i64, negative: bool, callee: slice[i64], caller: slice[i64], arguments: slice[i64]) -> bool:
+    nop: mut slice[i64] = alloc_i64(3)
+    aop: mut slice[i64] = alloc_i64(3)
+    valid: bool = mut_call_operator(source, count, needed, nf, nl, nop) and mut_call_operator(source, count, actual, af, al, aop)
+    if valid:
+        valid = mut_call_operand(source, tokens, count, needed, nf, nop[1], callee) and mut_call_operand(source, tokens, count, needed, nop[2], nl, callee)
+    if valid:
+        valid = mut_call_operand(source, tokens, count, actual, af, aop[1], caller) and mut_call_operand(source, tokens, count, actual, aop[2], al, caller)
+    if valid:
+        code: i64 = aop[0]
+        if negative:
+            if code == 1:
+                code = 4
+            elif code == 2:
+                code = 3
+            elif code == 3:
+                code = 2
+            elif code == 4:
+                code = 1
+            elif code == 5:
+                code = 6
+            elif code == 6:
+                code = 5
+            else:
+                code = 0
+        valid = mut_call_implies(code, nop[0]) and mut_call_same_operand(source, count, needed, nf, nop[1], actual, af, aop[1], callee, arguments) and mut_call_same_operand(source, count, needed, nop[2], nl, actual, aop[2], al, callee, arguments)
+    free_slice(aop)
+    free_slice(nop)
+    return valid
+
+def guarded_clause(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, facts: slice[i64], rows: i64, callee: slice[i64], caller: slice[i64], arguments: slice[i64]) -> bool:
+    if rows < 0 or rows > 128:
+        return False
+    if len(facts) < rows * 4:
+        return False
+    needed: mut slice[i64] = alloc_i64(32)
+    actual: mut slice[i64] = alloc_i64(32)
+    n: i64 = mut_call_collect(source, tokens, count, first, last, needed)
+    valid: bool = n >= 4 and statement_keyword(source, count, first) == 7
+    segment: i64 = 1
+    for npos in range(1, 33):
+        if valid and npos <= n:
+            if npos == n or expression_word(source, count, typed_position(needed, npos), 2):
+                found: bool = False
+                for row in range(0, 128):
+                    if row < rows and not found:
+                        slot: i64 = row * 4
+                        kind: i64 = scan_at(facts, len(facts), slot)
+                        if kind == 7 or kind == 18 or kind == 19:
+                            a: i64 = scan_at(facts, len(facts), slot + 2)
+                            b: i64 = scan_at(facts, len(facts), slot + 3)
+                            m: i64 = mut_call_collect(source, tokens, count, a, b, actual)
+                            uniform: bool = m >= 4
+                            for p in range(1, 33):
+                                if p < m:
+                                    word: i64 = typed_position(actual, p)
+                                    if kind == 19:
+                                        if expression_word(source, count, word, 2) or expression_word(source, count, word, 1):
+                                            uniform = False
+                                    else:
+                                        if expression_word(source, count, word, 3) or expression_word(source, count, word, 1):
+                                            uniform = False
+                            if not uniform:
+                                m = 0
+                            astart: i64 = 1
+                            for apos in range(1, 33):
+                                if apos <= m and not found:
+                                    if apos == m or expression_word(source, count, typed_position(actual, apos), 2) and kind != 19 or expression_word(source, count, typed_position(actual, apos), 3) and kind == 19:
+                                        found = guarded_atom(source, tokens, count, needed, segment, npos, actual, astart, apos, kind == 19, callee, caller, arguments)
+                                        astart = apos + 1
+                if not found:
+                    valid = False
+                segment = npos + 1
+    free_slice(actual)
+    free_slice(needed)
+    return valid
+
+# Collect facts only for a straight-line sequence of top-level if/return
+# guards and the direct if containing the target return. No assignments,
+# loops, else paths or nested guards are accepted.
+def guarded_facts(source: slice[i64], tokens: slice[i64], count: i64, caller: slice[i64], target: i64, facts: mut slice[i64]) -> i64:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or target < 0 or target >= count or len(caller) < 5 or len(facts) < 512:
+        return -1
+    colon: i64 = scalar_next(tokens, count, caller[4])
+    if colon < 0 or colon >= target or scan_at(source, count, colon) != 58:
+        return -1
+    begin: i64 = -1
+    end: i64 = -1
+    for i in range(0, count):
+        if i >= colon:
+            if source[i] == 10:
+                begin = i + 1
+                break
+    for i in range(0, count):
+        if i >= target:
+            if source[i] == 10:
+                end = i + 1
+                break
+    if begin < 0 or end <= begin:
+        return -1
+    rows: mut slice[i64] = alloc_i64(512)
+    n: i64 = scan_statements(source, tokens, count, begin, end, rows)
+    valid: bool = n > 0 and n <= 128
+    used: i64 = 0
+    pending: i64 = -1
+    found: bool = False
+    for row in range(0, 128):
+        if valid and row < n and not found:
+            slot: i64 = row * 4
+            kind: i64 = scan_at(rows, len(rows), slot)
+            indent: i64 = scan_at(rows, len(rows), slot + 1)
+            first: i64 = scan_at(rows, len(rows), slot + 2)
+            last: i64 = scan_at(rows, len(rows), slot + 3)
+            if pending >= 0:
+                if kind != 1 or indent != 8:
+                    valid = False
+                elif scalar_next(tokens, count, scalar_end(source, count, first)) == target:
+                    if used < 128 and used >= 0:
+                        facts[used * 4] = 18
+                        facts[used * 4 + 1] = 4
+                        facts[used * 4 + 2] = pending
+                        used += 1
+                        found = True
+                    else:
+                        valid = False
+                else:
+                    if used < 128 and used >= 0:
+                        facts[used * 4] = 19
+                        facts[used * 4 + 1] = 4
+                        facts[used * 4 + 2] = pending
+                        used += 1
+                        pending = -1
+                    else:
+                        valid = False
+            elif kind == 7 and indent == 4:
+                if used < 128 and used >= 0:
+                    facts[used * 4] = 7
+                    facts[used * 4 + 1] = 4
+                    facts[used * 4 + 2] = first
+                    facts[used * 4 + 3] = last
+                    used += 1
+                else:
+                    valid = False
+            elif kind == 8 and indent == 4:
+                continue
+            elif kind == 2 and indent == 4:
+                if last < 1 or last > count:
+                    valid = False
+                elif scan_at(source, count, last - 1) != 58:
+                    valid = False
+                elif used < 128 and used >= 0:
+                    facts[used * 4 + 3] = last - 1
+                    pending = first
+                else:
+                    valid = False
+            elif kind == 1 and indent == 4 and scalar_next(tokens, count, scalar_end(source, count, first)) == target:
+                found = True
+            else:
+                valid = False
+    free_slice(rows)
+    if not valid or not found:
+        return -1
+    return used
+
+def guarded_call_pre(source: slice[i64], tokens: slice[i64], count: i64, before: i64, target: i64, callee: slice[i64], caller: slice[i64], arguments: slice[i64]) -> bool:
+    if len(callee) < 9 or count < 1 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    facts: mut slice[i64] = alloc_i64(512)
+    # Collect facts before scanning the callee's leading contracts.
+    rows: i64 = guarded_facts(source, tokens, count, caller, target, facts)
+    valid: bool = rows >= 0
+    colon: i64 = scalar_next(tokens, count, callee[4])
+    if colon < 0 or colon >= before or scan_at(source, count, colon) != 58:
+        valid = False
+    scratch: mut slice[i64] = alloc_i64(4)
+    line_start: i64 = -1
+    done: bool = False
+    for i in range(0, count):
+        if valid and not done and i >= colon and i < before:
+            if source[i] == 10 and i < 1000000:
+                if line_start < 0:
+                    line_start = i + 1
+                else:
+                    n: i64 = scan_statements(source, tokens, count, line_start, i + 1, scratch)
+                    if n < 0 or n > 1:
+                        valid = False
+                    elif n == 1:
+                        kind: i64 = scan_at(scratch, len(scratch), 0)
+                        if kind != 7 and kind != 8:
+                            done = True
+                        elif kind == 7:
+                            valid = guarded_clause(source, tokens, count, scan_at(scratch, len(scratch), 2), scan_at(scratch, len(scratch), 3), facts, rows, callee, caller, arguments)
+                    if i >= 0 and i < 1000000:
+                        line_start = i + 1
+                    else:
+                        valid = False
+    free_slice(scratch)
+    free_slice(facts)
+    return valid and done
+
+# Emit comparisons of scalar parameters and slice lengths. No calls or
+# arithmetic are allowed in these conditions.
+def guarded_condition(output: i64, source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, header: slice[i64]) -> bool:
+    positions: mut slice[i64] = alloc_i64(32)
+    op: mut slice[i64] = alloc_i64(3)
+    n: i64 = mut_call_collect(source, tokens, count, first, last, positions)
+    valid: bool = n >= 3 and n <= 32
+    segment: i64 = 0
+    for i in range(0, 33):
+        if valid and i <= n:
+            conjunction: bool = expression_word(source, count, typed_position(positions, i), 2)
+            disjunction: bool = expression_word(source, count, typed_position(positions, i), 3)
+            if i == n or conjunction or disjunction:
+                valid = mut_call_operator(source, count, positions, segment, i, op)
+                if valid:
+                    valid = mut_call_operand(source, tokens, count, positions, segment, op[1], header) and mut_call_operand(source, tokens, count, positions, op[2], i, header)
+                if valid and output >= 0:
+                    valid = mut_call_emit_operand(output, source, tokens, count, positions, segment, op[1])
+                    if valid:
+                        if op[0] == 1:
+                            valid = file_write_str(output, " < ")
+                        elif op[0] == 2:
+                            valid = file_write_str(output, " <= ")
+                        elif op[0] == 3:
+                            valid = file_write_str(output, " > ")
+                        elif op[0] == 4:
+                            valid = file_write_str(output, " >= ")
+                        elif op[0] == 5:
+                            valid = file_write_str(output, " == ")
+                        elif op[0] == 6:
+                            valid = file_write_str(output, " != ")
+                        else:
+                            valid = False
+                    if valid:
+                        valid = mut_call_emit_operand(output, source, tokens, count, positions, op[2], i)
+                    if valid and i != n:
+                        if conjunction:
+                            valid = file_write_str(output, " && ")
+                        else:
+                            valid = file_write_str(output, " || ")
+                segment = i + 1
+    free_slice(op)
+    free_slice(positions)
+    return valid

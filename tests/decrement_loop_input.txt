@@ -1,0 +1,8 @@
+def countdown() -> i64:
+    i: i64 = 10
+    while i > 0:
+        invariant i >= 0
+        invariant i <= 10
+        decreases i
+        i = i - 1
+    return i

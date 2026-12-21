@@ -1,0 +1,29 @@
+import "../bootstrap/statement_scan.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(512)
+    tokens: mut slice[i64] = alloc_i64(512)
+    records: mut slice[i64] = alloc_i64(64)
+    count: i64 = read_prefix("tests/statement_scan_input.txt", source)
+    result: i64 = -1
+    if count >= 0 and count <= len(source) and count <= len(tokens):
+        lex_bytes(source, count, tokens)
+        result = scan_statements(source, tokens, count, 0, count, records)
+    valid: bool = result == 10
+    valid = valid and records[0] == 7 and records[1] == 4 and records[4] == 15 and records[5] == 4
+    valid = valid and records[8] == 5 and records[9] == 4 and records[12] == 9 and records[13] == 8
+    valid = valid and records[16] == 10 and records[17] == 8 and records[20] == 2 and records[21] == 8
+    valid = valid and records[24] == 16 and records[25] == 12 and records[28] == 4 and records[29] == 8
+    valid = valid and records[32] == 16 and records[33] == 12 and records[36] == 1 and records[37] == 4
+    invalid_count: i64 = read_prefix("tests/statement_scan_invalid.txt", source)
+    if invalid_count >= 0 and invalid_count <= len(source) and invalid_count <= len(tokens):
+        lex_bytes(source, invalid_count, tokens)
+        valid = valid and scan_statements(source, tokens, invalid_count, 0, invalid_count, records) == -1
+    else:
+        valid = False
+    print(valid)
+    free_slice(records)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

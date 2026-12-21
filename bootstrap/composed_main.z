@@ -1,0 +1,4 @@
+import "composed_driver.z"
+
+def main() -> i64:
+    return composed_main()

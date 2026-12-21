@@ -1,0 +1,857 @@
+import "lexer.z"
+
+# Restricted, independently checked struct programs. Token indices refer to
+# positions in the original source. Tables have fixed limits and never escape.
+@pure
+def sp_get(table: slice[i64], index: i64) -> i64:
+    if index < 0 or index >= len(table):
+        return -1
+    return table[index]
+
+def sp_put(table: mut slice[i64], index: i64, value: i64) -> bool:
+    if index < 0 or index >= len(table):
+        return False
+    for i in range(0, len(table)):
+        if i == index:
+            table[i] = value
+            return True
+    return False
+
+@pure
+def sp_byte(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count:
+        return -1
+    return source[pos]
+
+@pure
+def sp_ch(source: slice[i64], count: i64, positions: slice[i64], token: i64) -> i64:
+    return sp_byte(source, count, sp_get(positions, token))
+
+@pure
+def sp_next_byte(source: slice[i64], count: i64, pos: i64) -> i64:
+    if pos < 0 or pos >= count or count > 1000000 or count > len(source):
+        return -1
+    kind: i64 = classify_byte(source[pos])
+    end: i64 = token_end(source, count, pos)
+    if kind == 2 and sp_byte(source, count, end) == 46:
+        if end >= 0 and end < count - 1 and end < 1000000:
+            after: i64 = end + 1
+            if count >= 0 and count <= len(source) and after >= 0 and after < count:
+                if classify_byte(sp_byte(source, count, after)) == 2:
+                    end = token_end(source, count, after)
+    return end
+
+# Newlines are retained. Comments are skipped, and unsupported bytes fail.
+def sp_tokenize(source: slice[i64], count: i64, positions: mut slice[i64]) -> i64:
+    if count < 0 or count > 1000000 or count > len(source):
+        return -1
+    n: i64 = 0
+    skip: i64 = 0
+    comment: bool = False
+    for i in range(0, count):
+        if i >= skip:
+            byte: i64 = source[i]
+            if byte == 9 or byte == 13:
+                return -1
+            if byte == 10:
+                comment = False
+            elif comment or byte == 32:
+                continue
+            elif byte == 35:
+                comment = True
+                continue
+            elif byte == 34 or byte == 39 or byte == 92:
+                return -1
+            if n < 0 or n >= len(positions) or n >= 4096:
+                return -1
+            if not sp_put(positions, n, i):
+                return -1
+            n += 1
+            if byte != 10:
+                skip = sp_next_byte(source, count, i)
+                if skip <= i:
+                    return -1
+    return n
+
+@pure
+def sp_indent(source: slice[i64], count: i64, pos: i64) -> i64:
+    if pos < 0 or pos >= count or count > 1000000 or count > len(source):
+        return -1
+    spaces: i64 = 0
+    for i in range(0, pos):
+        if source[i] == 10:
+            spaces = 0
+        elif source[i] == 32:
+            if spaces >= 0 and spaces < 1000000:
+                spaces += 1
+        else:
+            spaces = -1
+    return spaces
+
+@pure
+def sp_line_end(source: slice[i64], count: i64, positions: slice[i64], n: i64, t: i64) -> i64:
+    if n < 0 or n > len(positions) or t < 0 or t > n:
+        return -1
+    for i in range(t, n):
+        if sp_ch(source, count, positions, i) == 10:
+            return i
+    return n
+
+@pure
+def sp_skip_lines(source: slice[i64], count: i64, positions: slice[i64], n: i64, t: i64) -> i64:
+    if n < 0 or n > len(positions) or t < 0 or t > n:
+        return -1
+    for i in range(t, n):
+        if sp_ch(source, count, positions, i) != 10:
+            return i
+    return n
+
+@pure
+def sp_same(source: slice[i64], count: i64, positions: slice[i64], a: i64, b: i64) -> bool:
+    pa: i64 = sp_get(positions, a)
+    pb: i64 = sp_get(positions, b)
+    if pa < 0 or pb < 0 or pa >= count or pb >= count or count > 1000000 or count > len(source):
+        return False
+    if pa >= 0 and pa < count and pb >= 0 and pb < count:
+        na: i64 = token_length(source, count, pa)
+        nb: i64 = token_length(source, count, pb)
+        if na != nb:
+            return False
+        for i in range(0, count):
+            if i < na:
+                if sp_byte(source, count, pa + i) != sp_byte(source, count, pb + i):
+                    return False
+        return True
+    return False
+
+@pure
+def sp_identifier(source: slice[i64], count: i64, positions: slice[i64], t: i64) -> bool:
+    return classify_byte(sp_ch(source, count, positions, t)) == 1
+
+def sp_raw(output: i64, source: slice[i64], count: i64, positions: slice[i64], t: i64) -> bool:
+    if output < 0:
+        return True
+    pos: i64 = sp_get(positions, t)
+    if pos < 0 or pos >= count or count > 1000000 or count > len(source):
+        return False
+    end: i64 = sp_next_byte(source, count, pos)
+    for i in range(0, count):
+        if i >= pos and i < end:
+            if not file_write_byte(output, source[i]):
+                return False
+    return True
+
+def sp_name(output: i64, source: slice[i64], count: i64, positions: slice[i64], t: i64) -> bool:
+    if output < 0:
+        return True
+    if not sp_identifier(source, count, positions, t):
+        return False
+    return file_write_str(output, "z_") and sp_raw(output, source, count, positions, t)
+
+@pure
+def sp_word(source: slice[i64], count: i64, positions: slice[i64], t: i64) -> i64:
+    pos: i64 = sp_get(positions, t)
+    if pos < 0 or pos >= count or count > 1000000 or count > len(source):
+        return 0
+    size: i64 = token_length(source, count, pos)
+    if size == 6:
+        if sp_byte(source, count, pos + 0) == 115 and sp_byte(source, count, pos + 1) == 116 and sp_byte(source, count, pos + 2) == 114 and sp_byte(source, count, pos + 3) == 117 and sp_byte(source, count, pos + 4) == 99 and sp_byte(source, count, pos + 5) == 116:
+            return 1
+    if size == 3:
+        if sp_byte(source, count, pos + 0) == 100 and sp_byte(source, count, pos + 1) == 101 and sp_byte(source, count, pos + 2) == 102:
+            return 2
+    if size == 6:
+        if sp_byte(source, count, pos + 0) == 114 and sp_byte(source, count, pos + 1) == 101 and sp_byte(source, count, pos + 2) == 116 and sp_byte(source, count, pos + 3) == 117 and sp_byte(source, count, pos + 4) == 114 and sp_byte(source, count, pos + 5) == 110:
+            return 3
+    if size == 5:
+        if sp_byte(source, count, pos + 0) == 112 and sp_byte(source, count, pos + 1) == 114 and sp_byte(source, count, pos + 2) == 105 and sp_byte(source, count, pos + 3) == 110 and sp_byte(source, count, pos + 4) == 116:
+            return 4
+    if size == 4:
+        if sp_byte(source, count, pos + 0) == 112 and sp_byte(source, count, pos + 1) == 117 and sp_byte(source, count, pos + 2) == 114 and sp_byte(source, count, pos + 3) == 101:
+            return 5
+    if size == 3:
+        if sp_byte(source, count, pos + 0) == 105 and sp_byte(source, count, pos + 1) == 54 and sp_byte(source, count, pos + 2) == 52:
+            return 6
+    if size == 3:
+        if sp_byte(source, count, pos + 0) == 102 and sp_byte(source, count, pos + 1) == 54 and sp_byte(source, count, pos + 2) == 52:
+            return 7
+    if size == 4:
+        if sp_byte(source, count, pos + 0) == 98 and sp_byte(source, count, pos + 1) == 111 and sp_byte(source, count, pos + 2) == 111 and sp_byte(source, count, pos + 3) == 108:
+            return 8
+    if size == 4:
+        if sp_byte(source, count, pos + 0) == 84 and sp_byte(source, count, pos + 1) == 114 and sp_byte(source, count, pos + 2) == 117 and sp_byte(source, count, pos + 3) == 101:
+            return 9
+    if size == 5:
+        if sp_byte(source, count, pos + 0) == 70 and sp_byte(source, count, pos + 1) == 97 and sp_byte(source, count, pos + 2) == 108 and sp_byte(source, count, pos + 3) == 115 and sp_byte(source, count, pos + 4) == 101:
+            return 10
+    if size == 4:
+        if sp_byte(source, count, pos + 0) == 109 and sp_byte(source, count, pos + 1) == 97 and sp_byte(source, count, pos + 2) == 105 and sp_byte(source, count, pos + 3) == 110:
+            return 11
+    if size == 2:
+        if sp_byte(source, count, pos + 0) == 105 and sp_byte(source, count, pos + 1) == 102:
+            return 12
+    if size == 4:
+        if sp_byte(source, count, pos + 0) == 101 and sp_byte(source, count, pos + 1) == 108 and sp_byte(source, count, pos + 2) == 105 and sp_byte(source, count, pos + 3) == 102:
+            return 13
+    if size == 4:
+        if sp_byte(source, count, pos + 0) == 101 and sp_byte(source, count, pos + 1) == 108 and sp_byte(source, count, pos + 2) == 115 and sp_byte(source, count, pos + 3) == 101:
+            return 14
+    if size == 5:
+        if sp_byte(source, count, pos + 0) == 119 and sp_byte(source, count, pos + 1) == 104 and sp_byte(source, count, pos + 2) == 105 and sp_byte(source, count, pos + 3) == 108 and sp_byte(source, count, pos + 4) == 101:
+            return 15
+    if size == 3:
+        if sp_byte(source, count, pos + 0) == 102 and sp_byte(source, count, pos + 1) == 111 and sp_byte(source, count, pos + 2) == 114:
+            return 16
+    if size == 2:
+        if sp_byte(source, count, pos + 0) == 105 and sp_byte(source, count, pos + 1) == 110:
+            return 17
+    if size == 3:
+        if sp_byte(source, count, pos + 0) == 97 and sp_byte(source, count, pos + 1) == 110 and sp_byte(source, count, pos + 2) == 100:
+            return 18
+    if size == 2:
+        if sp_byte(source, count, pos + 0) == 111 and sp_byte(source, count, pos + 1) == 114:
+            return 19
+    if size == 3:
+        if sp_byte(source, count, pos + 0) == 110 and sp_byte(source, count, pos + 1) == 111 and sp_byte(source, count, pos + 2) == 116:
+            return 20
+    if size == 8:
+        if sp_byte(source, count, pos + 0) == 114 and sp_byte(source, count, pos + 1) == 101 and sp_byte(source, count, pos + 2) == 113 and sp_byte(source, count, pos + 3) == 117 and sp_byte(source, count, pos + 4) == 105 and sp_byte(source, count, pos + 5) == 114 and sp_byte(source, count, pos + 6) == 101 and sp_byte(source, count, pos + 7) == 115:
+            return 21
+    if size == 7:
+        if sp_byte(source, count, pos + 0) == 101 and sp_byte(source, count, pos + 1) == 110 and sp_byte(source, count, pos + 2) == 115 and sp_byte(source, count, pos + 3) == 117 and sp_byte(source, count, pos + 4) == 114 and sp_byte(source, count, pos + 5) == 101 and sp_byte(source, count, pos + 6) == 115:
+            return 22
+    if size == 9:
+        if sp_byte(source, count, pos + 0) == 105 and sp_byte(source, count, pos + 1) == 110 and sp_byte(source, count, pos + 2) == 118 and sp_byte(source, count, pos + 3) == 97 and sp_byte(source, count, pos + 4) == 114 and sp_byte(source, count, pos + 5) == 105 and sp_byte(source, count, pos + 6) == 97 and sp_byte(source, count, pos + 7) == 110 and sp_byte(source, count, pos + 8) == 116:
+            return 23
+    if size == 9:
+        if sp_byte(source, count, pos + 0) == 100 and sp_byte(source, count, pos + 1) == 101 and sp_byte(source, count, pos + 2) == 99 and sp_byte(source, count, pos + 3) == 114 and sp_byte(source, count, pos + 4) == 101 and sp_byte(source, count, pos + 5) == 97 and sp_byte(source, count, pos + 6) == 115 and sp_byte(source, count, pos + 7) == 101 and sp_byte(source, count, pos + 8) == 115:
+            return 24
+    if size == 6:
+        if sp_byte(source, count, pos + 0) == 97 and sp_byte(source, count, pos + 1) == 115 and sp_byte(source, count, pos + 2) == 115 and sp_byte(source, count, pos + 3) == 101 and sp_byte(source, count, pos + 4) == 114 and sp_byte(source, count, pos + 5) == 116:
+            return 25
+    if size == 3:
+        if sp_byte(source, count, pos + 0) == 109 and sp_byte(source, count, pos + 1) == 117 and sp_byte(source, count, pos + 2) == 116:
+            return 26
+    if size == 5:
+        if sp_byte(source, count, pos + 0) == 115 and sp_byte(source, count, pos + 1) == 108 and sp_byte(source, count, pos + 2) == 105 and sp_byte(source, count, pos + 3) == 99 and sp_byte(source, count, pos + 4) == 101:
+            return 27
+    if size == 5:
+        if sp_byte(source, count, pos + 0) == 114 and sp_byte(source, count, pos + 1) == 97 and sp_byte(source, count, pos + 2) == 110 and sp_byte(source, count, pos + 3) == 103 and sp_byte(source, count, pos + 4) == 101:
+            return 28
+    if size == 4:
+        if sp_byte(source, count, pos + 0) == 112 and sp_byte(source, count, pos + 1) == 97 and sp_byte(source, count, pos + 2) == 115 and sp_byte(source, count, pos + 3) == 115:
+            return 29
+    if size == 5:
+        if sp_byte(source, count, pos + 0) == 98 and sp_byte(source, count, pos + 1) == 114 and sp_byte(source, count, pos + 2) == 101 and sp_byte(source, count, pos + 3) == 97 and sp_byte(source, count, pos + 4) == 107:
+            return 30
+    if size == 8:
+        if sp_byte(source, count, pos + 0) == 99 and sp_byte(source, count, pos + 1) == 111 and sp_byte(source, count, pos + 2) == 110 and sp_byte(source, count, pos + 3) == 116 and sp_byte(source, count, pos + 4) == 105 and sp_byte(source, count, pos + 5) == 110 and sp_byte(source, count, pos + 6) == 117 and sp_byte(source, count, pos + 7) == 101:
+            return 31
+    if size == 4:
+        if sp_byte(source, count, pos + 0) == 118 and sp_byte(source, count, pos + 1) == 111 and sp_byte(source, count, pos + 2) == 105 and sp_byte(source, count, pos + 3) == 100:
+            return 32
+    if size == 3:
+        if sp_byte(source, count, pos + 0) == 117 and sp_byte(source, count, pos + 1) == 54 and sp_byte(source, count, pos + 2) == 52:
+            return 33
+    if size == 3:
+        if sp_byte(source, count, pos + 0) == 115 and sp_byte(source, count, pos + 1) == 116 and sp_byte(source, count, pos + 2) == 114:
+            return 34
+    if size == 4:
+        if sp_byte(source, count, pos + 0) == 78 and sp_byte(source, count, pos + 1) == 111 and sp_byte(source, count, pos + 2) == 110 and sp_byte(source, count, pos + 3) == 101:
+            return 35
+    if size == 3:
+        if sp_byte(source, count, pos + 0) == 108 and sp_byte(source, count, pos + 1) == 101 and sp_byte(source, count, pos + 2) == 110:
+            return 36
+    if size == 9:
+        if sp_byte(source, count, pos + 0) == 97 and sp_byte(source, count, pos + 1) == 108 and sp_byte(source, count, pos + 2) == 108 and sp_byte(source, count, pos + 3) == 111 and sp_byte(source, count, pos + 4) == 99 and sp_byte(source, count, pos + 5) == 95 and sp_byte(source, count, pos + 6) == 105 and sp_byte(source, count, pos + 7) == 54 and sp_byte(source, count, pos + 8) == 52:
+            return 37
+    if size == 9:
+        if sp_byte(source, count, pos + 0) == 97 and sp_byte(source, count, pos + 1) == 108 and sp_byte(source, count, pos + 2) == 108 and sp_byte(source, count, pos + 3) == 111 and sp_byte(source, count, pos + 4) == 99 and sp_byte(source, count, pos + 5) == 95 and sp_byte(source, count, pos + 6) == 102 and sp_byte(source, count, pos + 7) == 54 and sp_byte(source, count, pos + 8) == 52:
+            return 38
+    if size == 10:
+        if sp_byte(source, count, pos + 0) == 102 and sp_byte(source, count, pos + 1) == 114 and sp_byte(source, count, pos + 2) == 101 and sp_byte(source, count, pos + 3) == 101 and sp_byte(source, count, pos + 4) == 95 and sp_byte(source, count, pos + 5) == 115 and sp_byte(source, count, pos + 6) == 108 and sp_byte(source, count, pos + 7) == 105 and sp_byte(source, count, pos + 8) == 99 and sp_byte(source, count, pos + 9) == 101:
+            return 39
+    return 0
+
+def sp_text(output: i64, text: str) -> bool:
+    return output < 0 or file_write_str(output, text)
+
+@pure
+def sp_type(source: slice[i64], count: i64, positions: slice[i64], t: i64, structs: slice[i64], ns: i64) -> i64:
+    word: i64 = sp_word(source, count, positions, t)
+    if word == 6:
+        return 1
+    if word == 7:
+        return 2
+    if word == 8:
+        return 3
+    for i in range(0, 64):
+        if i < ns:
+            name: i64 = sp_get(structs, i * 34)
+            if sp_same(source, count, positions, t, name):
+                return i + 4
+    return 0
+
+@pure
+def sp_field(source: slice[i64], count: i64, positions: slice[i64], structs: slice[i64], typ: i64, t: i64) -> i64:
+    if typ < 4 or typ >= 68:
+        return 0
+    row: i64 = (typ - 4) * 34
+    fields: i64 = sp_get(structs, row + 1)
+    for i in range(0, 16):
+        if i < fields:
+            if sp_same(source, count, positions, t, sp_get(structs, row + 2 + i * 2)):
+                return sp_get(structs, row + 3 + i * 2)
+    return 0
+
+def sp_c_type(output: i64, source: slice[i64], count: i64, positions: slice[i64], structs: slice[i64], typ: i64) -> bool:
+    if typ == 1:
+        return sp_text(output, "int64_t")
+    if typ == 2:
+        return sp_text(output, "double")
+    if typ == 3:
+        return sp_text(output, "bool")
+    if typ >= 4 and typ < 68:
+        name: i64 = sp_get(structs, (typ - 4) * 34)
+        return sp_text(output, "sp_type_") and sp_raw(output, source, count, positions, name)
+    return False
+
+@pure
+def sp_offset(pos: i64, delta: i64) -> i64:
+    if pos < 0 or pos > 1000000 or delta < 0 or delta > 1000000:
+        return -1
+    return pos + delta
+
+@pure
+def sp_follow(end: i64, n: i64) -> i64:
+    if end < 0 or end > 4096 or n < 0 or n > 4096:
+        return -1
+    if end < n:
+        return end + 1
+    return n
+
+# Struct fields are scalar and occupy at most sixteen slots per declaration.
+def sp_structs(source: slice[i64], count: i64, positions: slice[i64], n: i64, structs: mut slice[i64]) -> i64:
+    if n < 0 or n > 4096 or n > len(positions) or len(structs) < 2176:
+        return -1
+    ns: i64 = 0
+    for t in range(0, n):
+        pos: i64 = sp_get(positions, t)
+        if sp_indent(source, count, pos) == 0 and sp_word(source, count, positions, t) == 1:
+            if ns < 0 or ns >= 64 or not sp_identifier(source, count, positions, t + 1):
+                return -1
+            if sp_ch(source, count, positions, t + 2) != 58 or sp_line_end(source, count, positions, n, t) != t + 3:
+                return -1
+            if sp_word(source, count, positions, t + 1) != 0:
+                return -1
+            for old in range(0, 64):
+                if old < ns and sp_same(source, count, positions, t + 1, sp_get(structs, old * 34)):
+                    return -1
+            row: i64 = ns * 34
+            if not sp_put(structs, row, t + 1):
+                return -1
+            fields: i64 = 0
+            first: i64 = sp_skip_lines(source, count, positions, n, t + 4)
+            for f in range(0, 17):
+                if first < 0 or first > 4096 or first >= n:
+                    break
+                indent: i64 = sp_indent(source, count, sp_get(positions, first))
+                if indent == 0:
+                    break
+                if indent != 4 or fields < 0 or fields >= 16 or not sp_identifier(source, count, positions, first):
+                    return -1
+                if sp_ch(source, count, positions, sp_offset(first, 1)) != 58 or sp_line_end(source, count, positions, n, first) != sp_offset(first, 3):
+                    return -1
+                typ: i64 = sp_type(source, count, positions, sp_offset(first, 2), structs, 0)
+                if typ < 1 or typ > 3 or sp_word(source, count, positions, first) != 0:
+                    return -1
+                for old in range(0, 16):
+                    if old < fields and sp_same(source, count, positions, first, sp_get(structs, row + 2 + old * 2)):
+                        return -1
+                if not sp_put(structs, row + 2 + fields * 2, first) or not sp_put(structs, row + 3 + fields * 2, typ):
+                    return -1
+                fields += 1
+                first = sp_skip_lines(source, count, positions, n, sp_offset(first, 3))
+            if fields == 0 or not sp_put(structs, row + 1, fields):
+                return -1
+            ns += 1
+    return ns
+
+@pure
+def sp_fn(source: slice[i64], count: i64, positions: slice[i64], funcs: slice[i64], nf: i64, name: i64) -> i64:
+    for i in range(0, 64):
+        if i < nf and sp_same(source, count, positions, name, sp_get(funcs, i * 38)):
+            return i
+    return -1
+
+# Function rows contain name, result type, parameter count, body start,
+# body end, purity, then pairs of parameter name and type.
+def sp_functions(source: slice[i64], count: i64, positions: slice[i64], n: i64, structs: slice[i64], ns: i64, funcs: mut slice[i64]) -> i64:
+    if n < 0 or n > 4096 or n > len(positions) or ns < 1 or ns > 64 or len(funcs) < 2432:
+        return -1
+    nf: i64 = 0
+    section: i64 = 0
+    pure: bool = False
+    main_seen: bool = False
+    for t in range(0, n):
+        pos: i64 = sp_get(positions, t)
+        indent: i64 = sp_indent(source, count, pos)
+        if sp_ch(source, count, positions, t) != 10 and indent >= 0:
+            if indent != 0:
+                if indent != 4 or section == 0:
+                    return -1
+            else:
+                if pure and sp_word(source, count, positions, t) != 2:
+                    return -1
+                if sp_word(source, count, positions, t) == 1:
+                    section = 1
+                elif sp_ch(source, count, positions, t) == 64:
+                    if sp_word(source, count, positions, t + 1) != 5 or sp_line_end(source, count, positions, n, t) != t + 2:
+                        return -1
+                    pure = True
+                    section = 0
+                elif sp_word(source, count, positions, t) == 2:
+                    if main_seen or nf < 0 or nf >= 64 or not sp_identifier(source, count, positions, t + 1):
+                        return -1
+                    if sp_word(source, count, positions, t + 1) != 0 and sp_word(source, count, positions, t + 1) != 11:
+                        return -1
+                    if sp_type(source, count, positions, t + 1, structs, ns) != 0:
+                        return -1
+                    if sp_fn(source, count, positions, funcs, nf, t + 1) >= 0:
+                        return -1
+                    if sp_ch(source, count, positions, t + 2) != 40:
+                        return -1
+                    row: i64 = nf * 38
+                    if not sp_put(funcs, row, t + 1):
+                        return -1
+                    if not sp_put(funcs, row + 5, 0):
+                        return -1
+                    if pure:
+                        if not sp_put(funcs, row + 5, 1):
+                            return -1
+                    cursor: i64 = t + 3
+                    params: i64 = 0
+                    for p in range(0, 17):
+                        if sp_ch(source, count, positions, cursor) == 41:
+                            break
+                        if params < 0 or params >= 16 or cursor < 0 or cursor > 4096:
+                            return -1
+                        if not sp_identifier(source, count, positions, cursor) or sp_word(source, count, positions, cursor) != 0:
+                            return -1
+                        if sp_ch(source, count, positions, sp_offset(cursor, 1)) != 58:
+                            return -1
+                        typ: i64 = sp_type(source, count, positions, sp_offset(cursor, 2), structs, ns)
+                        if typ == 0:
+                            return -1
+                        for q in range(0, 16):
+                            if q < params and sp_same(source, count, positions, cursor, sp_get(funcs, row + 6 + q * 2)):
+                                return -1
+                        if not sp_put(funcs, row + 6 + params * 2, cursor) or not sp_put(funcs, row + 7 + params * 2, typ):
+                            return -1
+                        params += 1
+                        cursor = sp_offset(cursor, 3)
+                        if sp_ch(source, count, positions, cursor) == 44:
+                            cursor = sp_offset(cursor, 1)
+                            if sp_ch(source, count, positions, cursor) == 41:
+                                return -1
+                        elif sp_ch(source, count, positions, cursor) != 41:
+                            return -1
+                    if sp_ch(source, count, positions, cursor) != 41 or sp_ch(source, count, positions, sp_offset(cursor, 1)) != 45 or sp_ch(source, count, positions, sp_offset(cursor, 2)) != 62:
+                        return -1
+                    result: i64 = sp_type(source, count, positions, sp_offset(cursor, 3), structs, ns)
+                    if result == 0 or sp_ch(source, count, positions, sp_offset(cursor, 4)) != 58:
+                        return -1
+                    if sp_line_end(source, count, positions, n, t) != sp_offset(cursor, 5):
+                        return -1
+                    body: i64 = sp_skip_lines(source, count, positions, n, sp_offset(cursor, 6))
+                    if body < 0 or body >= n or sp_indent(source, count, sp_get(positions, body)) != 4:
+                        return -1
+                    stop: i64 = n
+                    for j in range(0, n):
+                        if j > body and sp_ch(source, count, positions, j) != 10:
+                            if sp_indent(source, count, sp_get(positions, j)) == 0:
+                                stop = j
+                                break
+                    if not sp_put(funcs, row + 1, result) or not sp_put(funcs, row + 2, params) or not sp_put(funcs, row + 3, body) or not sp_put(funcs, row + 4, stop):
+                        return -1
+                    if sp_word(source, count, positions, t + 1) == 11:
+                        if params != 0 or result != 1 or pure or main_seen:
+                            return -1
+                        main_seen = True
+                    nf += 1
+                    pure = False
+                    section = 2
+                else:
+                    return -1
+    if not main_seen or pure:
+        return -1
+    return nf
+
+@pure
+def sp_var(source: slice[i64], count: i64, positions: slice[i64], locals: slice[i64], name: i64) -> i64:
+    n: i64 = sp_get(locals, 0)
+    for i in range(0, 16):
+        if i < n and sp_same(source, count, positions, name, sp_get(locals, 1 + i * 2)):
+            return sp_get(locals, 2 + i * 2)
+    return 0
+
+@pure
+def sp_number(source: slice[i64], count: i64, positions: slice[i64], t: i64) -> i64:
+    pos: i64 = sp_get(positions, t)
+    if pos < 0 or pos >= count or count > 1000000 or count > len(source):
+        return 0
+    if classify_byte(sp_byte(source, count, pos)) != 2:
+        return 0
+    end: i64 = sp_next_byte(source, count, pos)
+    if end < 0 or end > 1000000 or pos > 1000000:
+        return 0
+    if end <= pos or end > count or end - pos > 10:
+        return 0
+    dot: bool = False
+    for i in range(0, count):
+        if i >= pos and i < end:
+            if sp_byte(source, count, i) == 46:
+                dot = True
+    if not dot and end - pos > 1 and sp_byte(source, count, pos) == 48:
+        return 0
+    if dot:
+        return 2
+    return 1
+
+# Emit one literal, local, or field. next[0] receives the first unconsumed token.
+def sp_simple(output: i64, source: slice[i64], count: i64, positions: slice[i64], t: i64, last: i64, structs: slice[i64], locals: slice[i64], next: mut slice[i64]) -> i64:
+    if t < 0 or t >= last or last > 4096:
+        return 0
+    cursor: i64 = t
+    negative: bool = sp_ch(source, count, positions, cursor) == 45
+    if negative:
+        cursor = sp_offset(cursor, 1)
+        if cursor < 0 or cursor >= last:
+            return 0
+    number: i64 = sp_number(source, count, positions, cursor)
+    if number != 0:
+        if negative and not sp_text(output, "-"):
+            return 0
+        if not sp_raw(output, source, count, positions, cursor):
+            return 0
+        if number == 1 and not sp_text(output, "LL"):
+            return 0
+        if not sp_put(next, 0, sp_offset(cursor, 1)):
+            return 0
+        return number
+    if negative:
+        return 0
+    word: i64 = sp_word(source, count, positions, cursor)
+    if word == 9 or word == 10:
+        if word == 9 and not sp_text(output, "true"):
+            return 0
+        if word == 10 and not sp_text(output, "false"):
+            return 0
+        if not sp_put(next, 0, sp_offset(cursor, 1)):
+            return 0
+        return 3
+    if not sp_identifier(source, count, positions, cursor):
+        return 0
+    typ: i64 = sp_var(source, count, positions, locals, cursor)
+    if typ == 0 or not sp_name(output, source, count, positions, cursor):
+        return 0
+    after: i64 = sp_offset(cursor, 1)
+    if after < last and sp_ch(source, count, positions, after) == 46:
+        field: i64 = sp_offset(cursor, 2)
+        if field >= last:
+            return 0
+        typ = sp_field(source, count, positions, structs, typ, field)
+        if typ == 0 or not sp_text(output, ".") or not sp_name(output, source, count, positions, field):
+            return 0
+        after = sp_offset(cursor, 3)
+    if not sp_put(next, 0, after):
+        return 0
+    return typ
+
+@pure
+def sp_struct_row(typ: i64) -> i64:
+    if typ < 4 or typ >= 68:
+        return -1
+    return (typ - 4) * 34
+
+@pure
+def sp_fn_row(fn: i64) -> i64:
+    if fn < 0 or fn >= 64:
+        return -1
+    return fn * 38
+
+def sp_operator(output: i64, op: i64) -> bool:
+    if op == 43:
+        return sp_text(output, " + ")
+    if op == 45:
+        return sp_text(output, " - ")
+    if op == 42:
+        return sp_text(output, " * ")
+    return False
+
+# Calls accept simple arguments. Other expressions accept scalar atoms and
+# floating-point arithmetic. Integer arithmetic is rejected until proved.
+def sp_value(output: i64, source: slice[i64], count: i64, positions: slice[i64], first: i64, last: i64, structs: slice[i64], ns: i64, funcs: slice[i64], nf: i64, locals: slice[i64], pure: bool) -> i64:
+    if first < 0 or first >= last or last > 4096:
+        return 0
+    next: mut slice[i64] = alloc_i64(1)
+    result: i64 = 0
+    if sp_identifier(source, count, positions, first) and sp_ch(source, count, positions, sp_offset(first, 1)) == 40:
+        typ: i64 = sp_type(source, count, positions, first, structs, ns)
+        fn: i64 = sp_fn(source, count, positions, funcs, nf, first)
+        if (typ >= 4 and typ < 68 and fn < 0) or (typ == 0 and fn >= 0 and fn < 64):
+            row: i64 = 0
+            argc: i64 = 0
+            valid: bool = True
+            if typ >= 4:
+                row = sp_struct_row(typ)
+                argc = sp_get(structs, row + 1)
+                valid = sp_text(output, "((") and sp_c_type(output, source, count, positions, structs, typ) and sp_text(output, "){")
+            else:
+                row = sp_fn_row(fn)
+                argc = sp_get(funcs, row + 2)
+                typ = sp_get(funcs, row + 1)
+                if pure and sp_get(funcs, row + 5) != 1:
+                    valid = False
+                valid = valid and sp_name(output, source, count, positions, first) and sp_text(output, "(")
+            cursor: i64 = sp_offset(first, 2)
+            for i in range(0, 16):
+                if valid and i < argc:
+                    if i > 0:
+                        valid = sp_text(output, ", ")
+                    expected: i64 = 0
+                    if fn >= 0:
+                        expected = sp_get(funcs, row + 7 + i * 2)
+                    else:
+                        expected = sp_get(structs, row + 3 + i * 2)
+                    actual: i64 = sp_simple(output, source, count, positions, cursor, last, structs, locals, next)
+                    if actual == 0 or actual != expected:
+                        valid = False
+                    cursor = sp_get(next, 0)
+                    if i + 1 < argc:
+                        if sp_ch(source, count, positions, cursor) != 44:
+                            valid = False
+                        cursor = sp_offset(cursor, 1)
+            if sp_ch(source, count, positions, cursor) != 41 or sp_offset(cursor, 1) != last:
+                valid = False
+            if valid:
+                if fn >= 0:
+                    valid = sp_text(output, ")")
+                else:
+                    valid = sp_text(output, "})")
+            if valid:
+                result = typ
+    else:
+        cursor: i64 = first
+        result = sp_simple(output, source, count, positions, cursor, last, structs, locals, next)
+        cursor = sp_get(next, 0)
+        for i in range(0, 32):
+            if result != 0 and cursor < last:
+                op: i64 = sp_ch(source, count, positions, cursor)
+                if result != 2 or op != 43 and op != 45 and op != 42:
+                    result = 0
+                elif not sp_operator(output, op):
+                    result = 0
+                else:
+                    cursor = sp_offset(cursor, 1)
+                    actual: i64 = sp_simple(output, source, count, positions, cursor, last, structs, locals, next)
+                    if actual != result:
+                        result = 0
+                    cursor = sp_get(next, 0)
+        if cursor != last:
+            result = 0
+    free_slice(next)
+    return result
+
+def sp_emit_structs(output: i64, source: slice[i64], count: i64, positions: slice[i64], structs: slice[i64], ns: i64) -> bool:
+    if ns < 0 or ns > 64:
+        return False
+    for i in range(0, 64):
+        if i < ns:
+            row: i64 = i * 34
+            name: i64 = sp_get(structs, row)
+            if not sp_text(output, "typedef struct { "):
+                return False
+            for f in range(0, 16):
+                if f < sp_get(structs, row + 1):
+                    typ: i64 = sp_get(structs, row + 3 + f * 2)
+                    field: i64 = sp_get(structs, row + 2 + f * 2)
+                    if not sp_c_type(output, source, count, positions, structs, typ) or not sp_text(output, " "):
+                        return False
+                    if not sp_name(output, source, count, positions, field) or not sp_text(output, "; "):
+                        return False
+            if not sp_text(output, "} sp_type_") or not sp_raw(output, source, count, positions, name) or not sp_text(output, ";\n"):
+                return False
+    return True
+
+def sp_emit_function(output: i64, source: slice[i64], count: i64, positions: slice[i64], n: i64, structs: slice[i64], ns: i64, funcs: slice[i64], nf: i64, f: i64) -> bool:
+    if f < 0 or f >= nf or nf > 64 or n < 0 or n > 4096:
+        return False
+    row: i64 = sp_fn_row(f)
+    if row < 0 or row > 2394:
+        return False
+    name: i64 = sp_get(funcs, row)
+    result: i64 = sp_get(funcs, row + 1)
+    params: i64 = sp_get(funcs, row + 2)
+    body: i64 = sp_get(funcs, row + 3)
+    end: i64 = sp_get(funcs, row + 4)
+    pure: bool = sp_get(funcs, row + 5) == 1
+    main: bool = sp_word(source, count, positions, name) == 11
+    if params < 0 or params > 16 or body < 0 or body >= end or end > n:
+        return False
+    if main:
+        if not sp_text(output, "int main("):
+            return False
+    else:
+        if not sp_c_type(output, source, count, positions, structs, result) or not sp_text(output, " "):
+            return False
+        if not sp_name(output, source, count, positions, name) or not sp_text(output, "("):
+            return False
+    if params == 0 and not sp_text(output, "void"):
+        return False
+    locals: mut slice[i64] = alloc_i64(33)
+    valid: bool = sp_put(locals, 0, params)
+    for p in range(0, 16):
+        if valid and p < params:
+            arg: i64 = sp_get(funcs, row + 6 + p * 2)
+            typ: i64 = sp_get(funcs, row + 7 + p * 2)
+            if sp_var(source, count, positions, locals, arg) != 0 or sp_type(source, count, positions, arg, structs, ns) != 0 or sp_fn(source, count, positions, funcs, nf, arg) >= 0:
+                valid = False
+            if valid:
+                valid = sp_put(locals, 1 + p * 2, arg) and sp_put(locals, 2 + p * 2, typ)
+            if valid and p > 0:
+                valid = sp_text(output, ", ")
+            if valid:
+                valid = sp_c_type(output, source, count, positions, structs, typ) and sp_text(output, " ") and sp_name(output, source, count, positions, arg)
+    if valid:
+        valid = sp_text(output, ") {\n")
+    cursor: i64 = body
+    terminal: bool = False
+    next: mut slice[i64] = alloc_i64(1)
+    for line in range(0, 4096):
+        if valid and cursor < end:
+            if cursor < 0 or terminal:
+                valid = False
+            else:
+                last: i64 = sp_line_end(source, count, positions, n, cursor)
+                if last <= cursor or last > end:
+                    valid = False
+                elif sp_indent(source, count, sp_get(positions, cursor)) != 4:
+                    valid = False
+                elif sp_word(source, count, positions, cursor) == 3:
+                    expr: i64 = sp_offset(cursor, 1)
+                    valid = sp_text(output, "return ")
+                    if valid:
+                        valid = sp_value(output, source, count, positions, expr, last, structs, ns, funcs, f, locals, pure) == result
+                    if valid:
+                        valid = sp_text(output, ";\n")
+                    terminal = True
+                elif sp_word(source, count, positions, cursor) == 4:
+                    if pure or sp_ch(source, count, positions, sp_offset(cursor, 1)) != 40 or sp_ch(source, count, positions, last - 1) != 41:
+                        valid = False
+                    else:
+                        first: i64 = sp_offset(cursor, 2)
+                        typ: i64 = sp_value(-1, source, count, positions, first, last - 1, structs, ns, funcs, f, locals, pure)
+                        if typ == 1:
+                            valid = sp_text(output, "sp_print_i64(")
+                        elif typ == 2:
+                            valid = sp_text(output, "sp_print_f64(")
+                        elif typ == 3:
+                            valid = sp_text(output, "sp_print_bool(")
+                        else:
+                            valid = False
+                        if valid:
+                            valid = sp_value(output, source, count, positions, first, last - 1, structs, ns, funcs, f, locals, pure) == typ
+                        if valid:
+                            valid = sp_text(output, ");\n")
+                elif sp_ch(source, count, positions, sp_offset(cursor, 1)) == 58:
+                    size: i64 = sp_get(locals, 0)
+                    typ: i64 = sp_type(source, count, positions, sp_offset(cursor, 2), structs, ns)
+                    if size < 0 or size >= 16 or typ == 0 or not sp_identifier(source, count, positions, cursor) or sp_word(source, count, positions, cursor) != 0:
+                        valid = False
+                    elif sp_var(source, count, positions, locals, cursor) != 0 or sp_ch(source, count, positions, sp_offset(cursor, 3)) != 61:
+                        valid = False
+                    elif sp_type(source, count, positions, cursor, structs, ns) != 0 or sp_fn(source, count, positions, funcs, nf, cursor) >= 0:
+                        valid = False
+                    else:
+                        valid = sp_c_type(output, source, count, positions, structs, typ) and sp_text(output, " ") and sp_name(output, source, count, positions, cursor) and sp_text(output, " = ")
+                        if valid:
+                            valid = sp_value(output, source, count, positions, sp_offset(cursor, 4), last, structs, ns, funcs, f, locals, pure) == typ
+                        if valid:
+                            valid = sp_text(output, ";\n") and sp_put(locals, 1 + size * 2, cursor) and sp_put(locals, 2 + size * 2, typ) and sp_put(locals, 0, size + 1)
+                else:
+                    lhs: i64 = sp_simple(output, source, count, positions, cursor, last, structs, locals, next)
+                    after: i64 = sp_get(next, 0)
+                    if not sp_identifier(source, count, positions, cursor) or sp_var(source, count, positions, locals, cursor) == 0 or lhs == 0 or sp_ch(source, count, positions, after) != 61:
+                        valid = False
+                    else:
+                        valid = sp_text(output, " = ")
+                        if valid:
+                            valid = sp_value(output, source, count, positions, sp_offset(after, 1), last, structs, ns, funcs, f, locals, pure) == lhs
+                        if valid:
+                            valid = sp_text(output, ";\n")
+                cursor = sp_skip_lines(source, count, positions, n, sp_follow(last, n))
+    free_slice(next)
+    free_slice(locals)
+    if not valid or not terminal or cursor < end:
+        return False
+    return sp_text(output, "}\n")
+
+# Pass output=-1 to validate without writing. Emit only after a successful
+# validation pass in the caller, so an invalid program cannot leave partial C.
+def sp_program_pass(output: i64, source: slice[i64], count: i64, positions: mut slice[i64], structs: mut slice[i64], funcs: mut slice[i64]) -> bool:
+    n: i64 = sp_tokenize(source, count, positions)
+    if n < 1 or n > 4096:
+        return False
+    ns: i64 = sp_structs(source, count, positions, n, structs)
+    if ns < 1 or ns > 64:
+        return False
+    nf: i64 = sp_functions(source, count, positions, n, structs, ns, funcs)
+    if nf < 1 or nf > 64:
+        return False
+    if not sp_text(output, "#include <stdint.h>\n#include <stdbool.h>\n#include <stdio.h>\n"):
+        return False
+    if not sp_text(output, "#define sp_print_i64(x) printf(\"%lld\\n\", (long long)(x))\n#define sp_print_f64(x) printf(\"%.15g\\n\", (double)(x))\n#define sp_print_bool(x) printf(\"%s\\n\", (x) ? \"true\" : \"false\")\n"):
+        return False
+    if not sp_emit_structs(output, source, count, positions, structs, ns):
+        return False
+    for f in range(0, 64):
+        if f < nf:
+            if not sp_emit_function(output, source, count, positions, n, structs, ns, funcs, nf, f):
+                return False
+    return True
+
+def process_struct_program(output: i64, source: slice[i64], count: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source):
+        return False
+    positions: mut slice[i64] = alloc_i64(4096)
+    structs: mut slice[i64] = alloc_i64(2176)
+    funcs: mut slice[i64] = alloc_i64(2432)
+    valid: bool = sp_program_pass(-1, source, count, positions, structs, funcs)
+    if valid and output >= 0:
+        valid = sp_program_pass(output, source, count, positions, structs, funcs)
+    free_slice(funcs)
+    free_slice(structs)
+    free_slice(positions)
+    return valid
+
+# Select the struct frontend only when the first source statement is a
+# declaration. Its parser validates the entire program before emission.
+def struct_program_start(source: slice[i64], count: i64) -> bool:
+    if count < 6 or count > 1000000 or count > len(source):
+        return False
+    comment: bool = False
+    for i in range(0, count):
+        if i >= 0 and i < count and i < len(source):
+            byte: i64 = source[i]
+            if byte == 10:
+                comment = False
+            elif comment or byte == 32 or byte == 9 or byte == 13:
+                continue
+            elif byte == 35:
+                comment = True
+            else:
+                if i > count - 6:
+                    return False
+                return sp_byte(source, count, i) == 115 and sp_byte(source, count, i + 1) == 116 and sp_byte(source, count, i + 2) == 114 and sp_byte(source, count, i + 3) == 117 and sp_byte(source, count, i + 4) == 99 and sp_byte(source, count, i + 5) == 116
+    return False
