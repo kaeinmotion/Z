@@ -1,0 +1,25 @@
+def main() -> i64:
+    dist: mut slice[i64] = alloc_i64(512)
+    answer: i64 = 0
+    for repeat in range(0, 32):
+        for row in range(0, 512):
+            left: i64 = 0
+            for col in range(0, 512):
+                raw: i64 = row * 17 + col * 31 + repeat
+                remainder: i64 = raw % 97
+                cost: i64 = 1
+                if remainder >= 0 and remainder < 97:
+                    cost = remainder + 1
+                above: i64 = dist[col]
+                best: i64 = above
+                if row == 0:
+                    best = left
+                elif col > 0 and left < best:
+                    best = left
+                if best >= 0 and best <= 1000000 and cost >= 0 and cost <= 97:
+                    left = best + cost
+                    dist[col] = left
+        answer = dist[511]
+    print(answer)
+    free_slice(dist)
+    return 0

@@ -1,0 +1,11 @@
+def main() -> i64:
+    count: i64 = 0
+    for n in range(2, 200001):
+        prime: bool = True
+        for d in range(2, 448):
+            if d < n and n % d == 0:
+                prime = False
+        if prime and count >= 0 and count < 200000:
+            count = count + 1
+    print(count)
+    return 0
