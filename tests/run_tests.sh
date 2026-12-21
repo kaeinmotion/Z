@@ -478,7 +478,7 @@ for expression in 'missing(1)' 'identity(1, 2)' 'main()' 'bounded(1)'; do
 done
 echo "PASS: zbootstrap CLI and generated executable"
 
-for fixture in statements control_flow condition modules expression postfix evaluate evaluate_symbols module_loader counter_loop branches signature statement_scan abi scalar_symbols scalar_body general_scalar scalar_verify ownership slice_expr decrement_loop structured_loop contracts countdown slice_program_verify slice_source typed_calls typed_audit io_loop typed_range; do
+for fixture in statements control_flow condition modules expression postfix evaluate evaluate_symbols module_loader file_path counter_loop branches signature statement_scan abi scalar_symbols scalar_body general_scalar scalar_verify ownership slice_expr decrement_loop structured_loop contracts countdown slice_program_verify slice_source typed_calls typed_audit io_loop typed_range; do
     ./zc "tests/valid_bootstrap_${fixture}.z" -o "tests/bin/bootstrap_${fixture}" --json > "tests/bin/bootstrap_${fixture}.json"
 done
 test "$(./tests/bin/bootstrap_statements | tr '\n' ' ')" = "0 1 3 6 7 8 "
@@ -488,6 +488,7 @@ test "$(./tests/bin/bootstrap_modules | tr '\n' ' ')" = "true 64 "
 test "$(./tests/bin/bootstrap_expression | tr '\n' ' ')" = "true true true false false false false false true false false true "
 test "$(./tests/bin/bootstrap_postfix | tr '\n' ' ')" = "5 5 6 3 3 -1 -1 -1 -1 3 5 "
 test "$(./tests/bin/bootstrap_module_loader | tr '\n' ' ')" = "true false false "
+test "$(./tests/bin/bootstrap_file_path)" = "true"
 test "$(./tests/bin/bootstrap_evaluate | tr '\n' ' ')" = "14 1 -1 -1 -1 -1 "
 test "$(./tests/bin/bootstrap_evaluate_symbols | tr '\n' ' ')" = "true 5 7 1 false "
 test "$(./tests/bin/bootstrap_counter_loop)" = "true"
@@ -604,6 +605,7 @@ for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
          tests/fail_uaf.z tests/fail_double_free.z tests/fail_leak.z \
          tests/fail_alias.z tests/fail_missing_return.z \
          tests/fail_free_borrowed.z tests/fail_precond.z tests/fail_postcond.z \
+         tests/fail_file_path_nonvar.z \
          tests/fail_pure.z tests/fail_pure_args.z tests/fail_tab.z tests/fail_term.z tests/fail_import_cycle.z \
          tests/fail_recursive_no_decreases.z tests/fail_recursive_no_progress.z \
          tests/fail_recursive_requires.z tests/fail_recursive_while_condition.z \

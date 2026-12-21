@@ -1,0 +1,2 @@
+def bad_open() -> i64:
+    return file_open_bytes(alloc_i64(1), 1)

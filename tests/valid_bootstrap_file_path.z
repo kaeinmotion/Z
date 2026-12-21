@@ -1,0 +1,11 @@
+def main() -> i64:
+    path: mut slice[i64] = alloc_i64(4096)
+    handle: i64 = file_open("tests/valid_bootstrap_file_path.z")
+    length: i64 = file_path(handle, path)
+    reopened: i64 = file_open_bytes(path, length)
+    valid: bool = length > 0 and reopened >= 0
+    file_close(reopened)
+    file_close(handle)
+    free_slice(path)
+    print(valid)
+    return 0

@@ -416,6 +416,29 @@ static Type *tc_expr(TC *tc, Expr *e) {
                 e->type = &ty_i64;
                 return e->type;
             }
+            if (strcmp(name, "file_open_bytes") == 0 || strcmp(name, "file_path") == 0) {
+                if ((tc->cur_func->is_pure || tc->in_contract) || e->u.call.arg_count != 2) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Invalid file path operation", name);
+                    return NULL;
+                }
+                Type *first = tc_expr(tc, e->u.call.args[0]);
+                Type *second = tc_expr(tc, e->u.call.args[1]);
+                bool valid = false;
+                if (strcmp(name, "file_open_bytes") == 0) {
+                    valid = e->u.call.args[0]->kind == EXPR_VAR && first &&
+                            (first->kind == TY_SLICE || first->kind == TY_MUT_SLICE) && first->elem &&
+                            first->elem->kind == TY_I64 && second && second->kind == TY_I64;
+                } else {
+                    valid = first && first->kind == TY_I64 && e->u.call.args[1]->kind == EXPR_VAR &&
+                            second && second->kind == TY_MUT_SLICE && second->elem && second->elem->kind == TY_I64;
+                }
+                if (!valid) {
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Invalid file path operation arguments", name);
+                    return NULL;
+                }
+                e->type = &ty_i64;
+                return e->type;
+            }
             if (strcmp(name, "host_compile_c") == 0) {
                 if (tc->cur_func->is_pure || tc->in_contract) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_PURE", "@pure function cannot invoke the native compiler", NULL);

@@ -115,6 +115,18 @@ static void emit_expr(FILE *f, const Expr *e) {
                 fprintf(f, "free(%s_ptr)", e->u.call.args[0]->u.var.name);
                 break;
             }
+            if (strcmp(name, "file_open_bytes") == 0) {
+                fprintf(f, "z_file_open_bytes(%s_ptr, %s_len, ", e->u.call.args[0]->u.var.name, e->u.call.args[0]->u.var.name);
+                emit_expr(f, e->u.call.args[1]);
+                fprintf(f, ")");
+                break;
+            }
+            if (strcmp(name, "file_path") == 0) {
+                fprintf(f, "z_file_path(");
+                emit_expr(f, e->u.call.args[0]);
+                fprintf(f, ", %s_ptr, %s_len)", e->u.call.args[1]->u.var.name, e->u.call.args[1]->u.var.name);
+                break;
+            }
             if (e->type && e->type->kind == TY_STRUCT &&
                 strcmp(name, e->type->struct_name) == 0) {
                 fprintf(f, "(z_struct_%s){", e->type->struct_name);

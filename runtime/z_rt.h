@@ -65,6 +65,26 @@ static inline int64_t z_file_open(const char *path) {
     return -1;
 }
 
+static inline int64_t z_file_open_bytes(const int64_t *bytes, int64_t capacity, int64_t length) {
+    char path[4096];
+    if (!bytes || capacity < length || length < 1 || length >= (int64_t)sizeof(path)) return -1;
+    for (int64_t i = 0; i < length; i++) {
+        if (bytes[i] <= 0 || bytes[i] > 255) return -1;
+        path[i] = (char)bytes[i];
+    }
+    path[length] = '\0';
+    return z_file_open(path);
+}
+
+static inline int64_t z_file_path(int64_t handle, int64_t *output, int64_t capacity) {
+    if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle] ||
+        !z_file_paths[handle][0] || !output || capacity < 0) return -1;
+    size_t length = strlen(z_file_paths[handle]);
+    if (length > (size_t)capacity) return -1;
+    for (size_t i = 0; i < length; i++) output[i] = (unsigned char)z_file_paths[handle][i];
+    return (int64_t)length;
+}
+
 static inline int64_t z_file_open_import(const char *base, const int64_t *source,
                                          int64_t length, int64_t start, int64_t end) {
     char path[4096];
