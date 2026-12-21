@@ -181,6 +181,16 @@ def te_bounds(nodes: slice[i64], root: i64, matrix: slice[i64], size: i64, resul
                                     if products[k] > hi:
                                         hi = products[k]
                                 free_slice(products)
+                            elif tag == -4 and bl == 2 and bh == 2 and al >= -1000000000 and al <= 1000000000 and ah >= -1000000000 and ah <= 1000000000:
+                                lo = al // 2
+                                hi = ah // 2
+                            elif tag == -5 and bl == 2 and bh == 2 and al >= -1000000000 and al <= 1000000000 and ah >= -1000000000 and ah <= 1000000000:
+                                lo = -1
+                                hi = 1
+                                if al >= 0:
+                                    lo = 0
+                                if ah <= 0:
+                                    hi = 0
             if lo <= -1000000000000 or lo >= 1000000000000:
                 lo = -1000000000000
             if hi <= -1000000000000 or hi >= 1000000000000:
@@ -282,12 +292,21 @@ def te_binary(nodes: mut slice[i64], state: mut slice[i64], matrix: slice[i64], 
             return -1
     elif op == -4 or op == -5:
         if x < 0 or y < 0:
-            return -1
-        positive: bool = dbm_proves(matrix, size, y, yo, 5, 0, 0)
-        nonzero: bool = dbm_proves(matrix, size, y, yo, 6, 0, 0)
-        nonnegative: bool = dbm_proves(matrix, size, x, xo, 4, 0, 0)
-        if not positive and not (nonzero and nonnegative):
-            return -1
+            bounds: mut slice[i64] = alloc_i64(5)
+            te_bounds(nodes, left, matrix, size, bounds)
+            numerator_finite: bool = bounds[3] > -1000000000000 and bounds[4] < 1000000000000
+            te_bounds(nodes, right, matrix, size, bounds)
+            denominator_finite: bool = bounds[3] > -1000000000000 and bounds[4] < 1000000000000
+            denominator_nonzero: bool = bounds[3] > 0 or bounds[4] < 0
+            free_slice(bounds)
+            if not numerator_finite or not denominator_finite or not denominator_nonzero:
+                return -1
+        else:
+            positive: bool = dbm_proves(matrix, size, y, yo, 5, 0, 0)
+            nonzero: bool = dbm_proves(matrix, size, y, yo, 6, 0, 0)
+            nonnegative: bool = dbm_proves(matrix, size, x, xo, 4, 0, 0)
+            if not positive and not (nonzero and nonnegative):
+                return -1
     else:
         return -1
     return te_node(nodes, state, op, 1, id, offset, left, right, -1)

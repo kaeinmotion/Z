@@ -1,5 +1,6 @@
 import "io.z"
 import "lexer.z"
+import "token_stream.z"
 import "parser.z"
 import "emitter.z"
 import "program.z"
@@ -463,7 +464,7 @@ def inspect_source(source_path: str, output_path: str) -> bool:
     header: mut slice[i64] = alloc_i64(13)
     body: mut slice[i64] = alloc_i64(2)
     definitions: mut slice[i64] = alloc_i64(1000000)
-    lex_bytes(source, count, tokens)
+    token_stream_lex_marks(source, count, tokens)
     decorators_valid: bool = mask_pure_decorators(source, tokens, count)
     function_count: i64 = collect_function_def_starts(source, tokens, count, definitions)
     valid: bool = decorators_valid and function_count > 0 and count < len(source)

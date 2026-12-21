@@ -1,13 +1,15 @@
 #!/bin/bash
 set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
 mkdir -p tests/bin
 
 echo "=== Differential Sanitizer & Determinism Verification ==="
-for src in tests/valid_program_args.z tests/valid_binary_search.z tests/valid_dot_product.z tests/valid_structs.z \
+for src in tests/valid_program_args.z tests/valid_host_compile_c.z tests/valid_binary_search.z tests/valid_dot_product.z tests/valid_structs.z \
           tests/valid_struct_return.z tests/valid_recursive_termination.z \
           tests/valid_mutual_recursion.z tests/valid_file_io.z tests/valid_file_output.z \
           tests/valid_bootstrap_io.z tests/valid_bootstrap_lexer.z \
-          tests/valid_bootstrap_lexer_comments.z \
+          tests/valid_bootstrap_lexer_comments.z tests/valid_bootstrap_token_stream.z \
           tests/valid_bootstrap_parser.z tests/valid_bootstrap_emitter.z \
           tests/valid_bootstrap_return.z \
           tests/valid_bootstrap_typecheck.z \
@@ -48,11 +50,17 @@ for src in tests/valid_program_args.z tests/valid_binary_search.z tests/valid_do
 
     # 2. Recompile emitted C with AddressSanitizer + UndefinedBehaviorSanitizer
     clang -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
-        -Wno-parentheses-equality -Iruntime "$c_out" -o "$bin_san"
+        -Wno-parentheses-equality -Iruntime "$c_out" runtime/z_host.c -o "$bin_san"
 
     # 3. Run both and assert identical output & zero sanitizer errors
-    out_opt=$("$bin_opt")
-    out_san=$("$bin_san")
+    if [ "$base" = valid_host_compile_c ]; then
+        args=("$root/tests/bin/native-host-source.c" "$root/tests/bin/native-host-program" "$root/zc")
+        out_opt=$(cd /tmp && "$root/$bin_opt" "${args[@]}")
+        out_san=$(cd /tmp && "$root/$bin_san" "${args[@]}")
+    else
+        out_opt=$("$bin_opt")
+        out_san=$("$bin_san")
+    fi
     if [ "$out_opt" != "$out_san" ]; then
         echo "FAIL: output mismatch on $base (opt='$out_opt' vs san='$out_san')"
         exit 1
@@ -65,7 +73,11 @@ for src in tests/valid_program_args.z tests/valid_binary_search.z tests/valid_do
     fi
 
     # 5. Determinism check: running twice produces identical bytes
-    out_opt2=$("$bin_opt")
+    if [ "$base" = valid_host_compile_c ]; then
+        out_opt2=$(cd /tmp && "$root/$bin_opt" "${args[@]}")
+    else
+        out_opt2=$("$bin_opt")
+    fi
     if [ "$out_opt" != "$out_opt2" ]; then
         echo "FAIL: non-deterministic output on $base"
         exit 1
