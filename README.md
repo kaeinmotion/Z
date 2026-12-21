@@ -1,5 +1,9 @@
 # z
 
+## what is z?
+
+z is a statically typed, compiled language with built-in contract verification.
+
 ## install z
 
 ```sh
@@ -7,10 +11,6 @@ curl -fsSL https://raw.githubusercontent.com/kaeinmotion/Z/main/tools/install.sh
 ```
 
 note: building executables requires clang.
-
-## what is z?
-
-z is a statically typed, compiled language with built-in contract verification.
 
 ## write z
 
