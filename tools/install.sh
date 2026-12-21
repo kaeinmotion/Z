@@ -5,9 +5,17 @@ repo=${Z_REPOSITORY:-https://github.com/kaeinmotion/Z.git}
 prefix=${Z_INSTALL_PREFIX:-"${HOME}/.local/share/z"}
 bin_dir=${Z_BIN_DIR:-"${HOME}/.local/bin"}
 work=$(mktemp -d "${TMPDIR:-/tmp}/z-install.XXXXXX")
+prefix_parent=$(dirname "$prefix")
+mkdir -p "$prefix_parent"
+staged=$(mktemp -d "$prefix_parent/.z-stage.XXXXXX")
+backup="$prefix_parent/.z-backup.$$"
 
 cleanup() {
     rm -rf "$work"
+    rm -rf "$staged"
+    if [ -e "$backup" ] && [ ! -e "$prefix" ]; then
+        mv "$backup" "$prefix"
+    fi
 }
 trap cleanup EXIT HUP INT TERM
 
@@ -20,10 +28,24 @@ done
 
 git clone --depth 1 "$repo" "$work/source"
 make -C "$work/source"
-mkdir -p "$prefix" "$bin_dir"
-install -m 755 "$work/source/zc" "$prefix/zc"
-rm -rf "$prefix/runtime"
-cp -R "$work/source/runtime" "$prefix/runtime"
+install -m 755 "$work/source/zc" "$staged/zc"
+cp -R "$work/source/runtime" "$staged/runtime"
+
+if [ -e "$prefix" ]; then
+    if ! mv "$prefix" "$backup"; then
+        printf 'z installer: cannot stage existing installation at %s\n' "$prefix" >&2
+        exit 1
+    fi
+fi
+if ! mv "$staged" "$prefix"; then
+    if [ -e "$backup" ]; then
+        mv "$backup" "$prefix"
+    fi
+    printf 'z installer: cannot activate staged installation at %s\n' "$prefix" >&2
+    exit 1
+fi
+rm -rf "$backup"
+mkdir -p "$bin_dir"
 
 cat > "$bin_dir/z" <<EOF
 #!/bin/sh

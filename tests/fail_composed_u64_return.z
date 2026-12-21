@@ -1,0 +1,5 @@
+def wrong_return(value: i64) -> u64:
+    return value
+
+def main() -> i64:
+    return 0

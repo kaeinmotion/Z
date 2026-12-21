@@ -50,6 +50,11 @@ def main() -> int:
         "bad_escape": b'"bad\\q"\n',
         "unterminated_string": b'"open\n',
         "bad_exponent": b"1e+\n",
+        "bare_exponent": b"1e\n",
+        "negative_exponent_without_digits": b"1e-\n",
+        "decimal_without_fraction": b"1.\n",
+        "multiple_decimal_points": b"1.2.3\n",
+        "exponent_after_decimal": b".5e+\n",
         "integer_overflow": b"9223372036854775808\n",
         "mismatched_delimiter": b"([)]\n",
         "unclosed_delimiter": b"(\n",
@@ -64,6 +69,19 @@ def main() -> int:
     }
     with tempfile.TemporaryDirectory(prefix="z-lexer-invalid-") as tmp:
         for name, content in invalid_sources.items():
+            source = Path(tmp) / f"{name}.zsrc"
+            source.write_bytes(content)
+            checked += 1
+            if not compare(source, name):
+                failures += 1
+
+        numeric_sources = {
+            "integer_boundaries": b"0 1 9223372036854775807 -9223372036854775808\n",
+            "decimal_forms": b"0.0 .5 1.25 1. 10.0\n",
+            "exponent_forms": b"1e0 1E+3 2.5e-4 .75E2\n",
+            "numeric_operators": b"a-1 a+-2 3//2 3%2 4.0/2.0\n",
+        }
+        for name, content in numeric_sources.items():
             source = Path(tmp) / f"{name}.zsrc"
             source.write_bytes(content)
             checked += 1

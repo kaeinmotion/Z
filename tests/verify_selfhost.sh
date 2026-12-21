@@ -31,7 +31,7 @@ for input in tests/bootstrap_executable.z tests/valid_bootstrap_abi.z tests/vali
     tests/valid_bootstrap_statements.z tests/valid_structs.z tests/valid_struct_return.z \
     tests/valid_recursive_termination.z tests/valid_mutual_recursion.z tests/valid_composed_loops.z \
     tests/valid_composed_division.z tests/valid_composed_dynamic_alloc.z tests/valid_program_args.z \
-    tests/valid_host_compile_c.z; do
+    tests/valid_host_compile_c.z tests/valid_composed_u64_passthrough.z; do
     ./zc "$input" -o "$work/reference" --json > "$work/reference.json"
     grep -q '"status": "proven"' "$work/reference.json"
     "$work/stage3" "$input" "$work/generated.c"

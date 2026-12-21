@@ -467,7 +467,7 @@ def te_atom(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, symbol
     slot: i64 = scalar_lookup(source, tokens, count, pos, symbols)
     kind: i64 = range_kind(slot, types)
     id: i64 = te_get(ids, slot)
-    if slot < 0 or (kind != 1 and kind != 2 and kind != 3 and kind != 4 and kind != 5 and kind != 7 and kind != 8 and kind != 9 and kind < 16) or (id < 1 and kind != 2 and kind != 3 and kind != 7 and kind < 16):
+    if slot < 0 or (kind != 1 and kind != 2 and kind != 3 and kind != 4 and kind != 5 and kind != 7 and kind != 8 and kind != 9 and kind != 10 and kind < 16) or (id < 1 and kind != 2 and kind != 3 and kind != 7 and kind != 10 and kind < 16):
         return -1
     return te_node(nodes, state, 1, kind, id, 0, 0, 0, pos)
 
@@ -729,7 +729,7 @@ def te_call(source: slice[i64], tokens: slice[i64], count: i64, function_start: 
     result: i64 = -1
     if valid:
         kind: i64 = typed_signature_kind(source, count, header[3], header[4])
-        if kind == 1 or kind == 2 or kind == 3 or kind == 6 or kind == 7 or kind >= 16:
+        if kind == 1 or kind == 2 or kind == 3 or kind == 6 or kind == 7 or kind == 10 or kind >= 16:
             result = te_node(nodes, state, 4, kind, -1, 0, args, 0, pos)
     free_slice(expanded)
     free_slice(kinds)
