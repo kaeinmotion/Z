@@ -237,6 +237,41 @@ def smt_find_field(source: slice[i64], tokens: slice[i64], count: i64, first: i6
                 return True
     return False
 
+def smt_find_len_arg(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, result: mut slice[i64]) -> bool:
+    requires count >= 0 and count <= len(source) and count <= len(tokens)
+    requires first >= 0 and first < count and first < last and last <= count
+    requires len(result) >= 2
+    if count < 3 or first > count - 3:
+        return False
+    if token_length(source, count, first) != 3 or smt_byte(source, first) != 108 or smt_byte(source, first + 1) != 101 or smt_byte(source, first + 2) != 110:
+        return False
+    name_end: i64 = token_end(source, count, first)
+    open: i64 = smt_next_token(tokens, count, name_end, last)
+    if name_end <= first or open >= last or smt_byte(source, open) != 40:
+        return False
+    arg_start: i64 = smt_next_token(tokens, count, open + 1, last)
+    if arg_start < 0 or arg_start >= count or arg_start >= last or smt_mark(tokens, arg_start) != 1:
+        return False
+    arg_end: i64 = arg_start
+    scanning: bool = True
+    for pos in range(0, count):
+        if scanning and pos >= arg_start and pos < last:
+            if smt_ident_byte(smt_byte(source, pos)):
+                if pos < count - 1:
+                    arg_end = pos + 1
+                else:
+                    arg_end = count
+            else:
+                scanning = False
+    close: i64 = smt_next_token(tokens, count, arg_end, last)
+    if arg_end <= arg_start or close < 0 or close >= count:
+        return False
+    if close >= last or smt_byte(source, close) != 41 or smt_next_token(tokens, count, close + 1, last) != last:
+        return False
+    result[0] = arg_start
+    result[1] = arg_end
+    return True
+
 def smt_emit_operator(output: i64, source: slice[i64], split: i64, width: i64, op: i64) -> bool:
     if op == 1:
         return file_write_str(output, "(or ")
@@ -401,6 +436,20 @@ def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i6
                     else:
                         valid = False
                     free_slice(field_data)
+                elif split < 0 and first_token >= 0 and first_token < count and after_atom < end and smt_byte(source, after_atom) == 40:
+                    length_data: mut slice[i64] = alloc_i64(2)
+                    has_length: bool = smt_find_len_arg(source, tokens, count, first_token, end, length_data)
+                    arg_start: i64 = length_data[0]
+                    arg_end: i64 = length_data[1]
+                    if has_length:
+                        for pos in range(0, count):
+                            if valid and pos >= arg_start and pos < arg_end:
+                                valid = file_write_byte(output, smt_byte(source, pos))
+                        if valid:
+                            valid = file_write_str(output, "__len")
+                    else:
+                        valid = False
+                    free_slice(length_data)
                 elif split < 0 and first_token >= 0 and first_token < count and (smt_byte(source, first_token) == 43 or smt_byte(source, first_token) == 45 or smt_not_at(source, tokens, count, first_token)):
                     after: i64 = token_end(source, count, first_token)
                     operand: i64 = smt_next_token(tokens, count, after, end)
