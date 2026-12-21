@@ -18,7 +18,12 @@ z main.z -o main --json && ./main
 
 ## Architecture
 
-z → Type checker → Prover → C11 → Clang → Native binary
+```mermaid
+flowchart LR
+    source([z source]) --> parse[Parser] --> types[Type checker] --> proof{Prover}
+    proof -->|Proven| c[C11] -->|Clang| binary([Native binary])
+    proof -->|Rejected| errors[Diagnostics]
+```
 
 ## Benchmarks
 
