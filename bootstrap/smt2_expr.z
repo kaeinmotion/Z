@@ -291,40 +291,84 @@ def smt_find_call(source: slice[i64], tokens: slice[i64], count: i64, first: i64
     open: i64 = smt_next_token(tokens, count, name_end, last)
     if name_end <= first or open >= last or smt_byte(source, open) != 40:
         return -1
+    delimiters: mut slice[i64] = alloc_i64(count)
+    depth: i64 = 0
     close: i64 = -1
+    valid: bool = True
     for pos in range(0, count):
-        if pos > open and pos < last and close < 0:
+        invariant depth >= 0 and depth <= pos + 1
+        if valid and pos > open and pos < last and close < 0:
             b: i64 = smt_byte(source, pos)
-            if b == 40 or b == 34:
-                return -1
-            if b == 41:
-                close = pos
-    if close < 0 or close >= count:
+            if b == 34:
+                valid = False
+            elif b == 40 or b == 91:
+                if depth >= 0 and depth < len(delimiters):
+                    delimiters[depth] = b
+                    depth += 1
+                else:
+                    valid = False
+            elif b == 41 or b == 93:
+                if depth > 0:
+                    depth -= 1
+                    if depth >= 0 and depth < len(delimiters):
+                        opening: i64 = delimiters[depth]
+                        if (opening == 40 and b != 41) or (opening == 91 and b != 93):
+                            valid = False
+                    else:
+                        valid = False
+                elif b == 41:
+                    close = pos
+                else:
+                    valid = False
+    if depth != 0 or close < 0 or close >= count or close >= last:
+        valid = False
+    elif valid:
+        valid = smt_next_token(tokens, count, close + 1, last) == last
+    if not valid:
+        free_slice(delimiters)
         return -1
-    if close >= last or smt_next_token(tokens, count, close + 1, last) != last:
-        return -1
+    depth = 0
     parts[0] = open
     parts[1] = close
     argc: i64 = 0
     arg_start: i64 = smt_next_token(tokens, count, open + 1, close)
     if arg_start == close:
+        free_slice(delimiters)
         return 0
     if arg_start > close:
+        free_slice(delimiters)
         return -1
     for pos in range(0, count):
-        if pos > open and pos < close and smt_byte(source, pos) == 44:
-            if argc < 0 or argc >= 4096 or argc >= count or smt_next_token(tokens, count, arg_start, pos) != arg_start:
-                return -1
-            parts[2 + argc * 2] = arg_start
-            parts[3 + argc * 2] = pos
-            argc += 1
-            arg_start = smt_next_token(tokens, count, pos + 1, close)
-            if arg_start >= close:
-                return -1
-    if argc < 0 or argc >= 4096 or argc >= count or smt_next_token(tokens, count, arg_start, close) != arg_start:
+        invariant depth >= 0 and depth <= pos + 1
+        if pos > open and pos < close:
+            b: i64 = smt_byte(source, pos)
+            if b == 40 or b == 91:
+                if depth >= 0 and depth < len(delimiters):
+                    delimiters[depth] = b
+                    depth += 1
+                else:
+                    valid = False
+            elif b == 41 or b == 93:
+                if depth > 0:
+                    depth -= 1
+                else:
+                    valid = False
+            elif b == 44 and depth == 0:
+                if argc < 0 or argc >= 4096 or argc >= count or smt_next_token(tokens, count, arg_start, pos) != arg_start:
+                    valid = False
+                else:
+                    parts[2 + argc * 2] = arg_start
+                    parts[3 + argc * 2] = pos
+                    argc += 1
+                    arg_start = smt_next_token(tokens, count, pos + 1, close)
+                    if arg_start >= close:
+                        valid = False
+    if not valid or argc < 0 or argc >= 4096 or argc >= count or smt_next_token(tokens, count, arg_start, close) != arg_start:
+        free_slice(delimiters)
         return -1
     parts[2 + argc * 2] = arg_start
     parts[3 + argc * 2] = close
+    free_slice(delimiters)
     return argc + 1
 
 def smt_number_end(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64) -> i64:

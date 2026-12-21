@@ -44,10 +44,11 @@ check_expr slice_length 'len(values)' 'values__len'
 check_expr single_argument_call 'clamp(value)' '(clamp value)'
 check_expr multiple_argument_call 'clamp(value, limit + 1)' '(clamp value (+ limit 1))'
 check_expr zero_argument_call 'ready()' '(ready)'
+check_expr nested_call 'clamp(value, nested(other + 1))' '(clamp value (nested (+ other 1)))'
 check_expr decimal_literal '12.5 + 1.25' '(+ 12.5 1.25)'
 check_expr negative_decimal '-2.5' '(- 2.5)'
 
-for expression in '(a + b' 'a +' 'clamp(value, nested(other))' 'len(a + 1)' '"(a + b) or c"'; do
+for expression in '(a + b' 'a +' 'clamp(value, nested(other]' 'len(a + 1)' '"(a + b) or c"'; do
     printf '%s\n' "$expression" > "$tmp/unsupported.zsrc"
     if "$tmp/smt2-expr" "$tmp/unsupported.zsrc" "$output"; then
         printf 'unsupported expression was accepted: %s\n' "$expression" >&2
