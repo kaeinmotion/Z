@@ -1,4 +1,5 @@
 import "lexer.z"
+import "typed_struct.z"
 
 @pure
 def signature_word_at(source: slice[i64], count: i64, pos: i64) -> i64:
@@ -42,6 +43,8 @@ def signature_type_end(source: slice[i64], tokens: slice[i64], count: i64, pos: 
     if pos >= 0 and pos < count:
         word: i64 = signature_word(source, count, pos)
         if word >= 1 and word <= 4 or word == 6 or word == 7:
+            return token_end(source, count, pos)
+        if word == 0 and ts_nominal(source, count, pos) != 0:
             return token_end(source, count, pos)
         if word != 5 and word != 8:
             return -1

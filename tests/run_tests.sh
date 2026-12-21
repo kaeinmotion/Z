@@ -526,6 +526,8 @@ EOF
 clang -Iruntime -Wall -Werror tests/bin/bootstrap-classify-main.c -o tests/bin/bootstrap-classify-main
 ./tests/bin/bootstrap-classify-main
 ./zc tests/valid_bootstrap_dbm.z -o tests/bin/bootstrap_dbm --json > tests/bin/bootstrap_dbm.json
+./zc tests/valid_bootstrap_termination.z -o tests/bin/bootstrap_termination --json > tests/bin/bootstrap_termination.json
+test "$(./tests/bin/bootstrap_termination)" = "true"
 test "$(./tests/bin/bootstrap_dbm | tr '\n' ' ')" = "true true true true true false true true true true true false true true true true false true true true false false "
 clang -Iruntime -std=c11 -Wall -Werror -fsyntax-only tests/bin/bootstrap-abi.c
 ./zc tests/valid_bootstrap_interval.z -o tests/bin/bootstrap_interval --json > tests/bin/bootstrap_interval.json

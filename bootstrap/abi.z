@@ -26,7 +26,10 @@ def write_signature(output: i64, source: slice[i64], tokens: slice[i64], count: 
     if header[0] < 0 or header[0] >= header[1] or header[1] > count:
         return False
     result_word: i64 = signature_word(source, count, header[3])
-    if not write_c_type(output, result_word):
+    if result_word == 0:
+        if not ts_c_type(output, source, count, ts_nominal(source, count, header[3])):
+            return False
+    elif not write_c_type(output, result_word):
         return False
     if not file_write_str(output, " "):
         return False
@@ -76,7 +79,10 @@ def write_signature(output: i64, source: slice[i64], tokens: slice[i64], count: 
                 if not file_write_str(output, "_len"):
                     return False
             else:
-                if word == 7 or not write_c_type(output, word):
+                if word == 0:
+                    if not ts_c_type(output, source, count, ts_nominal(source, count, type_start)):
+                        return False
+                elif word == 7 or not write_c_type(output, word):
                     return False
                 if not file_write_str(output, " "):
                     return False

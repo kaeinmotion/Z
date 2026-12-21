@@ -12,6 +12,12 @@ zbootstrap: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
 
 bootstrap-compiler: zbootstrap
 
+zcomposed: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
+	./$(TARGET) bootstrap/composed_main.z -o $@ --json
+
+composed-check: zcomposed
+	LC_ALL=C bash tests/verify_composed.sh
+
 selfhost-check: zbootstrap
 	LC_ALL=C bash tests/verify_selfhost.sh
 
@@ -37,6 +43,6 @@ bench: $(TARGET)
 	./benchmarks/run_bench.sh
 
 clean:
-	rm -f $(OBJS) $(TARGET) zbootstrap benchmarks/bin/* tests/bin/*
+	rm -f $(OBJS) $(TARGET) zbootstrap zcomposed benchmarks/bin/* tests/bin/*
 
-.PHONY: all bootstrap-compiler selfhost-check core-selfhost-check test verify-san verify-smt bench clean
+.PHONY: all bootstrap-compiler composed-check selfhost-check core-selfhost-check test verify-san verify-smt bench clean

@@ -23,7 +23,7 @@ def scalar_lookup(source: slice[i64], tokens: slice[i64], count: i64, name: i64,
             if end - candidate == size and token_length(source, count, candidate) == size:
                 offset: i64 = 0
                 equal: bool = True
-                for cursor in range(0, count):
+                for cursor in range(candidate, end):
                     if cursor >= candidate and cursor < end:
                         if offset >= 0 and offset < size:
                             if name >= 0 and name <= 1000000 and offset >= 0 and offset <= 1000000:

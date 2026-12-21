@@ -91,7 +91,7 @@ def scan_statements(source: slice[i64], tokens: slice[i64], count: i64, start: i
     comment: bool = False
     quoted: bool = False
     escaped: bool = False
-    for cursor in range(0, count):
+    for cursor in range(start, end):
         if cursor >= start and cursor < end:
             byte: i64 = source[cursor]
             if byte == 9:

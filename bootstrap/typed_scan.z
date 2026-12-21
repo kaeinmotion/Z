@@ -145,9 +145,9 @@ def scan_fact_requires(source: slice[i64], tokens: slice[i64], count: i64, posit
     return valid
 
 def scan_fact_call_contract(source: slice[i64], tokens: slice[i64], count: i64, callee: i64, until: i64, header: slice[i64], actual_ids: slice[i64], matrix: slice[i64], size: i64) -> bool:
-    if count < 1 or count > 1000000 or callee < 0 or callee >= until or until > count or len(header) < 29 or len(actual_ids) < 6:
+    if count < 1 or count > 1000000 or callee < 0 or callee >= until or until > count or len(header) < 37 or len(actual_ids) < 8:
         return False
-    if header[2] < 0 or header[2] > 6:
+    if header[2] < 0 or header[2] > 8:
         return False
     symbols: mut slice[i64] = alloc_i64(count)
     types: mut slice[i64] = alloc_i64(count)
@@ -155,8 +155,11 @@ def scan_fact_call_contract(source: slice[i64], tokens: slice[i64], count: i64, 
     records: mut slice[i64] = alloc_i64(1024)
     positions: mut slice[i64] = alloc_i64(64)
     valid: bool = True
-    for p in range(0, 6):
+    has_literal: bool = False
+    for p in range(0, 8):
         if p < header[2] and valid:
+            if actual_ids[p] < 0:
+                has_literal = True
             slot: i64 = 5 + p * 4
             kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
             if kind < 1 or kind > 5 or not range_bind(source, tokens, count, header[slot], kind, symbols, types):
@@ -186,7 +189,7 @@ def scan_fact_call_contract(source: slice[i64], tokens: slice[i64], count: i64, 
             if indent != 4 or width < 1:
                 valid = False
             elif scalar_range_requires(source, count, typed_position(positions, 0)):
-                valid = scan_fact_requires(source, tokens, count, positions, width, symbols, types, ids, matrix, size)
+                valid = not has_literal and scan_fact_requires(source, tokens, count, positions, width, symbols, types, ids, matrix, size)
             elif statement_keyword(source, count, typed_position(positions, 0)) == 8:
                 active = False
             else:
@@ -199,7 +202,7 @@ def scan_fact_call_contract(source: slice[i64], tokens: slice[i64], count: i64, 
     return valid
 
 def scan_arg_position(positions: slice[i64], first: i64, arg: i64) -> i64:
-    if first < 0 or first > 64 or arg < 0 or arg >= 6:
+    if first < 0 or first > 64 or arg < 0 or arg >= 8:
         return -1
     return typed_position(positions, first + 2 + arg * 2)
 
@@ -208,7 +211,7 @@ def scan_fact_call(output: i64, source: slice[i64], tokens: slice[i64], count: i
         return False
     if function_start < 0 or function_start > count or first < 0 or first > 64:
         return False
-    if width < 8 or width > 14 or (width != 8 and width != 10 and width != 12 and width != 14):
+    if width < 4 or width > 18 or width % 2 != 0:
         return False
     if not scalar_range_punct(source, count, positions, first + 1, 40) or not scalar_range_punct(source, count, positions, first + width - 1, 41):
         return False
@@ -216,56 +219,59 @@ def scan_fact_call(output: i64, source: slice[i64], tokens: slice[i64], count: i
     if name < 0 or name >= count or scalar_lookup(source, tokens, count, name, symbols) >= 0:
         return False
     header: mut slice[i64] = alloc_i64(517)
-    actual: mut slice[i64] = alloc_i64(6)
-    arguments: mut slice[i64] = alloc_i64(6)
+    actual: mut slice[i64] = alloc_i64(8)
+    arguments: mut slice[i64] = alloc_i64(8)
     found: i64 = -1
     for i in range(0, count):
         if i < function_start and typed_def(source, count, i) and parse_signature(source, tokens, count, i, header):
             if same_name(source, name, range_token_end(source, count, name), header[0], header[1]):
                 found = i
                 break
-    valid: bool = found >= 0 and header[2] >= 1 and header[2] <= 6
+    valid: bool = found >= 0 and header[2] >= 1 and header[2] <= 8
     if valid:
         valid = typed_signature_kind(source, count, header[3], header[4]) == result_kind
     argc: i64 = 0
-    for p in range(0, 6):
+    for p in range(0, 8):
         if valid and first + 2 + p * 2 < first + width - 1:
             pos: i64 = scan_arg_position(positions, first, p)
             slot: i64 = scalar_lookup(source, tokens, count, pos, symbols)
             kind: i64 = range_kind(slot, types)
             param: i64 = 5 + p * 4
-            constant_zero: bool = slot < 0 and fact_literal(source, tokens, count, pos) == 0
-            if constant_zero:
+            literal: i64 = fact_literal(source, tokens, count, pos)
+            constant_value: bool = slot < 0 and literal >= 0
+            if constant_value:
                 kind = 1
-            if p >= header[2] or (slot < 0 and not constant_zero) or (kind != 1 and kind != 4 and (kind != 5 or result_kind != 2)) or (typed_signature_kind(source, count, header[param + 2], header[param + 3]) != kind and not (kind == 5 and typed_signature_kind(source, count, header[param + 2], header[param + 3]) == 4)):
+            if p >= header[2] or (slot < 0 and not constant_value) or (kind != 1 and kind != 4 and (kind != 5 or result_kind != 2)) or (typed_signature_kind(source, count, header[param + 2], header[param + 3]) != kind and not (kind == 5 and typed_signature_kind(source, count, header[param + 2], header[param + 3]) == 4)):
                 valid = False
             elif p > 0 and not scalar_range_punct(source, count, positions, first + 1 + p * 2, 44):
                 valid = False
             else:
                 id: i64 = 0
-                if not constant_zero:
+                if constant_value and literal > 0:
+                    id = -literal - 1
+                elif not constant_value:
                     id = slice_ir_get(ids, slot)
-                if id < 0 or id >= size or (id == 0 and not constant_zero):
+                if (id < 0 and not constant_value) or id >= size or (id == 0 and not constant_value):
                     valid = False
                 else:
-                    for q in range(0, 6):
+                    for q in range(0, 8):
                         if q < p and id > 0 and slice_ir_get(actual, q) == id and (kind == 5 or slice_ir_get(arguments, q) == 5):
                             valid = False
                     slice_ir_set(actual, p, id)
                     slice_ir_set(arguments, p, kind)
-                    if argc >= 0 and argc < 6:
+                    if argc >= 0 and argc < 8:
                         argc += 1
                     else:
                         valid = False
-    if argc < 0 or argc > 6:
+    if argc < 0 or argc > 8:
         valid = False
     if valid:
-        valid = argc == header[2] and ((width == 8 and argc == 3) or (width == 10 and argc == 4) or (width == 12 and argc == 5) or (width == 14 and argc == 6)) and scan_fact_call_contract(source, tokens, count, found, function_start, header, actual, matrix, size)
+        valid = argc == header[2] and ((width == 4 and argc == 1) or (width == 6 and argc == 2) or (width == 8 and argc == 3) or (width == 10 and argc == 4) or (width == 12 and argc == 5) or (width == 14 and argc == 6) or (width == 16 and argc == 7) or (width == 18 and argc == 8)) and scan_fact_call_contract(source, tokens, count, found, function_start, header, actual, matrix, size)
     if first < 0 or first > 64:
         valid = False
     if valid and output >= 0:
         valid = write_expression(output, source, tokens, count, name, range_token_end(source, count, name)) and file_write_str(output, "(")
-        for p in range(0, 6):
+        for p in range(0, 8):
             if p < argc and valid:
                 if p > 0:
                     valid = file_write_str(output, ", ")
@@ -628,18 +634,31 @@ def scan_loop_exit(frames: slice[i64], depth: i64, remaining: slice[i64], matrix
     return scan_forget_locals(symbols, types, ids, matrix, size, body, count)
 
 def scan_bool_return(output: i64, source: slice[i64], tokens: slice[i64], count: i64, function_start: i64, positions: slice[i64], width: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: slice[i64], size: i64) -> bool:
-    if width < 2 or statement_keyword(source, count, typed_position(positions, 0)) != 1:
+    if width < 2 or width > 64 or statement_keyword(source, count, typed_position(positions, 0)) != 1:
         return False
-    if width == 9 or width == 11 or width == 13 or width == 15:
-        if output >= 0 and not file_write_str(output, "return "):
+    if width == 2:
+        pos: i64 = typed_position(positions, 1)
+        if scalar_boolean_word(source, count, pos) == 0:
             return False
-        return scan_fact_call(output, source, tokens, count, function_start, positions, 1, width - 1, symbols, types, ids, matrix, size, 2) and (output < 0 or file_write_str(output, "; "))
-    if width != 2:
+        return output < 0 or (file_write_str(output, "return ") and typed_emit_atom(output, source, tokens, count, pos, 2) and file_write_str(output, "; "))
+    if output >= 0 and not file_write_str(output, "return "):
         return False
-    pos: i64 = typed_position(positions, 1)
-    if scalar_boolean_word(source, count, pos) == 0:
-        return False
-    return output < 0 or (file_write_str(output, "return ") and typed_emit_atom(output, source, tokens, count, pos, 2) and file_write_str(output, "; "))
+    first: i64 = 1
+    valid: bool = True
+    for p in range(2, 65):
+        if p <= width and p >= first and valid:
+            logic: i64 = scalar_range_logic(source, count, typed_position(positions, p))
+            if p == width or logic != 0:
+                if first < 1 or first > 64:
+                    return False
+                valid = scan_fact_call(output, source, tokens, count, function_start, positions, first, p - first, symbols, types, ids, matrix, size, 2)
+                if valid and p != width and output >= 0:
+                    if logic == 1:
+                        valid = file_write_str(output, " && ")
+                    else:
+                        valid = file_write_str(output, " || ")
+                first = p + 1
+    return valid and (output < 0 or file_write_str(output, "; "))
 
 def scan_compile_body(output: i64, source: slice[i64], tokens: slice[i64], count: i64, function_start: i64, body: i64, until: i64, symbols: mut slice[i64], types: mut slice[i64], ids: mut slice[i64], next_id: mut slice[i64], matrix: mut slice[i64], size: i64) -> bool:
     records: mut slice[i64] = alloc_i64(512)
