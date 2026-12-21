@@ -1,0 +1,7 @@
+@pure
+def convert(x: i64) -> f64:
+    return to_f64(x)
+
+def main() -> i64:
+    print(convert(2))
+    return 0

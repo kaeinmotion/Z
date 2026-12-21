@@ -1,0 +1,6 @@
+@pure
+def bad(path: str) -> i64:
+    return file_open(path)
+
+def main() -> i64:
+    return 0

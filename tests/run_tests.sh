@@ -12,6 +12,9 @@ if [ "$OUT" != "2 hello   " ]; then
     exit 1
 fi
 echo "PASS: valid_program_args"
+./zc tests/valid_pure_to_f64.z -o tests/bin/pure_to_f64 --json > tests/bin/pure_to_f64.json
+test "$(./tests/bin/pure_to_f64)" = "2"
+echo "PASS: pure to_f64 calls"
 ./zc tests/valid_host_compile_c.z -o tests/bin/host_compile_c --json > tests/bin/host_compile_c.json
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 host_source="$repo_root/tests/bin/native-host-source.c"
@@ -606,7 +609,8 @@ for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
          tests/fail_alias.z tests/fail_missing_return.z \
          tests/fail_free_borrowed.z tests/fail_precond.z tests/fail_postcond.z \
          tests/fail_file_path_nonvar.z \
-         tests/fail_pure.z tests/fail_pure_args.z tests/fail_tab.z tests/fail_term.z tests/fail_import_cycle.z \
+         tests/fail_pure.z tests/fail_pure_args.z tests/fail_pure_print.z tests/fail_pure_file_io.z \
+         tests/fail_tab.z tests/fail_term.z tests/fail_import_cycle.z \
          tests/fail_recursive_no_decreases.z tests/fail_recursive_no_progress.z \
          tests/fail_recursive_requires.z tests/fail_recursive_while_condition.z \
          tests/fail_recursive_while_invariant.z; do

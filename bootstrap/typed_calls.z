@@ -559,7 +559,8 @@ def typed_function_pass(output: i64, source: slice[i64], tokens: slice[i64], cou
         for i in range(0, count):
             if i >= header[4] and i < until and i >= 0 and i < len(tokens) and i < len(source):
                 if tokens[i] > 0 and source[i] == 40:
-                    valid = False
+                    if i == 0 or typed_builtin(source, count, i - 1) != 10:
+                        valid = False
     if valid:
         for p in range(0, 128):
             if p < header[2] and valid:

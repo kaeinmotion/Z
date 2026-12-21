@@ -24,6 +24,7 @@ bootstrap_status=0
 test "$bootstrap_status" -eq 42
 
 for input in tests/bootstrap_executable.z tests/valid_bootstrap_abi.z tests/valid_bootstrap_branches.z \
+    tests/valid_pure_to_f64.z \
     tests/valid_bootstrap_codegen.z tests/valid_bootstrap_control_flow.z \
     tests/valid_bootstrap_counter_loop.z tests/valid_bootstrap_counter_proofs.z \
     tests/valid_bootstrap_dbm_incremental.z tests/valid_bootstrap_decrement_loop.z \
