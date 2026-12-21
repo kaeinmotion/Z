@@ -34,6 +34,9 @@ check_expr division_modulo 'a / b % c' '(mod (div a b) c)'
 check_expr boolean_literal 'a == True' '(= a true)'
 check_expr numeric_literals '12 + 4' '(+ 12 4)'
 check_expr unary_negative '-2' '(- 2)'
+check_expr unary_positive '+a' 'a'
+check_expr chained_unary_positive '++a' 'a'
+check_expr binary_unary_positive 'a + +b' '(+ a b)'
 
 for expression in '(a + b' 'a +' 'f(a)' 'a[i]' 'len(a)' 'a.field' '"(a + b) or c"'; do
     printf '%s\n' "$expression" > "$tmp/unsupported.zsrc"

@@ -274,7 +274,7 @@ def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i6
                         starts[top] = inner
                         ends[top] = close
                         top += 1
-                elif split < 0 and first_token >= 0 and first_token < count and (smt_byte(source, first_token) == 45 or smt_not_at(source, tokens, count, first_token)):
+                elif split < 0 and first_token >= 0 and first_token < count and (smt_byte(source, first_token) == 43 or smt_byte(source, first_token) == 45 or smt_not_at(source, tokens, count, first_token)):
                     after: i64 = token_end(source, count, first_token)
                     operand: i64 = smt_next_token(tokens, count, after, end)
                     if operand >= end or top > len(tasks) - 2:
@@ -282,13 +282,14 @@ def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i6
                     else:
                         if smt_byte(source, first_token) == 45:
                             valid = file_write_str(output, "(- ")
-                        else:
+                        elif smt_byte(source, first_token) != 43:
                             valid = file_write_str(output, "(not ")
-                        if valid:
+                        if valid and smt_byte(source, first_token) != 43:
                             tasks[top] = 2
                             starts[top] = end
                             ends[top] = end
                             top += 1
+                        if valid:
                             tasks[top] = 1
                             starts[top] = operand
                             ends[top] = end
