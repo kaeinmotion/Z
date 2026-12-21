@@ -29,6 +29,7 @@ import "typed_lookahead.z"
 import "typed_state.z"
 import "typed_scan.z"
 import "typed_return_scan.z"
+import "struct_program.z"
 import "mut_call.z"
 import "relational_contract.z"
 
@@ -448,6 +449,16 @@ def inspect_source(source_path: str, output_path: str) -> bool:
     file_close(merged)
     if count < 0:
         count = 0
+    if loaded and struct_program_start(source, count):
+        valid_struct: bool = process_struct_program(-1, source, count)
+        if valid_struct:
+            struct_output: i64 = file_create(output_path)
+            valid_struct = struct_output >= 0
+            if valid_struct:
+                valid_struct = process_struct_program(struct_output, source, count)
+            file_close(struct_output)
+        free_slice(source)
+        return valid_struct
     tokens: mut slice[i64] = alloc_i64(1000000)
     header: mut slice[i64] = alloc_i64(13)
     body: mut slice[i64] = alloc_i64(2)

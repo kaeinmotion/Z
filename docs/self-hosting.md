@@ -20,3 +20,10 @@ programs. `make core-selfhost-check` covers a smaller compiler independently.
 
 The C compiler remains necessary to build the initial bootstrap until the full
 gate passes. Generated programs currently use the C runtime in `runtime/z_rt.h`.
+
+The bootstrap also has a restricted struct-program frontend. It supports
+scalar fields, constructors, field access and assignment, simple typed
+functions, and floating-point arithmetic. It rejects unsupported control flow,
+integer arithmetic, and contracts in struct programs. The separate
+`tests/verify_struct_program.sh` checks generated code against the C compiler
+and exercises rejection cases.

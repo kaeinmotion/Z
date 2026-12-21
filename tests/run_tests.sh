@@ -569,5 +569,7 @@ done
 
 sh tests/verify_bootstrap_typed_scan.sh > /dev/null
 bash tests/verify_typed_return_scan.sh > /dev/null
+bash tests/verify_typed_return_wrappers.sh > /dev/null
+ZBOOTSTRAP=./tests/bin/zbootstrap sh tests/verify_struct_program.sh > /dev/null
 
 echo "All positive and negative tests passed!"

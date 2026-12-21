@@ -1,0 +1,31 @@
+import "../bootstrap/typed_scan.z"
+import "../bootstrap/io.z"
+
+def main() -> i64:
+    if arg_count() != 2:
+        return 1
+    source: mut slice[i64] = alloc_i64(20000)
+    tokens: mut slice[i64] = alloc_i64(20000)
+    count: i64 = read_prefix("bootstrap/parser.z", source)
+    valid: bool = count > 0 and count < 20000
+    if valid:
+        lex_bytes(source, count, tokens)
+    previous: i64 = -1
+    latest: i64 = -1
+    for i in range(0, count):
+        if i >= 0 and i < count and i < len(tokens) and tokens[i] == 1 and typed_def(source, count, i):
+            previous = latest
+            latest = i
+    handle: i64 = file_create(arg_at(1))
+    if handle < 0 or previous < 0 or latest <= previous:
+        valid = False
+    if valid:
+        valid = file_write_str(handle, "#include \"z_rt.h\"\nextern bool z_parse_return_literal_between(const int64_t *, int64_t, const int64_t *, int64_t, int64_t, int64_t, int64_t, int64_t *, int64_t);\n")
+        valid = valid and process_typed_scan(handle, source, tokens, count, previous, latest)
+        valid = valid and process_typed_scan(handle, source, tokens, count, latest, count)
+    if handle >= 0:
+        file_close(handle)
+    print(valid)
+    free_slice(tokens)
+    free_slice(source)
+    return 0
