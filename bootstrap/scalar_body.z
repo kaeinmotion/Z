@@ -23,6 +23,9 @@ def scalar_reserved(source: slice[i64], count: i64, start: i64) -> bool:
     if statement_keyword(source, count, start) != 0:
         return True
     size: i64 = token_length(source, count, start)
+    if size == 5 and start <= count - 5:
+        if scan_at(source, count, start) == 114 and scan_at(source, count, start + 1) == 97 and scan_at(source, count, start + 2) == 110 and scan_at(source, count, start + 3) == 103 and scan_at(source, count, start + 4) == 101:
+            return True
     if size == 3 and start >= 0 and start <= count - 3:
         if scan_at(source, count, start + 0) == 97 and scan_at(source, count, start + 1) == 110 and scan_at(source, count, start + 2) == 100:
             return True

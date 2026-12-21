@@ -20,10 +20,10 @@ def core_ident_byte(byte: i64) -> bool:
     return False
 
 def core_alloc_word(source: slice[i64], start: i64) -> bool:
-    requires len(source) == 65536
+    requires len(source) == 131072
     if start < 0:
         return False
-    if start > 65526:
+    if start > 131062:
         return False
     if source[start + 0] != 97:
         return False
@@ -46,14 +46,14 @@ def core_alloc_word(source: slice[i64], start: i64) -> bool:
     return True
 
 def core_scalar_type(source: slice[i64], start: i64, end: i64) -> i64:
-    requires len(source) == 65536
+    requires len(source) == 131072
     if start < 0:
         return 0
-    if start > 65530:
+    if start > 131066:
         return 0
     if end < start:
         return 0
-    if end > 65536:
+    if end > 131072:
         return 0
     if end == start + 3:
         if source[start] == 105 and source[start + 1] == 54 and source[start + 2] == 52:
@@ -68,12 +68,12 @@ def core_scalar_type(source: slice[i64], start: i64, end: i64) -> i64:
     return 0
 
 def core_type(source: slice[i64], start: i64, end: i64) -> i64:
-    requires len(source) == 65536
+    requires len(source) == 131072
     if start < 0:
         return 0
-    if start > 65520:
+    if start > 131056:
         return 0
-    if end > 65536:
+    if end > 131072:
         return 0
     if end < start:
         return 0
@@ -97,10 +97,10 @@ def core_type(source: slice[i64], start: i64, end: i64) -> i64:
     return kind
 
 def core_size_atom(source: slice[i64], start: i64, end: i64) -> bool:
-    requires len(source) == 65536
+    requires len(source) == 131072
     if start < 0:
         return False
-    if end > 65536:
+    if end > 131072:
         return False
     if start >= end:
         return False
@@ -115,7 +115,7 @@ def core_size_atom(source: slice[i64], start: i64, end: i64) -> bool:
     if first == 48:
         if end > start + 1:
             return False
-    for i in range(0, 65536):
+    for i in range(0, 131072):
         if i >= start:
             if i >= end:
                 break
@@ -128,12 +128,12 @@ def core_size_atom(source: slice[i64], start: i64, end: i64) -> bool:
     return True
 
 def core_operator(source: slice[i64], start: i64, end: i64) -> i64:
-    requires len(source) == 65536
+    requires len(source) == 131072
     if start < 0:
         return 0
-    if start > 65532:
+    if start > 131068:
         return 0
-    if end > 65536:
+    if end > 131072:
         return 0
     if start + 2 >= end:
         return 0
@@ -151,12 +151,12 @@ def core_operator(source: slice[i64], start: i64, end: i64) -> i64:
     return 0
 
 def core_or_operator(source: slice[i64], start: i64, end: i64) -> bool:
-    requires len(source) == 65536
+    requires len(source) == 131072
     if start < 0:
         return False
-    if start > 65533:
+    if start > 131069:
         return False
-    if end > 65536:
+    if end > 131072:
         return False
     if start + 1 >= end:
         return False
@@ -170,15 +170,15 @@ def core_or_operator(source: slice[i64], start: i64, end: i64) -> bool:
     return True
 
 def core_not_operand(source: slice[i64], start: i64, end: i64) -> bool:
-    requires len(source) == 65536
+    requires len(source) == 131072
     if start < 0:
         return False
-    if end > 65536:
+    if end > 131072:
         return False
     if start >= end:
         return False
     operand_start: i64 = end
-    for i in range(0, 65536):
+    for i in range(0, 131072):
         if i >= start:
             if i >= end:
                 break
@@ -189,14 +189,14 @@ def core_not_operand(source: slice[i64], start: i64, end: i64) -> bool:
         return False
     if operand_start < 0:
         return False
-    if operand_start >= 65536:
+    if operand_start >= 131072:
         return False
     operand_end: i64 = end
     if source[operand_start] == 40:
         operand_end = -1
         depth: i64 = 0
         last_byte: i64 = 0
-        for i in range(0, 65536):
+        for i in range(0, 131072):
             if i >= operand_start:
                 if i >= end:
                     break
@@ -204,7 +204,7 @@ def core_not_operand(source: slice[i64], start: i64, end: i64) -> bool:
                     return False
                 if depth < 0:
                     return False
-                if depth >= 65536:
+                if depth >= 131072:
                     return False
                 if source[i] == 40:
                     depth = depth + 1
@@ -222,7 +222,7 @@ def core_not_operand(source: slice[i64], start: i64, end: i64) -> bool:
     else:
         if core_ident_byte(source[operand_start]) == False:
             return False
-        for i in range(0, 65536):
+        for i in range(0, 131072):
             if i >= operand_start:
                 if i >= end:
                     break
@@ -232,7 +232,7 @@ def core_not_operand(source: slice[i64], start: i64, end: i64) -> bool:
     if operand_end >= end:
         return True
     next_token: i64 = end
-    for i in range(0, 65536):
+    for i in range(0, 131072):
         if i >= operand_end:
             if i >= end:
                 break
@@ -243,7 +243,7 @@ def core_not_operand(source: slice[i64], start: i64, end: i64) -> bool:
         return True
     if next_token < 0:
         return False
-    if next_token >= 65536:
+    if next_token >= 131072:
         return False
     if source[next_token] == 41:
         return True
@@ -251,11 +251,347 @@ def core_not_operand(source: slice[i64], start: i64, end: i64) -> bool:
         return True
     return core_or_operator(source, next_token, end)
 
-def core_emit_span(output: i64, source: slice[i64], start: i64, end: i64) -> bool:
-    requires len(source) == 65536
+def core_distance(start: i64, end: i64) -> i64:
+    if start < 0:
+        return -1
+    if start > 131072:
+        return -1
+    if end < 0:
+        return -1
+    if end > 131072:
+        return -1
+    return end - start
+
+def core_byte_is(source: slice[i64], index: i64, value: i64) -> bool:
+    requires len(source) == 131072
+    if index < 0:
+        return False
+    if index >= 131072:
+        return False
+    return source[index] == value
+
+def core_is_def(source: slice[i64], start: i64) -> bool:
+    requires len(source) == 131072
     if start < 0:
         return False
-    if end > 65536:
+    if start > 131067:
+        return False
+    if source[start] != 100:
+        return False
+    if source[start + 1] != 101:
+        return False
+    if source[start + 2] != 102:
+        return False
+    return source[start + 3] == 32
+
+def core_is_return(source: slice[i64], start: i64) -> bool:
+    requires len(source) == 131072
+    if start < 0:
+        return False
+    if start > 131064:
+        return False
+    if source[start] != 114 or source[start + 1] != 101 or source[start + 2] != 116:
+        return False
+    if source[start + 3] != 117 or source[start + 4] != 114 or source[start + 5] != 110:
+        return False
+    return source[start + 6] == 32 or source[start + 6] == 10
+
+def core_name_equal(source: slice[i64], a: i64, b: i64, c: i64, d: i64) -> bool:
+    requires len(source) == 131072
+    if a < 0 or b < a or b > 131072:
+        return False
+    if c < 0 or d < c or d > 131072:
+        return False
+    if a > 131072 or c > 131072:
+        return False
+    if b - a != d - c or b - a > 64:
+        return False
+    left: i64 = a
+    right: i64 = c
+    for i in range(0, 64):
+        if i >= b - a:
+            break
+        if left < 0:
+            return False
+        if left >= 131072:
+            return False
+        if right < 0:
+            return False
+        if right >= 131072:
+            return False
+        if source[left] != source[right]:
+            return False
+        left = left + 1
+        right = right + 1
+    return True
+
+def core_free_line(source: slice[i64], start: i64, end: i64) -> i64:
+    requires len(source) == 131072
+    if start < 0 or start > 131058 or end > 131072:
+        return -1
+    if end < start + 13:
+        return -1
+    if source[start] != 102 or source[start + 1] != 114 or source[start + 2] != 101 or source[start + 3] != 101:
+        return -1
+    if source[start + 4] != 95 or source[start + 5] != 115 or source[start + 6] != 108 or source[start + 7] != 105 or source[start + 8] != 99 or source[start + 9] != 101 or source[start + 10] != 40:
+        return -1
+    if source[end - 1] != 41:
+        return -1
+    return start + 11
+
+def core_resource_word(source: slice[i64], start: i64, end: i64) -> i64:
+    requires len(source) == 131072
+    if start < 0:
+        return 0
+    if start > 131060:
+        return 0
+    if end == start + 10:
+        if source[start] == 102 and source[start + 1] == 114 and source[start + 2] == 101 and source[start + 3] == 101:
+            if source[start + 4] == 95 and source[start + 5] == 115 and source[start + 6] == 108 and source[start + 7] == 105 and source[start + 8] == 99 and source[start + 9] == 101:
+                return 1
+    if end == start + 9:
+        if source[start] == 97 and source[start + 1] == 108 and source[start + 2] == 108 and source[start + 3] == 111 and source[start + 4] == 99:
+            if source[start + 5] == 95 and source[start + 6] == 105 and source[start + 7] == 54 and source[start + 8] == 52:
+                return 2
+    return 0
+
+def core_check_ownership(source: slice[i64], length: i64) -> bool:
+    requires len(source) == 131072
+    slots: mut slice[i64] = alloc_i64(160)
+    slot_count: i64 = 0
+    pending: i64 = -1
+    failed: bool = False
+    line_start: i64 = 0
+    if length < 0 or length > 131072:
+        failed = True
+    for i in range(0, 131072):
+        if failed:
+            break
+        if i >= length:
+            break
+        if source[i] == 10:
+            content: i64 = i
+            for j in range(0, 131072):
+                if j >= line_start:
+                    if j >= i:
+                        break
+                    if source[j] != 32:
+                        content = j
+                        break
+            if content < i:
+                if line_start < 0:
+                    failed = True
+                    break
+                if line_start > 131072:
+                    failed = True
+                    break
+                if content < 0:
+                    failed = True
+                    break
+                if content > 131072:
+                    failed = True
+                    break
+                indent: i64 = core_distance(line_start, content)
+                is_def: bool = False
+                if indent == 0:
+                    is_def = core_is_def(source, content)
+                if is_def:
+                    for j in range(0, 32):
+                        if j >= slot_count:
+                            break
+                        if slots[j * 5 + 2] == 1 and slots[j * 5 + 3] != 0:
+                            failed = True
+                    slot_count = 0
+                    pending = -1
+                    in_params: bool = False
+                    word_start: i64 = 0
+                    in_word: bool = False
+                    for j in range(0, 131072):
+                        if j >= content:
+                            if j >= i:
+                                break
+                            if source[j] == 40:
+                                in_params = True
+                            if source[j] == 41:
+                                in_params = False
+                            if in_params and source[j] == 58:
+                                type_end: i64 = j
+                                for k in range(0, 131072):
+                                    if k > j:
+                                        if k >= i:
+                                            break
+                                        if source[k] == 44 or source[k] == 41:
+                                            type_end = k
+                                            break
+                                kind: i64 = 0
+                                if j < 131069:
+                                    kind = core_type(source, j + 2, type_end)
+                                if kind == 5 or kind == 6:
+                                    if core_distance(word_start, j) > 64:
+                                        failed = True
+                                    if slot_count >= 0:
+                                        if slot_count < 32:
+                                            slots[slot_count * 5] = word_start
+                                            slots[slot_count * 5 + 1] = j
+                                            slots[slot_count * 5 + 2] = 0
+                                            slots[slot_count * 5 + 3] = 1
+                                            slots[slot_count * 5 + 4] = -1
+                                            slot_count = slot_count + 1
+                                        else:
+                                            failed = True
+                                    else:
+                                        failed = True
+                            if core_ident_byte(source[j]):
+                                if in_word == False:
+                                    word_start = j
+                                in_word = True
+                            else:
+                                in_word = False
+                else:
+                    free_name: i64 = core_free_line(source, content, i)
+                    is_return: bool = core_is_return(source, content)
+                    if pending >= 0:
+                        if indent != pending or free_name < 0 and is_return == False:
+                            failed = True
+                    if free_name >= 0:
+                        found: bool = False
+                        for j in range(0, 32):
+                            if j >= slot_count:
+                                break
+                            if core_name_equal(source, free_name, i - 1, slots[j * 5], slots[j * 5 + 1]):
+                                found = True
+                                if slots[j * 5 + 2] != 1 or slots[j * 5 + 3] != 1:
+                                    failed = True
+                                if indent == 4:
+                                    slots[j * 5 + 3] = 0
+                                else:
+                                    slots[j * 5 + 3] = 2
+                                    pending = indent
+                                break
+                        if found == False:
+                            failed = True
+                    else:
+                        new_slot: i64 = -1
+                        name_end: i64 = content
+                        for j in range(0, 131072):
+                            if j >= content:
+                                if j >= i:
+                                    break
+                                if core_ident_byte(source[j]) == False:
+                                    name_end = j
+                                    break
+                        if name_end > content and name_end < i:
+                            if core_byte_is(source, name_end, 58):
+                                type_end: i64 = name_end
+                                for j in range(0, 131072):
+                                    if j > name_end:
+                                        if j >= i:
+                                            break
+                                        if source[j] == 61:
+                                            type_end = j - 1
+                                            break
+                                kind: i64 = 0
+                                if name_end >= 0:
+                                    if name_end < 131069:
+                                        kind = core_type(source, name_end + 2, type_end)
+                                if kind == 5:
+                                    failed = True
+                                if kind == 6:
+                                    if core_distance(content, name_end) > 64:
+                                        failed = True
+                                    if indent == 4:
+                                        if slot_count >= 0:
+                                            if slot_count < 32:
+                                                slots[slot_count * 5] = content
+                                                slots[slot_count * 5 + 1] = name_end
+                                                slots[slot_count * 5 + 2] = 1
+                                                slots[slot_count * 5 + 3] = 1
+                                                slots[slot_count * 5 + 4] = -1
+                                                slot_count = slot_count + 1
+                                                new_slot = content
+                                            else:
+                                                failed = True
+                                        else:
+                                            failed = True
+                                    else:
+                                        failed = True
+                        quoted: bool = False
+                        escaped: bool = False
+                        in_word: bool = False
+                        word_start: i64 = 0
+                        for j in range(0, 131072):
+                            if j >= content:
+                                if j > i:
+                                    break
+                                if quoted:
+                                    if escaped:
+                                        escaped = False
+                                    else:
+                                        if source[j] == 92:
+                                            escaped = True
+                                        if source[j] == 34:
+                                            quoted = False
+                                else:
+                                    if source[j] == 34:
+                                        quoted = True
+                                        in_word = False
+                                    else:
+                                        if source[j] == 35:
+                                            break
+                                        if core_ident_byte(source[j]):
+                                            if in_word == False:
+                                                word_start = j
+                                            in_word = True
+                                        else:
+                                            if in_word:
+                                                if core_resource_word(source, word_start, j) == 1:
+                                                    failed = True
+                                                if core_resource_word(source, word_start, j) == 2:
+                                                    if new_slot < 0:
+                                                        failed = True
+                                                if word_start != new_slot:
+                                                    for k in range(0, 32):
+                                                        if k >= slot_count:
+                                                            break
+                                                        if core_name_equal(source, word_start, j, slots[k * 5], slots[k * 5 + 1]):
+                                                            if slots[k * 5 + 3] != 1:
+                                                                failed = True
+                                                            if source[j] != 91:
+                                                                if source[j] != 44 and source[j] != 41:
+                                                                    failed = True
+                                                                if slots[k * 5 + 4] == i:
+                                                                    failed = True
+                                                                slots[k * 5 + 4] = i
+                                                            break
+                                            in_word = False
+                        if is_return:
+                            for j in range(0, 32):
+                                if j >= slot_count:
+                                    break
+                                if slots[j * 5 + 2] == 1:
+                                    if slots[j * 5 + 3] == 1:
+                                        failed = True
+                                    if slots[j * 5 + 3] == 2:
+                                        slots[j * 5 + 3] = 1
+                            pending = -1
+            line_start = i + 1
+    for i in range(0, 32):
+        if i >= slot_count:
+            break
+        if slots[i * 5 + 2] == 1 and slots[i * 5 + 3] != 0:
+            failed = True
+    if pending >= 0:
+        failed = True
+    if line_start != length:
+        failed = True
+    free_slice(slots)
+    return failed == False
+
+def core_emit_span(output: i64, source: slice[i64], start: i64, end: i64) -> bool:
+    requires len(source) == 131072
+    if start < 0:
+        return False
+    if end > 131072:
         return False
     if start > end:
         return False
@@ -265,7 +601,7 @@ def core_emit_span(output: i64, source: slice[i64], start: i64, end: i64) -> boo
     in_word: bool = False
     word_start: i64 = 0
     skip_until: i64 = 0
-    for i in range(0, 65536):
+    for i in range(0, 131072):
         if i >= start:
             if i >= end:
                 break
@@ -292,7 +628,7 @@ def core_emit_span(output: i64, source: slice[i64], start: i64, end: i64) -> boo
                     if in_word == False:
                         operation: i64 = core_operator(source, i, end)
                         if operation == 3:
-                            if i > 65532:
+                            if i > 131068:
                                 return False
                             if core_not_operand(source, i + 3, end) == False:
                                 return False
@@ -317,7 +653,7 @@ def core_emit_span(output: i64, source: slice[i64], start: i64, end: i64) -> boo
                             return False
                         if file_write_str(output, "[z_core_index(") == False:
                             return False
-                        for k in range(0, 65536):
+                        for k in range(0, 131072):
                             if k >= word_start:
                                 if k >= i:
                                     break
@@ -356,15 +692,19 @@ def main() -> i64:
     input_file: i64 = file_open(arg_at(1))
     if input_file < 0:
         return 1
-    data: mut slice[i64] = alloc_i64(65536)
+    data: mut slice[i64] = alloc_i64(131072)
     count: i64 = 0
-    for i in range(0, 65536):
+    for i in range(0, 131072):
         byte: i64 = file_read_byte(input_file)
         if byte < 0:
             break
         data[i] = byte
         count = i + 1
-    if count >= 65536:
+    if count >= 131072:
+        file_close(input_file)
+        free_slice(data)
+        return 1
+    if core_check_ownership(data, count) == False:
         file_close(input_file)
         free_slice(data)
         return 1
@@ -413,12 +753,12 @@ def main() -> i64:
         failed = True
     line_start: i64 = 0
     depth: i64 = 0
-    for i in range(0, 65536):
+    for i in range(0, 131072):
         if i >= count:
             break
         if data[i] == 10:
             content: i64 = i
-            for j in range(0, 65536):
+            for j in range(0, 131072):
                 if j >= line_start:
                     if j >= i:
                         break
@@ -427,10 +767,10 @@ def main() -> i64:
                         break
             if content >= 0:
                 if content < i:
-                    if content <= 65535:
+                    if content <= 131071:
                         target: i64 = 0
                         spaces: i64 = 0
-                        for j in range(0, 65536):
+                        for j in range(0, 131072):
                             if j >= line_start:
                                 if j >= content:
                                     break
@@ -440,9 +780,9 @@ def main() -> i64:
                                 if spaces == 4:
                                     spaces = 0
                                     if target >= 0:
-                                        if target < 65536:
+                                        if target < 131072:
                                             target = target + 1
-                        for j in range(0, 65536):
+                        for j in range(0, 131072):
                             if depth <= target:
                                 break
                             if file_write_str(output, "} ") == False:
@@ -452,23 +792,23 @@ def main() -> i64:
                                     depth = depth - 1
                         head: i64 = data[content]
                         next_byte: i64 = 0
-                        if content < 65535:
+                        if content < 131071:
                             next_byte = data[content + 1]
                         if head == 102:
                             if next_byte == 111:
-                                if content < 65532:
+                                if content < 131068:
                                     if data[content + 2] != 114:
                                         next_byte = 0
                                     if data[content + 3] != 32:
                                         next_byte = 0
                         if head == 105:
                             if next_byte == 102:
-                                if content < 65534:
+                                if content < 131070:
                                     if data[content + 2] != 32:
                                         next_byte = 0
                         if head == 101:
                             if next_byte == 108:
-                                if content < 65530:
+                                if content < 131066:
                                     if data[content + 2] != 115:
                                         next_byte = 0
                                     if data[content + 3] != 101:
@@ -479,10 +819,10 @@ def main() -> i64:
                         opens_block: bool = True
                         if head == 100:
                             if next_byte == 101:
-                                if content < 65534:
+                                if content < 131070:
                                     if data[content + 2] == 102:
                                         entry: bool = False
-                                        if content < 65527:
+                                        if content < 131063:
                                             if data[content + 4] == 109:
                                                 if data[content + 5] == 97:
                                                     if data[content + 6] == 105:
@@ -494,12 +834,12 @@ def main() -> i64:
                                                 failed = True
                                         else:
                                             result_type: i64 = 105
-                                            for j in range(0, 65536):
+                                            for j in range(0, 131072):
                                                 if j >= content:
                                                     if j >= i:
                                                         break
                                                     if data[j] == 62:
-                                                        if j < 65534:
+                                                        if j < 131070:
                                                             result_type = data[j + 2]
                                                             result_kind: i64 = core_scalar_type(data, j + 2, i - 1)
                                                             if result_kind == 0:
@@ -520,11 +860,11 @@ def main() -> i64:
                                                         if file_write_str(output, "int64_t ") == False:
                                                             failed = True
                                             use_adapter: bool = True
-                                            if content < 65530:
+                                            if content < 131066:
                                                 if use_adapter:
                                                     if file_write_str(output, "z_core_") == False:
                                                         failed = True
-                                                for j in range(0, 65536):
+                                                for j in range(0, 131072):
                                                     if j >= content + 4:
                                                         if j >= i:
                                                             break
@@ -536,23 +876,23 @@ def main() -> i64:
                                                             failed = True
                                             parameter_start: i64 = 0
                                             parameter_count: i64 = 0
-                                            for j in range(0, 65536):
+                                            for j in range(0, 131072):
                                                 if j >= content:
                                                     if j >= i:
                                                         break
                                                     if parameter_start == 0:
                                                         if data[j] == 40:
-                                                            if j < 65535:
+                                                            if j < 131071:
                                                                 parameter_start = j + 1
                                                     else:
                                                         if data[j] == 58:
                                                             parameter_type: i64 = 105
                                                             parameter_next: i64 = 0
-                                                            if j < 65533:
+                                                            if j < 131069:
                                                                 parameter_type = data[j + 2]
                                                                 parameter_next = data[j + 3]
                                                             parameter_end: i64 = j
-                                                            for k in range(0, 65536):
+                                                            for k in range(0, 131072):
                                                                 if k >= j:
                                                                     if k >= i:
                                                                         break
@@ -560,7 +900,7 @@ def main() -> i64:
                                                                         parameter_end = k
                                                                         break
                                                             parameter_kind: i64 = 0
-                                                            if j < 65533:
+                                                            if j < 131069:
                                                                 parameter_kind = core_type(data, j + 2, parameter_end)
                                                             if parameter_kind == 0 or parameter_kind == 3:
                                                                 failed = True
@@ -591,7 +931,7 @@ def main() -> i64:
                                                                     else:
                                                                         if file_write_str(output, "int64_t ") == False:
                                                                             failed = True
-                                                            for k in range(0, 65536):
+                                                            for k in range(0, 131072):
                                                                 if k >= parameter_start:
                                                                     if k >= j:
                                                                         break
@@ -600,7 +940,7 @@ def main() -> i64:
                                                             if parameter_slice:
                                                                 if file_write_str(output, ", int64_t ") == False:
                                                                     failed = True
-                                                                for k in range(0, 65536):
+                                                                for k in range(0, 131072):
                                                                     if k >= parameter_start:
                                                                         if k >= j:
                                                                             break
@@ -611,7 +951,7 @@ def main() -> i64:
                                                         if data[j] == 44:
                                                             if file_write_str(output, ", ") == False:
                                                                 failed = True
-                                                            if j < 65535:
+                                                            if j < 131071:
                                                                 parameter_start = j + 1
                                                         if data[j] == 41:
                                                             if file_write_str(output, ") {\n") == False:
@@ -620,8 +960,8 @@ def main() -> i64:
                                             if use_adapter:
                                                 if file_write_str(output, "#define ") == False:
                                                     failed = True
-                                                if content < 65530:
-                                                    for j in range(0, 65536):
+                                                if content < 131066:
+                                                    for j in range(0, 131072):
                                                         if j >= content + 4:
                                                             if j >= i:
                                                                 break
@@ -645,8 +985,8 @@ def main() -> i64:
                                                                 failed = True
                                                 if file_write_str(output, ") z_core_") == False:
                                                     failed = True
-                                                if content < 65530:
-                                                    for j in range(0, 65536):
+                                                if content < 131066:
+                                                    for j in range(0, 131072):
                                                         if j >= content + 4:
                                                             if j >= i:
                                                                 break
@@ -720,7 +1060,7 @@ def main() -> i64:
                             if next_byte == 111:
                                 if file_write_str(output, "for (int64_t ") == False:
                                     failed = True
-                                if content < 65530:
+                                if content < 131066:
                                     if file_write_byte(output, data[content + 4]) == False:
                                         failed = True
                                     if file_write_str(output, " = 0; ") == False:
@@ -730,7 +1070,7 @@ def main() -> i64:
                                     if file_write_str(output, " < ") == False:
                                         failed = True
                                     reading_bound: bool = False
-                                    for j in range(0, 65536):
+                                    for j in range(0, 131072):
                                         if j >= content:
                                             if j >= i:
                                                 break
@@ -753,7 +1093,7 @@ def main() -> i64:
                             if next_byte == 102:
                                 if file_write_str(output, "if (") == False:
                                     failed = True
-                                if content < 65533:
+                                if content < 131069:
                                     condition_end: i64 = 0
                                     if i > 0:
                                         condition_end = i - 1
@@ -769,7 +1109,7 @@ def main() -> i64:
                                 handled = True
                         if head == 114:
                             if next_byte == 101:
-                                if content < 65530:
+                                if content < 131066:
                                     if data[content + 2] == 113:
                                         if file_write_str(output, "if (!(") == False:
                                             failed = True
@@ -781,21 +1121,21 @@ def main() -> i64:
                                         opens_block = False
                         if head == 101:
                             if next_byte == 110:
-                                if content < 65534:
+                                if content < 131070:
                                     if data[content + 2] == 115:
                                         failed = True
                                         handled = True
                                         opens_block = False
                         if head == 100:
                             if next_byte == 101:
-                                if content < 65534:
+                                if content < 131070:
                                     if data[content + 2] == 99:
                                         failed = True
                                         handled = True
                                         opens_block = False
                         if head == 105:
                             if next_byte == 110:
-                                if content < 65534:
+                                if content < 131070:
                                     if data[content + 2] == 118:
                                         failed = True
                                         handled = True
@@ -808,7 +1148,7 @@ def main() -> i64:
                                             depth = depth + 1
                         else:
                             separator: i64 = i
-                            for j in range(0, 65536):
+                            for j in range(0, 131072):
                                 if j >= content:
                                     if j >= i:
                                         break
@@ -817,7 +1157,7 @@ def main() -> i64:
                                         break
                             if separator < i:
                                 local_type_end: i64 = separator
-                                for j in range(0, 65536):
+                                for j in range(0, 131072):
                                     if j > separator:
                                         if j >= i:
                                             break
@@ -826,12 +1166,12 @@ def main() -> i64:
                                             break
                                 local_kind: i64 = 0
                                 if separator >= 0:
-                                    if separator < 65533:
+                                    if separator < 131069:
                                         local_kind = core_type(data, separator + 2, local_type_end)
                                 if local_kind == 0 or local_kind == 3 or local_kind == 5:
                                     failed = True
                                 type_byte: i64 = 0
-                                if separator < 65534:
+                                if separator < 131070:
                                     if separator >= 0:
                                         type_byte = data[separator + 2]
                                 if type_byte == 98:
@@ -848,7 +1188,7 @@ def main() -> i64:
                                         else:
                                             if file_write_str(output, "int64_t ") == False:
                                                 failed = True
-                                for j in range(0, 65536):
+                                for j in range(0, 131072):
                                     if j >= content:
                                         if j >= separator:
                                             break
@@ -856,7 +1196,7 @@ def main() -> i64:
                                             failed = True
                                 if file_write_str(output, " ") == False:
                                     failed = True
-                                for j in range(0, 65536):
+                                for j in range(0, 131072):
                                     if j > separator:
                                         if j >= i:
                                             break
@@ -876,7 +1216,7 @@ def main() -> i64:
                                                 if local_kind == 4:
                                                     if file_write_str(output, "z_core_str_arg(") == False:
                                                         failed = True
-                                                if j < 65535:
+                                                if j < 131071:
                                                     if core_emit_span(output, data, j + 1, i) == False:
                                                         failed = True
                                                 if file_write_str(output, ")") == False:
@@ -887,7 +1227,7 @@ def main() -> i64:
                                 if type_byte == 109:
                                     if file_write_str(output, "int64_t ") == False:
                                         failed = True
-                                    for j in range(0, 65536):
+                                    for j in range(0, 131072):
                                         if j >= content:
                                             if j >= separator:
                                                 break
@@ -899,7 +1239,7 @@ def main() -> i64:
                                     allocation_start: i64 = -1
                                     size_start: i64 = 0
                                     has_equals: bool = False
-                                    for j in range(0, 65536):
+                                    for j in range(0, 131072):
                                         if j > separator:
                                             if j >= i:
                                                 break
@@ -909,7 +1249,7 @@ def main() -> i64:
                                                 if allocation_start != j - 9:
                                                     failed = True
                                                 length_started = True
-                                                if j < 65535:
+                                                if j < 131071:
                                                     size_start = j + 1
                                             else:
                                                 if length_started:
@@ -941,7 +1281,7 @@ def main() -> i64:
                                 if file_write_str(output, ";\n") == False:
                                     failed = True
             line_start = i + 1
-    for i in range(0, 65536):
+    for i in range(0, 131072):
         if depth <= 0:
             break
         if file_write_str(output, "} ") == False:

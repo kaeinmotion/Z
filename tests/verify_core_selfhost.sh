@@ -195,6 +195,74 @@ for input in "$tmp/bad_scalar_call.z" "$tmp/bad_scalar_local.z"; do
     fi
 done
 
+# Ownership failures must be rejected before emitting C.
+cat > "$tmp/leak.z" <<'EOF'
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1)
+    return 0
+EOF
+cat > "$tmp/double_free.z" <<'EOF'
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1)
+    free_slice(values)
+    free_slice(values)
+    return 0
+EOF
+cat > "$tmp/borrowed_free.z" <<'EOF'
+def release(values: mut slice[i64]) -> void:
+    free_slice(values)
+    return
+
+def main() -> i64:
+    return 0
+EOF
+cat > "$tmp/alias.z" <<'EOF'
+def mutate(left: mut slice[i64], right: slice[i64]) -> void:
+    return
+
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1)
+    mutate(values, values)
+    free_slice(values)
+    return 0
+EOF
+cat > "$tmp/branch_leak.z" <<'EOF'
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1)
+    if True:
+        return 0
+    free_slice(values)
+    return 0
+EOF
+cat > "$tmp/use_after_free.z" <<'EOF'
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1)
+    free_slice(values)
+    return values[0]
+EOF
+for input in "$tmp/leak.z" "$tmp/double_free.z" "$tmp/borrowed_free.z" "$tmp/alias.z" "$tmp/branch_leak.z" "$tmp/use_after_free.z"; do
+    if "$tmp/stage2" "$input" "$tmp/bad.c" || "$tmp/stage3" "$input" "$tmp/bad.c"; then
+        echo "Core compiler accepted an ownership violation in $input" >&2
+        exit 1
+    fi
+done
+cat > "$tmp/cleanup.z" <<'EOF'
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1)
+    if True:
+        free_slice(values)
+        return 42
+    free_slice(values)
+    return 0
+EOF
+./zc "$tmp/cleanup.z" --verify-only --json > "$tmp/cleanup.json"
+grep -q '"status": "proven"' "$tmp/cleanup.json"
+"$tmp/stage2" "$tmp/cleanup.z" "$tmp/cleanup.c"
+clang -std=c11 -O2 -Iruntime "$tmp/cleanup.c" -o "$tmp/cleanup"
+status=0
+"$tmp/cleanup" || status=$?
+test "$status" -eq 42
+
 cp tests/core_selfhost_sample.z "$tmp/input.z"
 ln "$tmp/input.z" "$tmp/hardlink.z"
 if "$tmp/stage2" "$tmp/input.z" "$tmp/hardlink.z"; then

@@ -68,3 +68,6 @@ make bench        # Run z vs C vs Rust benchmarks
   Matching generated C does not establish verification of arbitrary z input.
 - Update rejection fixtures when adding language support, and exercise both
   successful and rejected generated programs.
+- Treat decorators as part of the following definition when slicing source.
+  Pure range loops must recognize the reserved `range` syntax without allowing
+  user-defined functions to shadow it.

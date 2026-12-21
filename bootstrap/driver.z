@@ -25,6 +25,8 @@ import "nested_structured.z"
 import "typed_scalar_range.z"
 import "typed_while.z"
 import "typed_search.z"
+import "typed_lookahead.z"
+import "mut_call.z"
 import "relational_contract.z"
 
 # Decorators belong to the following function, not the preceding body.
@@ -159,6 +161,9 @@ def verify_pure_definition(source: slice[i64], tokens: slice[i64], count: i64, d
                             if expression_word(source, count, previous, word):
                                 allowed = True
                         size: i64 = token_length(source, count, previous)
+                        if size == 5 and previous <= count - 5:
+                            if scan_byte(source, count, previous) == 114 and scan_byte(source, count, previous + 1) == 97 and scan_byte(source, count, previous + 2) == 110 and scan_byte(source, count, previous + 3) == 103 and scan_byte(source, count, previous + 4) == 101:
+                                allowed = True
                         if size == 3 and previous <= count - 3:
                             allowed = source[previous] == 108 and source[previous + 1] == 101 and source[previous + 2] == 110
                         for d in range(0, count):
@@ -284,6 +289,10 @@ def process_general(output: i64, source: slice[i64], tokens: slice[i64], count: 
                 return True
             return process_typed_while(output, source, tokens, count, start, until)
     if has_for_loop(source, tokens, count, start, until):
+        if process_typed_lookahead(-1, source, tokens, count, start, until):
+            if output < 0:
+                return True
+            return process_typed_lookahead(output, source, tokens, count, start, until)
         if process_typed_scalar_range(-1, source, tokens, count, start, until):
             if output < 0:
                 return True
@@ -338,6 +347,10 @@ def process_general(output: i64, source: slice[i64], tokens: slice[i64], count: 
         if output < 0:
             return True
         return process_typed_function(output, source, tokens, count, start, until)
+    if process_mut_call(-1, source, tokens, count, start, until):
+        if output < 0:
+            return True
+        return process_mut_call(output, source, tokens, count, start, until)
     if process_typed_structured(-1, source, tokens, count, start, until):
         if output < 0:
             return True

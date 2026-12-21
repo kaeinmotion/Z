@@ -1,0 +1,65 @@
+import "../bootstrap/typed_lookahead.z"
+import "../bootstrap/io.z"
+import "../bootstrap/decorators.z"
+
+def check_parser_lookahead(output: i64) -> bool:
+    source: mut slice[i64] = alloc_i64(32768)
+    parser: mut slice[i64] = alloc_i64(16384)
+    tokens: mut slice[i64] = alloc_i64(32768)
+    first: i64 = read_prefix("bootstrap/lexer.z", source)
+    second: i64 = read_prefix("bootstrap/parser.z", parser)
+    count: i64 = -1
+    if first >= 0 and first <= 16384 and second >= 0 and second <= 16384:
+        count = first + second
+        for i in range(0, second):
+            if i >= 0 and i < len(parser):
+                pos: i64 = first + i
+                if pos >= 0 and pos < len(source):
+                    source[pos] = parser[i]
+    valid: bool = False
+    if count >= 0:
+        lex_bytes(source, count, tokens)
+        if mask_pure_decorators(source, tokens, count):
+            start: i64 = -1
+            found: i64 = 0
+            for i in range(0, count):
+                if typed_def(source, count, i) and found >= 0 and found < 6:
+                    found += 1
+                    if found == 6:
+                        start = i
+            until: i64 = count
+            for i in range(0, count):
+                if i > start and until == count and typed_def(source, count, i):
+                    until = i
+            valid = process_typed_lookahead(output, source, tokens, count, start, until)
+    free_slice(tokens)
+    free_slice(parser)
+    free_slice(source)
+    return valid
+
+def check_lookahead_fixture(path: str) -> bool:
+    source: mut slice[i64] = alloc_i64(8192)
+    tokens: mut slice[i64] = alloc_i64(8192)
+    count: i64 = read_prefix(path, source)
+    lex_bytes(source, count, tokens)
+    valid: bool = process_typed_lookahead(-1, source, tokens, count, 0, count)
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def main() -> i64:
+    output: i64 = file_create("tests/bin/typed-lookahead-parser.c")
+    file_write_str(output, "#include \"z_rt.h\"\n")
+    print(check_parser_lookahead(output))
+    file_close(output)
+    print(check_lookahead_fixture("tests/expressions/typed_lookahead_valid.txt"))
+    print(check_lookahead_fixture("tests/expressions/typed_lookahead_no_bound.txt"))
+    print(check_lookahead_fixture("tests/expressions/typed_lookahead_negative.txt"))
+    print(check_lookahead_fixture("tests/expressions/typed_lookahead_offset.txt"))
+    print(check_lookahead_fixture("tests/expressions/typed_lookahead_wrong_index.txt"))
+    print(check_lookahead_fixture("tests/expressions/typed_lookahead_bad_limit.txt"))
+    print(check_lookahead_fixture("tests/expressions/typed_lookahead_mutate_index.txt"))
+    print(check_lookahead_fixture("tests/expressions/typed_lookahead_mutate_bound.txt"))
+    print(check_lookahead_fixture("tests/expressions/typed_lookahead_readonly_write.txt"))
+    print(check_lookahead_fixture("tests/expressions/typed_lookahead_overflow.txt"))
+    return 0

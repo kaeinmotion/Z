@@ -1,0 +1,519 @@
+import "typed_calls.z"
+import "abi.z"
+import "statement_scan.z"
+
+@pure
+def mut_call_len(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 3 or count > 1000000 or count > len(source) or pos < 0:
+        return False
+    if pos > count - 3:
+        return False
+    if pos >= 0 and pos <= 1000000:
+        return token_length(source, count, pos) == 3 and scan_at(source, count, pos) == 108 and scan_at(source, count, pos + 1) == 101 and scan_at(source, count, pos + 2) == 110
+    return False
+
+# Parse a simple comparison over an integer parameter, literal, or slice length.
+# positions contains token offsets. The result holds operator, left end, right start.
+def mut_call_parameter(source: slice[i64], count: i64, pos: i64, header: slice[i64]) -> i64:
+    if count < 1 or count > 1000000 or pos < 0 or pos >= count or len(header) < 9:
+        return -1
+    for p in range(0, 128):
+        if p < header[2]:
+            slot: i64 = 5 + p * 4
+            if slot >= 0 and slot < len(header) - 3:
+                if same_name(source, pos, scalar_end(source, count, pos), header[slot], header[slot + 1]):
+                    return slot
+    return -1
+
+def mut_call_kind(source: slice[i64], count: i64, header: slice[i64], slot: i64) -> i64:
+    if len(header) < 517:
+        return 0
+    for p in range(0, 128):
+        field: i64 = 5 + p * 4
+        if field == slot:
+            return typed_signature_kind(source, count, header[field + 2], header[field + 3])
+    return 0
+
+def mut_call_operand(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, last: i64, header: slice[i64]) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or first < 0 or last > len(positions) or first >= last:
+        return False
+    pos: i64 = typed_position(positions, first)
+    if pos < 0 or pos >= count:
+        return False
+    if last - first == 1:
+        if scan_at(tokens, count, pos) == 2:
+            size: i64 = token_length(source, count, pos)
+            return size >= 1 and size <= 6 and (size == 1 or scan_at(source, count, pos) != 48)
+        slot: i64 = mut_call_parameter(source, count, pos, header)
+        if slot < 0 or slot >= len(header) - 3:
+            return False
+        return typed_signature_kind(source, count, header[slot + 2], header[slot + 3]) == 1
+    if first < 0 or first > 32 or last < first or last > 32:
+        return False
+    if last - first == 4 and mut_call_len(source, count, pos):
+        if scan_at(source, count, typed_position(positions, first + 1)) != 40 or scan_at(source, count, typed_position(positions, first + 3)) != 41:
+            return False
+        slot: i64 = mut_call_parameter(source, count, typed_position(positions, first + 2), header)
+        if slot < 0 or slot >= len(header) - 3:
+            return False
+        kind: i64 = mut_call_kind(source, count, header, slot)
+        return kind == 4 or kind == 5
+    return False
+
+def mut_call_operator(source: slice[i64], count: i64, positions: slice[i64], first: i64, last: i64, op: mut slice[i64]) -> bool:
+    if count < 1 or count > 1000000 or first < 0 or first >= last or last > len(positions) or len(op) < 3:
+        return False
+    for i in range(0, 32):
+        if i >= first and i < last:
+            pos: i64 = typed_position(positions, i)
+            byte: i64 = scan_at(source, count, pos)
+            if byte == 60 or byte == 62 or byte == 61 or byte == 33:
+                paired: bool = False
+                next: i64 = typed_position(positions, i + 1)
+                if pos >= 0 and pos < 1000000 and i + 1 < last:
+                    if next == pos + 1:
+                        paired = scan_at(source, count, next) == 61
+                code: i64 = 0
+                if byte == 60:
+                    code = 1
+                    if paired:
+                        code = 2
+                elif byte == 62:
+                    code = 3
+                    if paired:
+                        code = 4
+                elif byte == 61 and paired:
+                    code = 5
+                elif byte == 33 and paired:
+                    code = 6
+                if code == 0 or i <= first:
+                    return False
+                op[0] = code
+                op[1] = i
+                op[2] = i + 1
+                if paired:
+                    op[2] = i + 2
+                return op[2] < last
+    return False
+
+def mut_call_collect(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, positions: mut slice[i64]) -> i64:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > count:
+        return -1
+    n: i64 = 0
+    for i in range(first, last):
+        if i >= 0 and i < count and i < len(tokens) and tokens[i] > 0:
+            if n < 0 or n >= len(positions):
+                return -1
+            positions[n] = i
+            n += 1
+    return n
+
+# Compare operands after replacing callee parameter names with caller arguments.
+def mut_call_same_operand(source: slice[i64], count: i64, left: slice[i64], lf: i64, ll: i64, right: slice[i64], rf: i64, rl: i64, callee: slice[i64], arguments: slice[i64]) -> bool:
+    if lf < 0 or rf < 0 or ll < lf or rl < rf or ll > 32 or rl > 32 or ll > len(left) or rl > len(right):
+        return False
+    if ll - lf != rl - rf:
+        return False
+    for i in range(0, 32):
+        if i >= lf and i < ll:
+            a: i64 = typed_position(left, i)
+            b: i64 = typed_position(right, rf + i - lf)
+            slot: i64 = mut_call_parameter(source, count, a, callee)
+            if slot >= 5 and slot <= 1000000 and slot < len(callee):
+                if (slot - 5) / 4 >= len(arguments):
+                    return False
+                a = typed_position(arguments, (slot - 5) / 4)
+            if a < 0 or a >= count or b < 0 or b >= count:
+                return False
+            if not same_name(source, a, scalar_end(source, count, a), b, scalar_end(source, count, b)):
+                return False
+    return True
+
+def mut_call_implies(actual: i64, needed: i64) -> bool:
+    return actual == needed or (actual == 1 and needed == 2) or (actual == 3 and needed == 4)
+
+def mut_call_atom_matches(source: slice[i64], tokens: slice[i64], count: i64, needed: slice[i64], nf: i64, nl: i64, actual: slice[i64], af: i64, al: i64, callee: slice[i64], caller: slice[i64], arguments: slice[i64]) -> bool:
+    nop: mut slice[i64] = alloc_i64(3)
+    aop: mut slice[i64] = alloc_i64(3)
+    valid: bool = mut_call_operator(source, count, needed, nf, nl, nop) and mut_call_operator(source, count, actual, af, al, aop)
+    if valid:
+        valid = mut_call_operand(source, tokens, count, needed, nf, nop[1], callee) and mut_call_operand(source, tokens, count, needed, nop[2], nl, callee)
+    if valid:
+        valid = mut_call_operand(source, tokens, count, actual, af, aop[1], caller) and mut_call_operand(source, tokens, count, actual, aop[2], al, caller)
+    if valid:
+        valid = mut_call_implies(aop[0], nop[0]) and mut_call_same_operand(source, count, needed, nf, nop[1], actual, af, aop[1], callee, arguments) and mut_call_same_operand(source, count, needed, nop[2], nl, actual, aop[2], al, callee, arguments)
+    free_slice(aop)
+    free_slice(nop)
+    return valid
+
+# Split conjunctions and require every callee precondition to match an
+# established caller precondition after substituting the argument names.
+def mut_call_clause_proven(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, records: slice[i64], rows: i64, callee: slice[i64], caller: slice[i64], arguments: slice[i64]) -> bool:
+    if rows < 0 or rows > 128:
+        return False
+    if len(records) < rows * 4:
+        return False
+    needed: mut slice[i64] = alloc_i64(32)
+    actual: mut slice[i64] = alloc_i64(32)
+    n: i64 = mut_call_collect(source, tokens, count, first, last, needed)
+    valid: bool = n >= 4 and scan_at(tokens, count, first) == 1
+    segment: i64 = 1
+    for npos in range(1, 33):
+        if valid and npos <= n:
+            if npos == n or expression_word(source, count, typed_position(needed, npos), 2):
+                found: bool = False
+                for row in range(0, 128):
+                    if row < rows and not found:
+                        slot: i64 = row * 4
+                        if scan_at(records, len(records), slot) == 7:
+                            a: i64 = scan_at(records, len(records), slot + 2)
+                            b: i64 = scan_at(records, len(records), slot + 3)
+                            m: i64 = mut_call_collect(source, tokens, count, a, b, actual)
+                            astart: i64 = 1
+                            for apos in range(1, 33):
+                                if apos <= m and not found:
+                                    if apos == m or expression_word(source, count, typed_position(actual, apos), 2):
+                                        found = mut_call_atom_matches(source, tokens, count, needed, segment, npos, actual, astart, apos, callee, caller, arguments)
+                                        astart = apos + 1
+                if not found:
+                    valid = False
+                segment = npos + 1
+    free_slice(actual)
+    free_slice(needed)
+    return valid
+
+# Validate caller preconditions as comparisons over supported operands.
+def mut_call_valid_requires(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, header: slice[i64]) -> bool:
+    positions: mut slice[i64] = alloc_i64(32)
+    op: mut slice[i64] = alloc_i64(3)
+    n: i64 = mut_call_collect(source, tokens, count, first, last, positions)
+    valid: bool = n >= 4 and statement_keyword(source, count, first) == 7
+    segment: i64 = 1
+    for i in range(1, 33):
+        if valid and i <= n:
+            if i == n or expression_word(source, count, typed_position(positions, i), 2):
+                if not mut_call_operator(source, count, positions, segment, i, op):
+                    valid = False
+                elif not mut_call_operand(source, tokens, count, positions, segment, op[1], header) or not mut_call_operand(source, tokens, count, positions, op[2], i, header):
+                    valid = False
+                segment = i + 1
+    free_slice(op)
+    free_slice(positions)
+    return valid
+
+def mut_call_capacity(source: slice[i64], tokens: slice[i64], count: i64, name: i64, index: i64, header: slice[i64], records: slice[i64], rows: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    if index < 0 or index > 8 or rows < 0 or rows > 128:
+        return False
+    if len(records) < rows * 4:
+        return False
+    positions: mut slice[i64] = alloc_i64(32)
+    op: mut slice[i64] = alloc_i64(3)
+    valid: bool = False
+    for row in range(0, 128):
+        if row < rows and not valid:
+            slot: i64 = row * 4
+            if scan_at(records, len(records), slot) == 7:
+                first: i64 = scan_at(records, len(records), slot + 2)
+                last: i64 = scan_at(records, len(records), slot + 3)
+                n: i64 = mut_call_collect(source, tokens, count, first, last, positions)
+                if n >= 5:
+                    if mut_call_operator(source, count, positions, 1, n, op):
+                        if (op[0] == 3 or op[0] == 4 or op[0] == 5) and op[1] == 5 and op[2] == n - 1:
+                            if mut_call_len(source, count, typed_position(positions, 1)) and scan_at(source, count, typed_position(positions, 2)) == 40 and scan_at(source, count, typed_position(positions, 4)) == 41:
+                                p: i64 = typed_position(positions, 3)
+                                digit: i64 = typed_position(positions, n - 1)
+                                if name >= 0 and name < count and p >= 0 and p < count and digit >= 0 and digit < count:
+                                    if same_name(source, name, scalar_end(source, count, name), p, scalar_end(source, count, p)) and token_length(source, count, digit) == 1:
+                                        value: i64 = scan_at(source, count, digit)
+                                        if value >= 48 and value <= 57:
+                                            if value - 48 > index:
+                                                valid = True
+    free_slice(op)
+    free_slice(positions)
+    return valid
+
+def mut_call_callee_pre(source: slice[i64], tokens: slice[i64], count: i64, before: i64, callee: slice[i64], caller: slice[i64], arguments: slice[i64], records: slice[i64], rows: i64) -> bool:
+    if len(callee) < 9 or count < 1 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    colon: i64 = scalar_next(tokens, count, callee[4])
+    if colon < 0 or colon >= before or scan_at(source, count, colon) != 58:
+        return False
+    line_start: i64 = -1
+    valid: bool = True
+    done: bool = False
+    scratch: mut slice[i64] = alloc_i64(4)
+    for i in range(0, count):
+        if valid and not done and i >= colon and i < before and i >= 0 and i < len(source):
+            if source[i] == 10 and i < 1000000:
+                if line_start < 0:
+                    line_start = i + 1
+                else:
+                    n: i64 = scan_statements(source, tokens, count, line_start, i + 1, scratch)
+                    if n < 0 or n > 1:
+                        valid = False
+                    elif n == 1:
+                        kind: i64 = scan_at(scratch, len(scratch), 0)
+                        if kind != 7 and kind != 8:
+                            done = True
+                        elif kind == 7:
+                            first: i64 = scan_at(scratch, len(scratch), 2)
+                            last: i64 = scan_at(scratch, len(scratch), 3)
+                            if scan_at(scratch, len(scratch), 1) != 4:
+                                valid = False
+                            else:
+                                valid = mut_call_clause_proven(source, tokens, count, first, last, records, rows, callee, caller, arguments)
+                    if i >= 0 and i < 1000000:
+                        line_start = i + 1
+    free_slice(scratch)
+    return valid and done
+
+def mut_call_arguments(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], size: i64, caller: slice[i64], callee: slice[i64], arguments: mut slice[i64]) -> bool:
+    if size < 4 or size > 260 or len(caller) < 9 or len(callee) < 9 or len(arguments) < 128:
+        return False
+    if mut_call_parameter(source, count, callee[0], caller) >= 0:
+        return False
+    if scan_at(source, count, typed_position(positions, 0)) != 114 or scan_at(source, count, typed_position(positions, 2)) != 40:
+        return False
+    if scan_at(source, count, typed_position(positions, size - 1)) != 41:
+        return False
+    params: i64 = callee[2]
+    if params < 0 or params > 128:
+        return False
+    if size != 4 and size != 3 + 2 * params:
+        return False
+    if size == 4 and callee[2] != 0:
+        return False
+    valid: bool = True
+    for p in range(0, 128):
+        if p < callee[2] and valid:
+            arg: i64 = typed_position(positions, 3 + p * 2)
+            slot: i64 = mut_call_parameter(source, count, arg, caller)
+            target: i64 = 5 + p * 4
+            if slot < 5 or slot >= len(caller) - 3 or target >= len(callee) - 3:
+                valid = False
+            else:
+                actual: i64 = typed_signature_kind(source, count, caller[slot + 2], caller[slot + 3])
+                expected: i64 = typed_signature_kind(source, count, callee[target + 2], callee[target + 3])
+                if actual != expected and not (actual == 5 and expected == 4):
+                    valid = False
+                if actual < 1 or actual > 5:
+                    valid = False
+                for prior in range(0, 128):
+                    if prior < p and typed_position(arguments, prior) == arg:
+                        if expected == 5 or actual == 5:
+                            valid = False
+                    if prior < p:
+                        old: i64 = typed_position(arguments, prior)
+                        if old >= 0 and old < count:
+                            old_slot: i64 = mut_call_parameter(source, count, old, caller)
+                            if old_slot == slot and (expected == 5 or actual == 5):
+                                valid = False
+                if p >= 0 and p < len(arguments):
+                    arguments[p] = arg
+                if p + 1 < params and scan_at(source, count, typed_position(positions, 4 + p * 2)) != 44:
+                    valid = False
+    return valid
+
+def mut_call_write(output: i64, source: slice[i64], tokens: slice[i64], count: i64, caller: slice[i64], callee: slice[i64], arguments: slice[i64]) -> bool:
+    if output < 0:
+        return True
+    if len(callee) < 3:
+        return False
+    if not write_expression(output, source, tokens, count, callee[0], callee[1]) or not file_write_str(output, "("):
+        return False
+    for p in range(0, 128):
+        if p < callee[2]:
+            if p > 0 and not file_write_str(output, ", "):
+                return False
+            arg: i64 = typed_position(arguments, p)
+            slot: i64 = mut_call_parameter(source, count, arg, caller)
+            if slot < 5 or slot >= len(caller) - 3:
+                return False
+            kind: i64 = typed_signature_kind(source, count, caller[slot + 2], caller[slot + 3])
+            if not typed_emit_atom(output, source, tokens, count, arg, kind):
+                return False
+    return file_write_str(output, ")")
+
+def mut_call_emit_operand(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, last: i64) -> bool:
+    if first < 0 or first > 32 or last < first or last > 32:
+        return False
+    pos: i64 = typed_position(positions, first)
+    if last - first == 1:
+        return write_expression(output, source, tokens, count, pos, scalar_end(source, count, pos))
+    if last - first == 4:
+        name: i64 = typed_position(positions, first + 2)
+        return write_expression(output, source, tokens, count, name, scalar_end(source, count, name)) and file_write_str(output, "_len")
+    return False
+
+def mut_call_emit_requires(output: i64, source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], rows: i64) -> bool:
+    if output < 0:
+        return True
+    positions: mut slice[i64] = alloc_i64(32)
+    op: mut slice[i64] = alloc_i64(3)
+    valid: bool = True
+    for row in range(0, 128):
+        if row < rows and valid:
+            slot: i64 = row * 4
+            if scan_at(records, len(records), slot) == 7:
+                first: i64 = scan_at(records, len(records), slot + 2)
+                last: i64 = scan_at(records, len(records), slot + 3)
+                n: i64 = mut_call_collect(source, tokens, count, first, last, positions)
+                segment: i64 = 1
+                for i in range(1, 33):
+                    if valid and i <= n:
+                        if i == n or expression_word(source, count, typed_position(positions, i), 2):
+                            valid = mut_call_operator(source, count, positions, segment, i, op)
+                            if valid:
+                                valid = file_write_str(output, "if (!(") and mut_call_emit_operand(output, source, tokens, count, positions, segment, op[1])
+                            if valid:
+                                if op[0] == 1:
+                                    valid = file_write_str(output, " < ")
+                                elif op[0] == 2:
+                                    valid = file_write_str(output, " <= ")
+                                elif op[0] == 3:
+                                    valid = file_write_str(output, " > ")
+                                elif op[0] == 4:
+                                    valid = file_write_str(output, " >= ")
+                                elif op[0] == 5:
+                                    valid = file_write_str(output, " == ")
+                                else:
+                                    valid = file_write_str(output, " != ")
+                            if valid:
+                                valid = mut_call_emit_operand(output, source, tokens, count, positions, op[2], i) and file_write_str(output, ")) abort(); ")
+                            segment = i + 1
+    free_slice(op)
+    free_slice(positions)
+    return valid
+
+# A wrapper can initialize a fixed slot of a mutable argument and return a
+# direct call to a previously verified function. Every precondition is checked.
+def process_mut_call_pass(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= until or until > count:
+        return False
+    if start < count - 1 and scan_at(tokens, count, start + 1) == -4:
+        return False
+    caller: mut slice[i64] = alloc_i64(517)
+    callee: mut slice[i64] = alloc_i64(517)
+    arguments: mut slice[i64] = alloc_i64(128)
+    records: mut slice[i64] = alloc_i64(512)
+    positions: mut slice[i64] = alloc_i64(260)
+    bool_result: bool = parse_signature(source, tokens, count, start, caller)
+    valid: bool = bool_result
+    body: i64 = -1
+    if valid:
+        valid = typed_signature_kind(source, count, caller[3], caller[4]) == 2 and not is_main_name(source, count, caller[0], caller[1]) and typed_binding_safe(source, count, caller[0])
+    if valid:
+        for p in range(0, 128):
+            if p < caller[2]:
+                slot: i64 = 5 + p * 4
+                if slot >= 0 and slot < len(caller) - 3:
+                    if not typed_binding_safe(source, count, caller[slot]):
+                        valid = False
+                    for q in range(0, 128):
+                        if q < p:
+                            old: i64 = 5 + q * 4
+                            if old >= 0 and old < len(caller) - 3:
+                                if same_name(source, caller[slot], caller[slot + 1], caller[old], caller[old + 1]):
+                                    valid = False
+                else:
+                    valid = False
+    if valid:
+        colon: i64 = scalar_next(tokens, count, caller[4])
+        if colon < 0 or colon >= until or scan_at(source, count, colon) != 58:
+            valid = False
+        else:
+            for i in range(0, count):
+                if body < 0 and i > colon and i < until and i >= 0 and i < len(source):
+                    if source[i] == 10 and i < 1000000:
+                        body = i + 1
+    rows: i64 = -1
+    if valid and body >= 0 and body < until:
+        rows = scan_statements(source, tokens, count, body, until, records)
+    if rows < 1 or rows > 128:
+        valid = False
+    started: bool = False
+    terminal: bool = False
+    if valid and output >= 0:
+        valid = write_signature(output, source, tokens, count, caller) and file_write_str(output, " { ")
+    for row in range(0, 128):
+        if valid and row < rows:
+            slot: i64 = row * 4
+            kind: i64 = scan_at(records, len(records), slot)
+            indent: i64 = scan_at(records, len(records), slot + 1)
+            first: i64 = scan_at(records, len(records), slot + 2)
+            last: i64 = scan_at(records, len(records), slot + 3)
+            if indent != 4 or terminal:
+                valid = False
+            elif kind == 7 and not started:
+                valid = mut_call_valid_requires(source, tokens, count, first, last, caller)
+                if valid:
+                    for i in range(0, count):
+                        if i >= body and i < first and i >= 0 and i < len(source) and source[i] != 32 and source[i] != 10:
+                            # Earlier body lines are allowed; emission occurs before the first statement.
+                            break
+            else:
+                if not started:
+                    started = True
+                    if output >= 0:
+                        valid = mut_call_emit_requires(output, source, tokens, count, records, rows)
+                if valid:
+                    n: i64 = mut_call_collect(source, tokens, count, first, last, positions)
+                    if kind == 16 and (n == 6 or n == 7):
+                        name: i64 = typed_position(positions, 0)
+                        param: i64 = mut_call_parameter(source, count, name, caller)
+                        index: i64 = typed_position(positions, 2)
+                        if param < 5 or param >= len(caller) - 3:
+                            valid = False
+                        else:
+                            valid = typed_signature_kind(source, count, caller[param + 2], caller[param + 3]) == 5
+                        if valid:
+                            digit: i64 = scan_at(source, count, index)
+                            valid = scan_at(source, count, typed_position(positions, 1)) == 91 and scan_at(source, count, typed_position(positions, 3)) == 93 and scan_at(source, count, typed_position(positions, 4)) == 61 and digit >= 48 and digit <= 56 and token_length(source, count, index) == 1
+                            if valid:
+                                valid = mut_call_capacity(source, tokens, count, name, digit - 48, caller, records, rows)
+                        value_pos: i64 = typed_position(positions, 5)
+                        if valid:
+                            if n == 7:
+                                valid = scan_at(source, count, value_pos) == 45
+                                value_pos = typed_position(positions, 6)
+                            valid = valid and scan_at(tokens, count, value_pos) == 2 and token_length(source, count, value_pos) == 1
+                        if valid and output >= 0:
+                            valid = write_expression(output, source, tokens, count, name, scalar_end(source, count, name)) and file_write_str(output, "_ptr[") and write_expression(output, source, tokens, count, index, scalar_end(source, count, index)) and file_write_str(output, "] = ")
+                            if valid and n == 7:
+                                valid = file_write_str(output, "-")
+                            if valid:
+                                valid = write_expression(output, source, tokens, count, value_pos, scalar_end(source, count, value_pos)) and file_write_str(output, "; ")
+                    elif kind == 1 and n >= 4:
+                        terminal = True
+                        name: i64 = typed_position(positions, 1)
+                        valid = False
+                        for i in range(0, count):
+                            if i >= 0 and i < start and i < len(tokens) and tokens[i] == 1 and typed_def(source, count, i):
+                                if parse_signature(source, tokens, count, i, callee):
+                                    if same_name(source, name, scalar_end(source, count, name), callee[0], callee[1]):
+                                        valid = True
+                                        break
+                        if valid:
+                            valid = typed_signature_kind(source, count, callee[3], callee[4]) == 2 and mut_call_arguments(source, tokens, count, positions, n, caller, callee, arguments)
+                        if valid:
+                            valid = mut_call_callee_pre(source, tokens, count, start, callee, caller, arguments, records, rows)
+                        if valid and output >= 0:
+                            valid = file_write_str(output, "return ") and mut_call_write(output, source, tokens, count, caller, callee, arguments) and file_write_str(output, "; ")
+                    else:
+                        valid = False
+    valid = valid and terminal
+    if valid and output >= 0:
+        valid = file_write_str(output, "}\n")
+    free_slice(positions)
+    free_slice(records)
+    free_slice(arguments)
+    free_slice(callee)
+    free_slice(caller)
+    return valid
+
+def process_mut_call(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
+    if not process_mut_call_pass(-1, source, tokens, count, start, until):
+        return False
+    return output < 0 or process_mut_call_pass(output, source, tokens, count, start, until)

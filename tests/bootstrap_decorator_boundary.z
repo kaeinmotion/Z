@@ -13,3 +13,19 @@ def identity(value: i64) -> i64:
 
 def call_identity(value: i64) -> i64:
     return identity(value)
+
+@pure
+def token_length(source: slice[i64], count: i64, pos: i64) -> i64:
+    return 3
+
+@pure
+def last_def_start(source: slice[i64], tokens: slice[i64], byte_count: i64) -> i64:
+    requires byte_count >= 0 and byte_count <= len(source)
+    requires byte_count <= len(tokens)
+    last: i64 = -1
+    for i in range(0, byte_count - 2):
+        if tokens[i] == 1:
+            size: i64 = token_length(source, byte_count, i)
+            if size == 3 and source[i] == 100 and source[i + 1] == 101 and source[i + 2] == 102:
+                last = i
+    return last

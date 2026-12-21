@@ -32,7 +32,7 @@ for src in tests/valid_program_args.z tests/valid_binary_search.z tests/valid_do
           tests/valid_bootstrap_typed_structured.z tests/valid_bootstrap_typed_structured_bad.z \
           tests/valid_bootstrap_nested.z tests/valid_bootstrap_nested_bad.z tests/valid_bootstrap_scalar_range.z \
           tests/valid_bootstrap_nested_calls.z tests/valid_bootstrap_structured_calls.z tests/valid_bootstrap_structured_bool.z \
-          tests/valid_bootstrap_structured_contract.z tests/valid_bootstrap_typed_while.z tests/valid_bootstrap_typed_search.z \
+          tests/valid_bootstrap_structured_contract.z tests/valid_bootstrap_typed_while.z tests/valid_bootstrap_typed_search.z tests/valid_bootstrap_typed_lookahead.z tests/valid_bootstrap_mut_call.z tests/valid_bootstrap_lookahead_search.z \
           tests/valid_bootstrap_codegen.z \
           tests/valid_bootstrap_driver.z \
           tests/valid_relational_precond.z; do
