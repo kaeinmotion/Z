@@ -5391,6 +5391,11 @@ def token_stream_space_count(source: slice[i64], count: i64, start: i64) -> i64:
         spaces += 1
         current_byte = token_stream_byte(source, count, cursor)
     return spaces
+@pure
+def token_stream_newline_column(start: i64, end: i64) -> i64:
+    if start < 0 or end < start or end > 1000000:
+        return 1
+    return end - start + 1
 def token_stream_scan_string(source: slice[i64], count: i64, start: i64, line: i64, records: mut slice[i64], used: i64, error: mut slice[i64], state: mut slice[i64]) -> bool:
     requires count >= 0 and count <= len(source) and count <= 1000000 and start >= 0 and start < count
     requires len(state) >= 10
@@ -5564,7 +5569,8 @@ def token_stream_lex_step(source: slice[i64], count: i64, records: mut slice[i64
         if valid and pos >= 0 and pos < count and token_stream_byte(source, count, pos) == 10:
             if delimiter_depth == 0:
                 state[3] = used
-                valid = token_stream_append_state(records, state, 1, pos, pos + 1, line, 1)
+                newline_column: i64 = token_stream_newline_column(line_begin, pos)
+                valid = token_stream_append_state(records, state, 1, pos, pos + 1, line, newline_column)
                 used = state[3]
                 at_line_start = True
                 logical = 0
@@ -5928,6 +5934,22 @@ def cd_scan(output: i64, source: slice[i64], tokens: slice[i64], count: i64) -> 
     free_slice(starts)
     free_slice(header)
     return valid
+def cd_report_rejection(source: slice[i64], count: i64, byte: i64) -> void:
+    if count < 0 or count > 1000000 or count > len(source) or byte < 0 or byte >= count:
+        print("E_COMPOSED_FUNCTION")
+        return
+    line: i64 = 1
+    column: i64 = 1
+    for pos in range(0, count):
+        if pos < byte:
+            if source[pos] == 10:
+                line = te_small_add(line, 1)
+                column = 1
+            else:
+                column = te_small_add(column, 1)
+    print("E_COMPOSED_FUNCTION")
+    print(line)
+    print(column)
 def cd_compile(output: i64, source: slice[i64], tokens: slice[i64], count: i64) -> bool:
     if not cd_scan(-1, source, tokens, count) or not ts_emit_decls(-1, source, count):
         return False
@@ -5941,8 +5963,7 @@ def cd_compile(output: i64, source: slice[i64], tokens: slice[i64], count: i64) 
             if (i == 0 or scan_byte(source, count, i - 1) == 10) and tokens[i] == 1 and typed_def(source, count, i):
                 until: i64 = cd_next(source, tokens, count, i)
                 if not process_composed(output, source, tokens, count, i, until):
-                    print("rejected function at byte")
-                    print(i)
+                    cd_report_rejection(source, count, i)
                     return False
     if output >= 0:
         return file_write_str(output, "int main(int argc, char **argv) { z_set_args(argc, argv); return (int)z_main(); }\n")

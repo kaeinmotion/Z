@@ -59,6 +59,10 @@ for input in tests/fail_*.z; do
         echo "Self-hosted compiler accepted invalid input: $input" >&2
         exit 1
     fi
+    if [ "$input" = tests/fail_divzero_computed.z ]; then
+        printf 'E_COMPOSED_FUNCTION\n2\n1\n' > "$work/rejection.expected"
+        cmp "$work/rejection.expected" "$work/rejected.log"
+    fi
 done
 Z_SELFHOST="$work/stage3" python3 tests/verify_hardening.py CompilerHardening.test_selfhost_rejections
 echo "Self-hosting verified through stage 4."

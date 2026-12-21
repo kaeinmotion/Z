@@ -27,8 +27,7 @@ cp -R "$work/source/runtime" "$prefix/runtime"
 
 cat > "$bin_dir/z" <<EOF
 #!/bin/sh
-cd "$prefix" || exit
-exec ./zc "\$@"
+exec "$prefix/zc" "\$@"
 EOF
 chmod 755 "$bin_dir/z"
 

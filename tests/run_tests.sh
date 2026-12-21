@@ -146,6 +146,10 @@ if ! cmp -s tests/bin/lexer_oracle.tokens tests/bin/lexer_parity.tokens; then
 fi
 echo "PASS: bootstrap token stream matches C lexer kinds and locations"
 
+./zc tests/lexer_diff.z -o tests/bin/lexer_diff --json > tests/bin/lexer_diff.json
+grep -q '"status": "proven"' tests/bin/lexer_diff.json
+python3 tests/verify_lexer_corpus.py
+
 ./zc tests/lexer_selfhost_diff.z -o tests/bin/lexer_selfhost_diff --json > tests/bin/lexer_selfhost_diff.json
 grep -q '"status": "proven"' tests/bin/lexer_selfhost_diff.json
 ./tests/bin/lexer_selfhost_diff

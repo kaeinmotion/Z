@@ -47,5 +47,9 @@ for input in tests/fail_*.z; do
         echo "Compositional compiler accepted invalid input: $input" >&2
         exit 1
     fi
+    if [ "$input" = tests/fail_divzero_computed.z ]; then
+        printf 'E_COMPOSED_FUNCTION\n2\n1\n' > "$work/rejection.expected"
+        cmp "$work/rejection.expected" "$work/rejected.log"
+    fi
 done
 echo "Compositional compiler smoke checks passed."

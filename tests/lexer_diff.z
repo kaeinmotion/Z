@@ -1,0 +1,31 @@
+import "../bootstrap/io.z"
+import "../bootstrap/token_stream.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(400000)
+    records: mut slice[i64] = alloc_i64(2000000)
+    indentation: mut slice[i64] = alloc_i64(32)
+    delimiters: mut slice[i64] = alloc_i64(64)
+    error: mut slice[i64] = alloc_i64(4)
+    count: i64 = read_prefix(arg_at(1), source)
+    used: i64 = -1
+    if count > 0 and count < len(source):
+        used = token_stream_lex(source, count, records, 400000, indentation, delimiters, error)
+    if used >= 0 and used <= 400000:
+        for index in range(0, used):
+            slot: i64 = index * 5
+            print(records[slot])
+            print(records[slot + 3])
+            print(records[slot + 4])
+    elif error[0] > 0:
+        print(error[0])
+        print(error[2])
+        print(error[3])
+    free_slice(error)
+    free_slice(delimiters)
+    free_slice(indentation)
+    free_slice(records)
+    free_slice(source)
+    if used < 0 or used > 400000:
+        return 1
+    return 0
