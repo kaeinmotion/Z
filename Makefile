@@ -40,6 +40,7 @@ test: $(TARGET) zexport
 	./tests/run_tests.sh
 	python3 tests/verify_hardening.py
 	sh tests/test_installer.sh
+	sh tests/test_installer_incomplete_stage.sh
 	sh tests/test_exporter.sh
 	sh tests/test_smt2_expr.sh
 	sh tests/test_expr_ast.sh

@@ -52,6 +52,11 @@ if [ "$prebuilt" -eq 0 ]; then
     cp -R "$work/source/runtime" "$staged/runtime"
 fi
 
+if [ ! -x "$staged/zc" ] || [ ! -f "$staged/runtime/z_rt.h" ]; then
+    printf 'z installer: staged installation is incomplete\n' >&2
+    exit 1
+fi
+
 if [ -e "$prefix" ]; then
     if ! mv "$prefix" "$backup"; then
         printf 'z installer: cannot stage existing installation at %s\n' "$prefix" >&2
