@@ -170,14 +170,29 @@ def smt_next_token(tokens: slice[i64], count: i64, first: i64, last: i64) -> i64
             return pos
     return last
 
+@pure
+def smt_last_token(tokens: slice[i64], count: i64, first: i64, last: i64) -> i64:
+    found: i64 = -1
+    for pos in range(0, count):
+        if pos >= first and pos < last and smt_mark(tokens, pos) > 0:
+            found = pos
+    return found
+
+@pure
+def smt_previous_token(tokens: slice[i64], count: i64, first: i64, before: i64) -> i64:
+    found: i64 = -1
+    for pos in range(0, count):
+        if pos >= first and pos < before and smt_mark(tokens, pos) > 0:
+            found = pos
+    return found
+
 def smt_find_index(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, result: mut slice[i64]) -> bool:
     if count < 0 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > count or len(result) < 2:
         return False
     result[0] = -1
     result[1] = -1
     base_end: i64 = token_end(source, count, first)
-    first_open: i64 = smt_next_token(tokens, count, base_end, last)
-    if base_end <= first or first_open >= last or smt_byte(source, first_open) != 91:
+    if base_end <= first:
         return False
     delimiters: mut slice[i64] = alloc_i64(count)
     depth: i64 = 0
@@ -217,7 +232,7 @@ def smt_find_index(source: slice[i64], tokens: slice[i64], count: i64, first: i6
                     valid = False
     if open < 0 or open >= count or close < 0 or close >= count:
         valid = False
-    elif depth != 0 or open < first_open or in_string:
+    elif depth != 0 or open < first or in_string:
         valid = False
     elif close <= open or close - open <= 1 or close >= last:
         valid = False
@@ -239,13 +254,10 @@ def smt_find_field(source: slice[i64], tokens: slice[i64], count: i64, first: i6
     result[0] = -1
     result[1] = -1
     result[2] = -1
-    base_end: i64 = token_end(source, count, first)
-    dot: i64 = smt_next_token(tokens, count, base_end, last)
-    if base_end <= first or dot >= last or smt_byte(source, dot) != 46:
-        return False
-    field_start: i64 = smt_next_token(tokens, count, dot + 1, last)
+    field_start: i64 = smt_last_token(tokens, count, first, last)
     if field_start >= 0 and field_start < count:
         if field_start < last and smt_mark(tokens, field_start) == 1:
+            dot: i64 = smt_previous_token(tokens, count, first, field_start)
             field_end: i64 = field_start
             scanning: bool = True
             for pos in range(0, count):
@@ -254,7 +266,7 @@ def smt_find_field(source: slice[i64], tokens: slice[i64], count: i64, first: i6
                         field_end = pos + 1
                     else:
                         scanning = False
-            if field_end > field_start and smt_next_token(tokens, count, field_end, last) == last:
+            if dot > first and smt_byte(source, dot) == 46 and field_end > field_start and smt_next_token(tokens, count, field_end, last) == last:
                 result[0] = dot
                 result[1] = field_start
                 result[2] = field_end
@@ -496,6 +508,7 @@ def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i6
                 width: i64 = split_data[1]
                 initial_atom_end: i64 = -1
                 after_atom: i64 = end
+                last_expr_token: i64 = smt_last_token(tokens, count, start, end)
                 if first_token >= 0 and first_token < count:
                     initial_atom_end = token_end(source, count, first_token)
                     after_atom = smt_next_token(tokens, count, initial_atom_end, end)
@@ -544,12 +557,14 @@ def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i6
                         starts[top] = inner
                         ends[top] = close
                         top += 1
-                elif split < 0 and first_token >= 0 and first_token < count and after_atom < end and smt_byte(source, after_atom) == 91:
+                elif split < 0 and last_expr_token >= 0 and smt_byte(source, last_expr_token) == 93:
                     index_data: mut slice[i64] = alloc_i64(2)
                     indexed: bool = smt_find_index(source, tokens, count, first_token, end, index_data)
                     open: i64 = index_data[0]
                     close: i64 = index_data[1]
-                    index_start: i64 = smt_next_token(tokens, count, open + 1, close)
+                    index_start: i64 = -1
+                    if indexed and open >= 0 and open < count - 1 and close > open:
+                        index_start = smt_next_token(tokens, count, open + 1, close)
                     if indexed and index_start < close and top <= len(tasks) - 4:
                         valid = file_write_str(output, "(select ")
                         if valid:
@@ -572,9 +587,9 @@ def smt_emit_expr(output: i64, source: slice[i64], tokens: slice[i64], count: i6
                     else:
                         valid = False
                     free_slice(index_data)
-                elif split < 0 and first_token >= 0 and first_token < count and smt_mark(tokens, first_token) == 1 and after_atom < end and smt_byte(source, after_atom) == 46:
+                elif split < 0 and start >= 0 and start < count and last_expr_token > start and smt_mark(tokens, last_expr_token) == 1 and smt_byte(source, smt_previous_token(tokens, count, start, last_expr_token)) == 46:
                     field_data: mut slice[i64] = alloc_i64(3)
-                    has_field: bool = smt_find_field(source, tokens, count, first_token, end, field_data)
+                    has_field: bool = smt_find_field(source, tokens, count, start, end, field_data)
                     dot: i64 = field_data[0]
                     field_start: i64 = field_data[1]
                     field_end: i64 = field_data[2]
