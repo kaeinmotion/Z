@@ -1,0 +1,24 @@
+import "../bootstrap/dbm.z"
+
+def main() -> i64:
+    incremental: mut slice[i64] = alloc_i64(16)
+    reference: mut slice[i64] = alloc_i64(16)
+    valid: bool = dbm_init(incremental, 4) and dbm_init(reference, 4)
+    valid = valid and dbm_assume(incremental, 4, 1, 2, 3)
+    valid = valid and dbm_set(reference, 4, 1, 2, 3) and dbm_close(reference, 4)
+    valid = valid and dbm_assume(incremental, 4, 2, 3, -2)
+    valid = valid and dbm_set(reference, 4, 2, 3, -2) and dbm_close(reference, 4)
+    valid = valid and dbm_assume(incremental, 4, 3, 0, 5)
+    valid = valid and dbm_set(reference, 4, 3, 0, 5) and dbm_close(reference, 4)
+    for i in range(0, 4):
+        for j in range(0, 4):
+            if dbm_get(incremental, 4, i, j) != dbm_get(reference, 4, i, j):
+                valid = False
+    valid = valid and not dbm_assume(incremental, 4, 0, 3, -6)
+    free_slice(reference)
+    free_slice(incremental)
+    if valid:
+        print(True)
+    else:
+        print(False)
+    return 0

@@ -14,6 +14,7 @@ def mut_call_len(source: slice[i64], count: i64, pos: i64) -> bool:
 
 # Parse a simple comparison over an integer parameter, literal, or slice length.
 # positions contains token offsets. The result holds operator, left end, right start.
+@pure
 def mut_call_parameter(source: slice[i64], count: i64, pos: i64, header: slice[i64]) -> i64:
     if count < 1 or count > 1000000 or pos < 0 or pos >= count or len(header) < 9:
         return -1

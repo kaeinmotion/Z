@@ -1,0 +1,37 @@
+def scan_until(n: i64, stop: i64) -> i64:
+    requires n >= 0 and n <= 1000
+    requires stop >= 0 and stop <= n
+    i: i64 = 0
+    while i < n:
+        invariant i >= 0 and i <= n
+        decreases n - i
+        if i == stop:
+            break
+        i += 1
+    return i
+
+def find_positive(values: slice[i64], n: i64) -> i64:
+    requires n >= 0 and n <= len(values)
+    ensures result == -1 or (result >= 0 and result < n)
+    i: i64 = 0
+    while i < n:
+        invariant i >= 0 and i <= n
+        decreases n - i
+        if values[i] > 0:
+            return i
+        i += 1
+        continue
+    return -1
+
+def main() -> i64:
+    first: i64 = scan_until(8, 3)
+    second: i64 = scan_until(4, 4)
+    print(first)
+    print(second)
+    values: mut slice[i64] = alloc_i64(2)
+    values[0] = 0
+    values[1] = 1
+    found: i64 = find_positive(values, 2)
+    print(found)
+    free_slice(values)
+    return 0

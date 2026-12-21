@@ -7,3 +7,5 @@ benchmarks/bin/
 *.dSYM/
 *.out
 .DS_Store
+
+/zcomposed

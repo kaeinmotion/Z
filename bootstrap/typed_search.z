@@ -226,7 +226,7 @@ def typed_search_pass(output: i64, source: slice[i64], tokens: slice[i64], count
                 if slot >= 0 and slot < len(header) - 3:
                     kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
                     if kind == 4 or kind == 5:
-                        valid = file_write_str(output, "if (") and range_emit_len(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
+                        valid = file_write_str(output, "if (") and range_emit_length(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
                 else:
                     valid = False
     if valid:

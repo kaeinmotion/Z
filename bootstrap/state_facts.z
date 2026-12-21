@@ -3,27 +3,35 @@ import "typed_state.z"
 
 # Represent a scalar as (DBM variable, constant offset). A slice's DBM
 # variable denotes its length. Variable zero is the constant zero.
+@pure
+def fact_digit_append(value: i64, digit: i64) -> i64:
+    if value < 0 or value > 100000000 or digit < 48 or digit > 57:
+        return -1
+    return value * 10 + (digit - 48)
+
+@pure
 def fact_literal(source: slice[i64], tokens: slice[i64], count: i64, pos: i64) -> i64:
     if count < 0 or count > len(source) or count > len(tokens) or pos < 0 or pos >= count or pos > 1000000:
         return -1
     if scan_byte(tokens, count, pos) != 2:
         return -1
     size: i64 = token_length(source, count, pos)
-    if size < 1 or size > 7 or size > count - pos:
+    if size < 1 or size > 10 or size > count - pos:
         return -1
     if size > 1 and scan_byte(source, count, pos) == 48:
         return -1
     value: i64 = 0
-    for n in range(0, 7):
+    for n in range(0, 10):
         if n < size:
             digit: i64 = scan_byte(source, count, pos + n)
-            if digit < 48 or digit > 57 or value < 0 or value > 1000000:
+            if digit < 48 or digit > 57 or value < 0 or value > 100000000:
                 return -1
-            value = value * 10 + digit - 48
-    if value > 1000000:
+            value = fact_digit_append(value, digit)
+    if value > 1000000000:
         return -1
     return value
 
+@pure
 def fact_safe_offset(matrix: slice[i64], size: i64, variable: i64, offset: i64) -> bool:
     if size < 1 or size > 64 or variable < 0 or variable >= size or offset < -1000000 or offset > 1000000:
         return False
@@ -81,6 +89,13 @@ def fact_base(source: slice[i64], tokens: slice[i64], count: i64, positions: sli
 def fact_value(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, width: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: slice[i64], size: i64, value: mut slice[i64]) -> bool:
     if first < 0 or first > 64 or width < 1 or width > 6 or len(value) < 2:
         return False
+    if width == 2 and scalar_range_punct(source, count, positions, first, 45):
+        literal: i64 = fact_literal(source, tokens, count, typed_position(positions, first + 1))
+        if literal < 0:
+            return False
+        value[0] = 0
+        value[1] = -literal
+        return True
     base_width: i64 = width
     if width == 3 or width == 6:
         base_width = width - 2
@@ -100,11 +115,13 @@ def fact_value(source: slice[i64], tokens: slice[i64], count: i64, positions: sl
     value[1] = offset
     return True
 
+@pure
 def fact_index_safe(matrix: slice[i64], size: i64, index_id: i64, offset: i64, length_id: i64) -> bool:
     if offset < -1000000 or offset > 1000000:
         return False
     return fact_safe_offset(matrix, size, index_id, offset) and dbm_proves(matrix, size, index_id, offset, 4, 0, 0) and dbm_proves(matrix, size, index_id, offset, 2, length_id, 0)
 
+@pure
 def fact_inverse(op: i64) -> i64:
     if op == 1:
         return 5
@@ -120,6 +137,7 @@ def fact_inverse(op: i64) -> i64:
         return 3
     return 0
 
+@pure
 def fact_operator(op: i64) -> i64:
     if op == 1:
         return 3
@@ -142,20 +160,30 @@ def fact_assume_term(source: slice[i64], tokens: slice[i64], count: i64, positio
     left: mut slice[i64] = alloc_i64(2)
     right: mut slice[i64] = alloc_i64(2)
     result: bool = True
+    found: bool = False
     for lw in range(1, 7):
-        if lw < width:
+        if lw < width and not found:
             for ow in range(1, 3):
                 rw: i64 = width - lw - ow
-                if rw >= 1 and rw <= 6:
+                if rw >= 1 and rw <= 6 and not found:
                     op: i64 = fact_operator(scalar_range_compare(source, count, positions, first + lw, ow))
                     if op != 0 and fact_value(source, tokens, count, positions, first, lw, symbols, types, ids, matrix, size, left) and fact_value(source, tokens, count, positions, first + lw + ow, rw, symbols, types, ids, matrix, size, right):
                         if not truth:
                             op = fact_inverse(op)
-                        if op != 6:
-                            result = dbm_assume_comparison(matrix, size, left[0], left[1], op, right[0], right[1])
-                        free_slice(right)
-                        free_slice(left)
-                        return result
+                        left_offset: i64 = left[1]
+                        right_offset: i64 = right[1]
+                        if op != 6 and left_offset >= -999999999 and left_offset <= 999999999 and right_offset >= -999999999 and right_offset <= 999999999:
+                            delta: i64 = right_offset - left_offset
+                            representable: bool = delta >= -999999998 and delta <= 999999998
+                            if delta == 999999999 and op >= 1 and op <= 4:
+                                representable = True
+                            if delta == 1000000000 and op == 2:
+                                representable = True
+                            if delta == -999999999 and (op == 1 or op == 3 or op == 4):
+                                representable = True
+                            if representable:
+                                result = dbm_assume_comparison(matrix, size, left[0], left_offset, op, right[0], right_offset)
+                        found = True
     free_slice(right)
     free_slice(left)
     return result

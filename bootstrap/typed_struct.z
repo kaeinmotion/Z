@@ -40,7 +40,7 @@ def ts_same(source: slice[i64], count: i64, a: i64, b: i64) -> bool:
     size: i64 = end - a
     if size <= 0 or size != other - b:
         return False
-    for i in range(0, count):
+    for i in range(0, size):
         if i < size:
             if ts_byte(source, count, ts_add(a, i)) != ts_byte(source, count, ts_add(b, i)):
                 return False

@@ -176,12 +176,12 @@ def lookahead_collect(source: slice[i64], tokens: slice[i64], count: i64, first:
     if count < 0 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > count:
         return -1
     n: i64 = 0
-    for i in range(0, count):
+    for i in range(first, last):
         if i >= first and i < last and tokens[i] > 0:
-            if n < 0 or n >= 64 or n >= len(positions):
+            if n < 0 or n >= 256 or n >= len(positions):
                 return -1
             slice_ir_set(positions, n, i)
-            if n >= 0 and n < 64:
+            if n >= 0 and n < 256:
                 n += 1
     return n
 
@@ -382,7 +382,7 @@ def typed_lookahead_pass(output: i64, source: slice[i64], tokens: slice[i64], co
                 if slot >= 0 and slot < len(header) - 3:
                     kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
                     if kind == 4 or kind == 5:
-                        valid = file_write_str(output, "if (") and range_emit_len(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
+                        valid = file_write_str(output, "if (") and range_emit_length(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
                 else:
                     valid = False
     if valid:
@@ -538,7 +538,7 @@ def typed_lookahead_search_pass(output: i64, source: slice[i64], tokens: slice[i
                 if slot >= 0 and slot < len(header) - 3:
                     kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
                     if kind == 4 or kind == 5:
-                        valid = file_write_str(output, "if (") and range_emit_len(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
+                        valid = file_write_str(output, "if (") and range_emit_length(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
                 else:
                     valid = False
     if valid:

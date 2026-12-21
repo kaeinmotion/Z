@@ -552,6 +552,9 @@ if [ "$OUT" != "1" ]; then
 fi
 echo "PASS: valid_relational_precond (output=$OUT)"
 
+./zc tests/valid_bootstrap_dbm_incremental.z -o tests/bin/dbm-incremental --json > tests/bin/dbm-incremental.json
+test "$(./tests/bin/dbm-incremental)" = "true"
+
 echo "=== Running Negative Proof Rejection Tests ==="
 for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
          tests/fail_uaf.z tests/fail_double_free.z tests/fail_leak.z \

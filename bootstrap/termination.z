@@ -3,6 +3,7 @@ import "mut_call.z"
 
 # Function metrics currently accept a single integer parameter.
 # Return -1 for no metric and -2 for an unsupported or duplicate metric.
+@pure
 def term_metric_slot(source: slice[i64], tokens: slice[i64], count: i64, header: slice[i64], until: i64) -> i64:
     if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or len(header) < 9:
         return -2
@@ -55,6 +56,7 @@ def term_enter(matrix: mut slice[i64], size: i64, parameter_id: i64, snapshot: i
 
 # Unmeasured functions may call only earlier functions. Measured functions
 # must call measured functions with a strictly smaller nonnegative metric.
+@pure
 def term_call_safe(matrix: slice[i64], size: i64, before: i64, callee_metric: i64, actual_ids: slice[i64], offsets: slice[i64], callee_start: i64, caller_start: i64) -> bool:
     if size < 1 or size > 64 or before < -1 or callee_start < 0 or caller_start < 0 or callee_metric < -1:
         return False

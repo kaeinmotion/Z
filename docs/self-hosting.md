@@ -1,29 +1,46 @@
 # Self-hosting
 
-The acceptance gate is `make selfhost-check`. It builds the z-written compiler
-with the C compiler, compiles its source through successive stages, compares
-generated C, runs a generated program, and checks rejection of invalid
-programs. `make core-selfhost-check` covers a smaller compiler independently.
+The z compiler can compile its own z source to C. The original C compiler
+`zc` provides the initial seed, and the emitted C uses `runtime/z_rt.h`.
 
-## Implementation plan
+## Build and verify
 
-- [x] Establish the restricted core compiler fixed point and test its emitted code.
-- [ ] Extend the bootstrap frontend to cover every construct used in
-  `bootstrap/zc.z` and its imports. Exercise each addition with valid and
-  invalid source fixtures.
-- [ ] Complete proof checking for the supported language, including branch and
-  loop facts, arithmetic, calls, ownership, and termination.
-- [ ] Compile the full bootstrap source through stages 2, 3, and 4, compare
-  outputs, and check positive and negative programs with the resulting compiler.
-- [ ] Run `make test`, `make verify-san`, and `make selfhost-check` before
-  declaring the full bootstrap complete.
+```bash
+make
+make bootstrap-compiler
+./zbootstrap tests/bootstrap_executable.z /tmp/example.c
+clang -std=c11 -D_DEFAULT_SOURCE -Iruntime /tmp/example.c -o /tmp/example
+/tmp/example
+make selfhost-check
+```
 
-The C compiler remains necessary to build the initial bootstrap until the full
-gate passes. Generated programs currently use the C runtime in `runtime/z_rt.h`.
+The self-host check compiles the compiler with the C seed, then uses each
+resulting compiler to compile the same source. It compares the generated C
+across stages 2, 3 and 4, compares program output against the seed compiler,
+and checks that invalid test programs are rejected.
 
-The bootstrap also has a restricted struct-program frontend. It supports
-scalar fields, constructors, field access and assignment, simple typed
-functions, and floating-point arithmetic. It rejects unsupported control flow,
-integer arithmetic, and contracts in struct programs. The separate
-`tests/verify_struct_program.sh` checks generated code against the C compiler
-and exercises rejection cases.
+The self-hosted compiler accepts a source path and an output C path.
+The seed's JSON interface remains available through `zc`. The self-hosted
+frontend has implementation limits and does not expose every seed CLI option.
+
+## Maintain the compiler
+
+The modular compiler starts at `bootstrap/composed_main.z`. Regenerate the
+standalone source after changing its dependencies.
+
+```bash
+python3 tools/export_selfhost.py
+python3 tools/export_selfhost.py --check
+make composed-check
+make selfhost-check
+make test
+make verify-san
+```
+
+The exporter combines reachable functions from the modular source. Python is
+a development-time tool and is unnecessary to compile the checked-in
+standalone source. The native C compiler and C runtime remain dependencies
+for producing native executables.
+
+The older scalar compiler is independently covered by
+`make core-selfhost-check`.
