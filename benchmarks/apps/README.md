@@ -31,14 +31,16 @@ bins in every implementation.
 
 ## Recorded run
 
-Apple M1, macOS 15.1, Apple Clang 16.0.0, Rust 1.100.1.
-The raw samples and build times are in [results-macos-arm64.json](results-macos-arm64.json).
+Recorded 2026-12-21 on Apple M1, macOS 15.1, Apple Clang 16.0.0 and Rust
+1.100.1. The command was `python3 benchmarks/apps/compare.py --runs 7
+--output benchmarks/apps/results-macos-arm64.json`; raw samples and build times
+are in [results-macos-arm64.json](results-macos-arm64.json).
 
 | Application | z seed | z self-host | C | Rust |
 | --- | ---: | ---: | ---: | ---: |
-| Prime count | 119.18 ms | 137.48 ms | 117.80 ms | 132.09 ms |
-| Histogram | 11.06 ms | 11.80 ms | 11.20 ms | 12.74 ms |
-| Grid path | 14.10 ms | 14.44 ms | 13.06 ms | 13.57 ms |
+| Prime count | 77.43 ms | 77.20 ms | 77.35 ms | 77.39 ms |
+| Histogram | 5.15 ms | 5.10 ms | 5.27 ms | 5.31 ms |
+| Grid path | 13.05 ms | 13.26 ms | 13.21 ms | 13.27 ms |
 
 These are medians from one machine. Small differences can reflect scheduling,
 compiler choices and process overhead.

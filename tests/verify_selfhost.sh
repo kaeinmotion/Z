@@ -5,7 +5,9 @@ cd "$root"
 work=$(mktemp -d "${TMPDIR:-/tmp}/z-selfhost.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
-python3 tools/export_selfhost.py --check
+exporter=${Z_EXPORTER:-./zexport}
+"$exporter" bootstrap/composed_main.z "$work/selfhost.z"
+cmp bootstrap/selfhost.z "$work/selfhost.z"
 ./zc bootstrap/selfhost.z -o "$work/stage1" --json > "$work/stage1.json"
 grep -q '"status": "proven"' "$work/stage1.json"
 "$work/stage1" bootstrap/selfhost.z "$work/stage2.c"

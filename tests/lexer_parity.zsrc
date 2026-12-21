@@ -1,0 +1,29 @@
+@pure
+def half(x: i64) -> i64:
+    requires x >= 0
+    if x >= 2 and x != 3:
+        return x // 2 + 1
+    else:
+        return 1
+
+struct Box:
+    value: u64
+
+def main() -> i64:
+    print("hello\\n")
+    y: f64 = 1.25e-2
+    flag: bool = True or False and not False
+    x += 1
+    x -= 1
+    x *= 2
+    x == 2
+    x != 3
+    x <= 4
+    x >= 5
+    x < 6
+    x > 7
+    x / 2
+    x % 2
+    x = (1,
+        2)
+    return 0

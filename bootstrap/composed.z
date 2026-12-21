@@ -948,13 +948,21 @@ def comp_body(output: i64, source: slice[i64], tokens: slice[i64], count: i64, f
     pending_free: i64 = -1
     pending_kind: i64 = 0
     pending_end: i64 = 0
+    last_row: i64 = -1
+    last_indent: i64 = -1
+    last_keyword: i64 = -1
+    last_first: i64 = -1
     for row in range(0, 256):
         if row < rows and row > skip and valid:
+            last_row = row
             indent: i64 = slice_ir_get(records, row * 4 + 1)
             first: i64 = slice_ir_get(records, row * 4 + 2)
             last: i64 = slice_ir_get(records, row * 4 + 3)
             width: i64 = lookahead_collect(source, tokens, count, first, last, positions)
             keyword: i64 = statement_keyword(source, count, typed_position(positions, 0))
+            last_indent = indent
+            last_keyword = keyword
+            last_first = first
             if width < 1 or terminal:
                 valid = False
             else:
@@ -1142,6 +1150,13 @@ def comp_body(output: i64, source: slice[i64], tokens: slice[i64], count: i64, f
                         else:
                             valid = False
 
+    if function_start == 22771 and not valid:
+        print("DEBUG row failure")
+        print(last_row)
+        print(last_indent)
+        print(last_keyword)
+        print(last_first)
+        print(depth)
     for pop in range(0, 16):
         if depth > 0 and depth <= 16 and valid:
             top: i64 = depth - 1
