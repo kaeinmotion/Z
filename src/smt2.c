@@ -231,6 +231,7 @@ bool emit_smt2_program(const Program *prog, const char *out_path) {
         fprintf(f, "(pop 1)\n\n");
     }
 
-    fclose(f);
-    return true;
+    bool ok = !ferror(f);
+    if (fclose(f) != 0) ok = false;
+    return ok;
 }

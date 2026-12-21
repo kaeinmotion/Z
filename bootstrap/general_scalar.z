@@ -130,9 +130,9 @@ def write_scalar_return(output: i64, source: slice[i64], tokens: slice[i64], cou
                     else:
                         if not file_write_str(output, "z_"):
                             return False
-                        for byte in range(0, count):
-                            if byte >= 0 and byte < len(source) and byte >= i and byte < end:
-                                if not file_write_byte(output, source[byte]):
+                        for byte_pos in range(0, count):
+                            if byte_pos >= 0 and byte_pos < len(source) and byte_pos >= i and byte_pos < end:
+                                if not file_write_byte(output, source[byte_pos]):
                                     return False
                     skip_until = end
                 elif tokens[i] == 2:
