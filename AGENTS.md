@@ -71,3 +71,10 @@ make bench        # Run z vs C vs Rust benchmarks
 - Treat decorators as part of the following definition when slicing source.
   Pure range loops must recognize the reserved `range` syntax without allowing
   user-defined functions to shadow it.
+- Check generated interval operations against concrete values of both signs.
+  The bootstrap uses C-style integer division and remainder.
+- Guarded indexing facts must expire at branch exits. Reject noncanonical or
+  oversized literals before emitting them as C.
+- Run stage comparisons and negative proof tests when the full bootstrap
+  becomes able to compile itself. A restricted compiler fixed point alone
+  does not establish full language verification.

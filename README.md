@@ -51,3 +51,5 @@ compilation paths. Generated C requires `-Iruntime`.
 `make core-selfhost-check` separately verifies a small, trusted-input
 compiler written in z through stages 2–4. It lacks the full language and
 proof checker. See [core compiler limitations](bootstrap/CORE_COMPILER.md).
+The [self-hosting plan](docs/self-hosting.md) tracks the remaining acceptance
+criteria and bootstrap checks.

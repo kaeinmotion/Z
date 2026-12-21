@@ -1,0 +1,122 @@
+import "guarded_facts.z"
+import "mut_call.z"
+import "nested_calls.z"
+
+# Collect only leading preconditions. Any other contract remains unsupported.
+def checked_caller_records(source: slice[i64], tokens: slice[i64], count: i64, header: slice[i64], records: mut slice[i64]) -> i64:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or len(header) < 5 or len(records) < 512:
+        return -1
+    colon: i64 = scalar_next(tokens, count, header[4])
+    if colon < 0 or colon >= count or scan_at(source, count, colon) != 58:
+        return -1
+    scratch: mut slice[i64] = alloc_i64(4)
+    begin: i64 = -1
+    rows: i64 = 0
+    done: bool = False
+    valid: bool = True
+    for i in range(0, count):
+        if valid and not done and i >= colon and i >= 0 and i < len(source):
+            if source[i] == 10 and i < 1000000:
+                if begin < 0:
+                    begin = i + 1
+                else:
+                    n: i64 = scan_statements(source, tokens, count, begin, i + 1, scratch)
+                    if n < 0 or n > 1:
+                        valid = False
+                    elif n == 1:
+                        kind: i64 = scan_at(scratch, 4, 0)
+                        if kind != 7:
+                            done = True
+                        elif rows < 0 or rows >= 128:
+                            valid = False
+                        else:
+                            slot: i64 = rows * 4
+                            for j in range(0, 4):
+                                if slot + j < len(records):
+                                    records[slot + j] = scan_at(scratch, 4, j)
+                                else:
+                                    valid = False
+                            rows += 1
+                    if i >= 0 and i < 1000000:
+                        begin = i + 1
+    free_slice(scratch)
+    if not valid or not done:
+        return -1
+    return rows
+
+def checked_call_args(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], size: i64, caller: slice[i64], callee: slice[i64], arguments: mut slice[i64]) -> bool:
+    if size < 3 or size > 259 or len(caller) < 517 or len(callee) < 517 or len(arguments) < 128:
+        return False
+    params: i64 = callee[2]
+    if params < 0 or params > 128:
+        return False
+    if size != 2 + params * 2 and not (params == 0 and size == 3):
+        return False
+    if scan_at(source, count, typed_position(positions, 1)) != 40 or scan_at(source, count, typed_position(positions, size - 1)) != 41:
+        return False
+    if mut_call_parameter(source, count, callee[0], caller) >= 0:
+        return False
+    valid: bool = True
+    for p in range(0, 128):
+        if p < params:
+            arg: i64 = typed_position(positions, 2 + p * 2)
+            slot: i64 = mut_call_parameter(source, count, arg, caller)
+            expected: i64 = mut_call_kind(source, count, callee, 5 + p * 4)
+            actual: i64 = mut_call_kind(source, count, caller, slot)
+            if slot < 0 or expected < 1 or expected > 4 or actual != expected:
+                valid = False
+            elif p >= 0 and p < len(arguments):
+                arguments[p] = arg
+            if p + 1 < params and scan_at(source, count, typed_position(positions, 3 + p * 2)) != 44:
+                valid = False
+    return valid
+
+# Only pure calls with named parameters and provable declared preconditions.
+# Results of integer calls remain unbounded in the caller.
+def structured_checked_call(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, first: i64, last: i64, value: mut slice[i64]) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= first or first >= last or last > count or len(value) < 3:
+        return False
+    if not nested_prior_pure(source, tokens, count, first, start):
+        return False
+    positions: mut slice[i64] = alloc_i64(260)
+    caller: mut slice[i64] = alloc_i64(517)
+    callee: mut slice[i64] = alloc_i64(517)
+    arguments: mut slice[i64] = alloc_i64(128)
+    records: mut slice[i64] = alloc_i64(512)
+    size: i64 = mut_call_collect(source, tokens, count, first, last, positions)
+    valid: bool = size >= 3 and parse_signature(source, tokens, count, start, caller)
+    found: bool = False
+    if valid:
+        for i in range(0, count):
+            if i >= 0 and i < start and i < len(tokens) and tokens[i] == 1 and typed_def(source, count, i):
+                if parse_signature(source, tokens, count, i, callee):
+                    if same_name(source, first, scalar_end(source, count, first), callee[0], callee[1]):
+                        found = True
+                        break
+        valid = found
+    if valid:
+        result: i64 = typed_signature_kind(source, count, callee[3], callee[4])
+        valid = result == 1 or result == 2
+        if valid:
+            valid = checked_call_args(source, tokens, count, positions, size, caller, callee, arguments)
+        if valid:
+            rows: i64 = checked_caller_records(source, tokens, count, caller, records)
+            valid = rows >= 0 and mut_call_callee_pre(source, tokens, count, start, callee, caller, arguments, records, rows)
+            if not valid:
+                valid = guarded_call_pre(source, tokens, count, start, first, callee, caller, arguments)
+        if valid:
+            if result == 1:
+                value[0] = -1000000001
+                value[1] = 1000000001
+            else:
+                value[0] = 0
+                value[1] = 1
+            value[2] = result
+            if output >= 0:
+                valid = mut_call_write(output, source, tokens, count, caller, callee, arguments)
+    free_slice(records)
+    free_slice(arguments)
+    free_slice(callee)
+    free_slice(caller)
+    free_slice(positions)
+    return valid

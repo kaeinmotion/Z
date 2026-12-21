@@ -1,0 +1,64 @@
+import "../bootstrap/nested_structured.z"
+import "../bootstrap/decorators.z"
+import "../bootstrap/io.z"
+
+def check_calls(output: i64, source: slice[i64], tokens: slice[i64], count: i64, expect_failure: bool) -> bool:
+    start: i64 = -1
+    rejected: bool = False
+    for i in range(0, count):
+        if i >= 0 and i < count and i < len(tokens):
+            if tokens[i] == 1 and typed_def(source, count, i):
+                end: i64 = i
+                if i >= 6 and scan_at(tokens, count, i + 1) == -4:
+                    end = i - 6
+                if start >= 0:
+                    if not process_nested_structured(output, source, tokens, count, start, end):
+                        rejected = True
+                start = i
+    if start < 0:
+        return False
+    if not process_nested_structured(output, source, tokens, count, start, count):
+        rejected = True
+    return rejected == expect_failure
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(4096)
+    tokens: mut slice[i64] = alloc_i64(4096)
+    count: i64 = read_prefix("tests/bootstrap_guarded_index_input.txt", source)
+    valid: bool = count > 0 and count < 4096
+    if valid:
+        lex_bytes(source, count, tokens)
+        valid = mask_pure_decorators(source, tokens, count)
+    handle: i64 = file_create("tests/bin/bootstrap-guarded-index.c")
+    if handle < 0:
+        valid = False
+    if valid:
+        valid = file_write_str(handle, "#include \"z_rt.h\"\n")
+    start: i64 = -1
+    ordinal: i64 = 0
+    for i in range(0, count):
+        if i >= 0 and i < count and i < len(tokens):
+            if tokens[i] == 1 and typed_def(source, count, i):
+                end: i64 = i
+                if i >= 6 and scan_at(tokens, count, i + 1) == -4:
+                    end = i - 6
+                if start >= 0:
+                    accepted: bool = process_nested_structured(handle, source, tokens, count, start, end)
+                    if accepted != (ordinal < 3):
+                        valid = False
+                    if ordinal >= 0 and ordinal < 5:
+                        ordinal += 1
+                    else:
+                        valid = False
+                start = i
+    if start >= 0:
+        if process_nested_structured(-1, source, tokens, count, start, count):
+            valid = False
+    else:
+        valid = False
+    valid = valid and ordinal == 4
+    file_close(handle)
+    print(valid)
+    free_slice(tokens)
+    free_slice(source)
+    return 0

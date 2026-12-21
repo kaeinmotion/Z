@@ -1,3 +1,4 @@
+import "structured_index.z"
 import "typed_structured.z"
 
 def nested_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
@@ -45,6 +46,7 @@ def nested_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], 
                         for i in range(0, count):
                             if i == name and i >= 0 and i < len(symbols):
                                 symbols[i] = header[slot + 1]
+                                depths[i] = -1
                                 if kind == 1:
                                     types[i] = 1
                                     lower[i] = -1000000001
@@ -80,15 +82,16 @@ def nested_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], 
     if lines < 1 or lines > 1024:
         valid = False
     if valid:
-        valid = structured_contracts(source, tokens, count, records, lines, result, symbols, lower, upper, types, meta)
+        valid = structured_contracts(source, tokens, count, records, lines, result, header, symbols, lower, upper, types, meta)
     if valid and output >= 0:
         valid = write_signature(output, source, tokens, count, header)
         if valid:
             valid = file_write_str(output, " { ")
         if valid:
-            valid = structured_emit_requires(output, source, tokens, count, records, meta)
+            valid = structured_emit_requires(output, source, tokens, count, records, meta, header)
     frames: mut slice[i64] = alloc_i64(48)
     guards: mut slice[i64] = alloc_i64(48)
+    windows: mut slice[i64] = alloc_i64(33)
     alternatives: mut slice[i64] = alloc_i64(48)
     depth: i64 = 0
     terminal: bool = False
@@ -111,6 +114,7 @@ def nested_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], 
                     else:
                         if output >= 0:
                             valid = file_write_str(output, "} ")
+                        index_clear(windows, frame)
                         depth -= 1
             if valid:
                 for i in range(0, count):
@@ -133,6 +137,7 @@ def nested_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], 
                         elif output >= 0:
                             valid = file_write_str(output, "} ")
                         if valid:
+                            index_clear(windows, frame)
                             frames[frame] = 0
                             guards[frame] = 0
                             if kind == 4:
@@ -167,10 +172,18 @@ def nested_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], 
                                     break
                         guard: i64 = structured_nonempty(source, tokens, count, positions, size, symbols, types)
                         expr: i64 = scalar_next(tokens, count, scalar_end(source, count, first))
+                        window: bool = False
+                        indexed: bool = False
+                        if guard == 0 and expr >= 0 and expr < last - 1:
+                            window = index_window(source, tokens, count, expr, last - 1, header, records, meta[0], symbols, windows, depth - 1)
+                            if not window:
+                                indexed = index_condition(-1, source, tokens, count, expr, last - 1, symbols, windows)
                         if scan_at(source, count, last - 1) != 58 or expr < 0 or expr >= last - 1:
                             valid = False
                         elif guard > 0:
                             guards[depth - 1] = guard
+                        elif window or indexed:
+                            valid = True
                         else:
                             valid = structured_value(source, tokens, count, start, expr, last - 1, symbols, lower, upper, types, lengths, maxima, nodes, value, shape)
                             if valid:
@@ -185,6 +198,10 @@ def nested_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], 
                                 valid = write_expression(output, source, tokens, count, name, scalar_end(source, count, name))
                                 if valid:
                                     valid = file_write_str(output, "_len > 0")
+                            elif valid and window:
+                                valid = write_expression(output, source, tokens, count, expr, last - 1)
+                            elif valid and indexed:
+                                valid = index_condition(output, source, tokens, count, expr, last - 1, symbols, windows)
                             elif valid:
                                 valid = structured_emit_value(output, source, tokens, count, start, expr, last - 1, symbols, types, shape)
                             if valid:
@@ -204,6 +221,7 @@ def nested_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], 
     if valid and output >= 0:
         valid = file_write_str(output, "}\n")
     free_slice(alternatives)
+    free_slice(windows)
     free_slice(guards)
     free_slice(frames)
     free_slice(meta)

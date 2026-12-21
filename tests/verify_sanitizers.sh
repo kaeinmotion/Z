@@ -14,7 +14,7 @@ for src in tests/valid_program_args.z tests/valid_binary_search.z tests/valid_do
           tests/valid_bootstrap_statements.z tests/valid_bootstrap_control_flow.z \
           tests/valid_bootstrap_condition.z tests/valid_bootstrap_modules.z \
           tests/valid_bootstrap_expression.z tests/valid_bootstrap_module_loader.z tests/valid_bootstrap_counter_loop.z \
-          tests/valid_bootstrap_postfix.z tests/valid_bootstrap_interval.z \
+          tests/valid_bootstrap_postfix.z tests/valid_bootstrap_interval.z tests/valid_bootstrap_guarded_index.z \
           tests/valid_bootstrap_evaluate.z tests/valid_constant_decreases.z \
           tests/valid_bootstrap_evaluate_symbols.z tests/valid_bootstrap_branches.z \
           tests/valid_bootstrap_signature.z tests/valid_bootstrap_statement_scan.z tests/valid_bootstrap_abi.z \

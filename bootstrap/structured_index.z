@@ -1,0 +1,200 @@
+import "structured_checked_call.z"
+
+@pure
+def index_next(value: i64) -> i64:
+    if value >= 0 and value < 1000000:
+        return value + 1
+    return -1
+
+@pure
+def index_digit(value: i64) -> i64:
+    if value >= 48 and value <= 53:
+        return value - 48
+    return -1
+
+@pure
+def index_single(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 1 or count > len(source) or pos < 0:
+        return False
+    if pos < count:
+        return token_length(source, count, pos) == 1
+    return False
+
+# Recognize facts in leading preconditions used for a guarded byte window.
+def index_has_fact(source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], rows: i64, header: slice[i64], left: i64, op: i64, right: i64, length: bool) -> bool:
+    if rows < 0 or rows > 128 or len(records) < 512:
+        return False
+    positions: mut slice[i64] = alloc_i64(32)
+    operator: mut slice[i64] = alloc_i64(3)
+    found: bool = False
+    for row in range(0, 128):
+        if row < rows and not found:
+            slot: i64 = row * 4
+            first: i64 = scan_at(records, len(records), slot + 2)
+            last: i64 = scan_at(records, len(records), slot + 3)
+            n: i64 = mut_call_collect(source, tokens, count, first, last, positions)
+            segment: i64 = 1
+            for p in range(1, 33):
+                if p <= n and not found:
+                    if p == n or expression_word(source, count, typed_position(positions, p), 2):
+                        if mut_call_operator(source, count, positions, segment, p, operator):
+                            if operator[0] == op and operator[1] == index_next(segment):
+                                lhs: i64 = typed_position(positions, segment)
+                                rhs: i64 = typed_position(positions, operator[2])
+                                lhs_slot: i64 = mut_call_parameter(source, count, lhs, header)
+                                left_slot: i64 = mut_call_parameter(source, count, left, header)
+                                if lhs_slot >= 0 and lhs_slot == left_slot:
+                                    if length and operator[2] == p - 4 and mut_call_len(source, count, rhs):
+                                        name: i64 = typed_position(positions, index_next(index_next(operator[2])))
+                                        found = mut_call_parameter(source, count, name, header) == mut_call_parameter(source, count, right, header) and mut_call_parameter(source, count, right, header) >= 0
+                                    elif not length and operator[2] == p - 1 and scan_at(source, count, rhs) == 48 and index_single(source, count, rhs):
+                                        found = True
+                        segment = p + 1
+    free_slice(operator)
+    free_slice(positions)
+    return found
+
+# Recognize an if guard of the form "size == N and index <= limit - N".
+# The caller's preconditions must establish index >= 0, limit >= 0 and
+# limit <= len(array). Only offsets strictly less than N are then safe.
+def index_window(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, header: slice[i64], records: slice[i64], rows: i64, symbols: slice[i64], windows: mut slice[i64], frame: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    if frame < 0 or frame >= 11 or len(windows) < 33 or len(header) < 517:
+        return False
+    positions: mut slice[i64] = alloc_i64(32)
+    op: mut slice[i64] = alloc_i64(3)
+    n: i64 = mut_call_collect(source, tokens, count, first, last, positions)
+    valid: bool = n == 11
+    if valid:
+        valid = mut_call_operator(source, count, positions, 0, 4, op)
+        if valid:
+            valid = op[0] == 5 and op[1] == 1 and op[2] == 3
+    width: i64 = -1
+    if valid:
+        width = typed_position(positions, 3)
+        valid = expression_word(source, count, typed_position(positions, 4), 2) and scan_at(source, count, typed_position(positions, 6)) == 60 and scan_at(source, count, typed_position(positions, 7)) == 61 and scan_at(source, count, typed_position(positions, 9)) == 45
+    if valid:
+        if width >= 0 and width < count:
+            valid = token_length(source, count, width) == 1
+        else:
+            valid = False
+    if valid:
+        byte: i64 = scan_at(source, count, width)
+        other: i64 = typed_position(positions, 10)
+        valid = byte >= 49 and byte <= 53 and scan_at(source, count, other) == byte and index_single(source, count, other)
+        if valid:
+            index: i64 = typed_position(positions, 5)
+            limit: i64 = typed_position(positions, 8)
+            idx_slot: i64 = scalar_lookup(source, tokens, count, index, symbols)
+            lim_slot: i64 = scalar_lookup(source, tokens, count, limit, symbols)
+            valid = idx_slot >= 0 and lim_slot >= 0 and index_has_fact(source, tokens, count, records, rows, header, index, 4, 0, False) and index_has_fact(source, tokens, count, records, rows, header, limit, 4, 0, False)
+            if valid:
+                found: bool = False
+                for p in range(0, 128):
+                    if p < header[2] and not found:
+                        field: i64 = 5 + p * 4
+                        if field >= 0 and field < len(header) - 3:
+                            if typed_signature_kind(source, count, header[field + 2], header[field + 3]) == 4:
+                                array: i64 = header[field]
+                                if index_has_fact(source, tokens, count, records, rows, header, limit, 2, array, True):
+                                    if frame >= 0 and frame < 11:
+                                        for f in range(0, 11):
+                                            if f == frame:
+                                                windows[f * 3] = index_next(idx_slot)
+                                                windows[f * 3 + 1] = index_next(scalar_lookup(source, tokens, count, array, symbols))
+                                                windows[f * 3 + 2] = index_digit(byte)
+                                        found = True
+                valid = found
+    free_slice(op)
+    free_slice(positions)
+    return valid
+
+# Byte comparisons accept canonical decimal literals of at most three digits.
+def index_literal(source: slice[i64], tokens: slice[i64], count: i64, literal: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    if literal < 0 or literal >= count:
+        return False
+    if scan_at(tokens, count, literal) != 2:
+        return False
+    size: i64 = token_length(source, count, literal)
+    if size < 1 or size > 3:
+        return False
+    if size > 1 and scan_at(source, count, literal) == 48:
+        return False
+    return True
+
+# Validate and optionally emit a conjunction of guarded byte comparisons.
+def index_condition(output: i64, source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, symbols: slice[i64], windows: slice[i64]) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or len(windows) < 33:
+        return False
+    positions: mut slice[i64] = alloc_i64(64)
+    n: i64 = mut_call_collect(source, tokens, count, first, last, positions)
+    valid: bool = n >= 7
+    p: i64 = 0
+    for step in range(0, 64):
+        if not valid or p >= n:
+            break
+        if p < 0 or p > 54:
+            valid = False
+        else:
+            array: i64 = typed_position(positions, p)
+            index: i64 = typed_position(positions, p + 2)
+            a: i64 = scalar_lookup(source, tokens, count, array, symbols)
+            i: i64 = scalar_lookup(source, tokens, count, index, symbols)
+            offset: i64 = 0
+            close: i64 = p + 3
+            if scan_at(source, count, typed_position(positions, close)) == 43:
+                digit: i64 = typed_position(positions, p + 4)
+                byte: i64 = scan_at(source, count, digit)
+                if digit < 0 or digit >= count or byte < 49 or byte > 52:
+                    valid = False
+                elif token_length(source, count, digit) != 1:
+                    valid = False
+                else:
+                    offset = byte - 48
+                close = p + 5
+            if scan_at(source, count, typed_position(positions, p + 1)) != 91 or scan_at(source, count, typed_position(positions, close)) != 93:
+                valid = False
+            eq: i64 = typed_position(positions, close + 1)
+            eq2: i64 = typed_position(positions, close + 2)
+            if eq < 0 or eq >= 1000000:
+                valid = False
+            elif eq2 != index_next(eq) or scan_at(source, count, eq) != 61 or scan_at(source, count, eq2) != 61:
+                valid = False
+            literal: i64 = typed_position(positions, close + 3)
+            if not index_literal(source, tokens, count, literal):
+                valid = False
+            found: bool = False
+            for f in range(0, 11):
+                if i >= 0 and a >= 0 and scan_at(windows, len(windows), f * 3) == index_next(i):
+                    if scan_at(windows, len(windows), f * 3 + 1) == index_next(a) and offset < scan_at(windows, len(windows), f * 3 + 2):
+                        found = True
+            valid = valid and found
+            if valid and output >= 0:
+                if p > 0:
+                    valid = file_write_str(output, " && ")
+                if valid:
+                    valid = write_expression(output, source, tokens, count, array, scalar_end(source, count, array)) and file_write_str(output, "_ptr[") and write_expression(output, source, tokens, count, index, scalar_end(source, count, index))
+                if valid and offset > 0:
+                    valid = file_write_str(output, " + ") and write_expression(output, source, tokens, count, typed_position(positions, p + 4), scalar_end(source, count, typed_position(positions, p + 4)))
+                if valid:
+                    valid = file_write_str(output, "] == ") and write_expression(output, source, tokens, count, literal, scalar_end(source, count, literal))
+            p = close + 4
+            if p < n:
+                if not expression_word(source, count, typed_position(positions, p), 2):
+                    valid = False
+                p += 1
+                if p >= n:
+                    valid = False
+    free_slice(positions)
+    return valid and p == n
+
+def index_clear(windows: mut slice[i64], frame: i64) -> void:
+    if len(windows) >= 33:
+        for f in range(0, 11):
+            if f == frame:
+                windows[f * 3] = 0
+                windows[f * 3 + 1] = 0
+                windows[f * 3 + 2] = 0

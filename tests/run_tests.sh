@@ -530,6 +530,14 @@ test "$(./tests/bin/bootstrap_dbm | tr '\n' ' ')" = "true true true true true fa
 clang -Iruntime -std=c11 -Wall -Werror -fsyntax-only tests/bin/bootstrap-abi.c
 ./zc tests/valid_bootstrap_interval.z -o tests/bin/bootstrap_interval --json > tests/bin/bootstrap_interval.json
 test "$(./tests/bin/bootstrap_interval | tr '\n' ' ')" = "true -15 20 false false true 5 11 "
+./zc tests/valid_bootstrap_interval.z --emit-c tests/bin/bootstrap_interval.c --json > tests/bin/bootstrap_interval.json
+clang -Iruntime -Itests/bin -Wall -Werror -Wno-parentheses-equality tests/bootstrap_interval_harness.c -o tests/bin/bootstrap-interval-harness
+./tests/bin/bootstrap-interval-harness
+./zc tests/valid_bootstrap_guarded_index.z -o tests/bin/bootstrap_guarded_index --json > tests/bin/bootstrap_guarded_index.json
+test "$(./tests/bin/bootstrap_guarded_index | tr '\n' ' ')" = "true "
+clang -std=c11 -D_DEFAULT_SOURCE -Iruntime -Itests/bin -Wall -Werror -Wno-parentheses-equality tests/bootstrap_guarded_index_harness.c -o tests/bin/bootstrap-guarded-index-harness
+./tests/bin/bootstrap-guarded-index-harness
+ZBOOTSTRAP=./tests/bin/zbootstrap sh tests/verify_bootstrap_guarded_call.sh
 ./zc tests/valid_constant_decreases.z -o tests/bin/constant_decreases --json > tests/bin/constant_decreases.json
 test "$(./tests/bin/constant_decreases)" = "10"
 echo "PASS: bootstrap frontend helpers"

@@ -1,0 +1,16 @@
+@pure
+def bounded(source: slice[i64], count: i64, pos: i64) -> i64:
+    requires count >= 0 and count <= len(source)
+    requires pos >= 0 and pos < count
+    return 42
+
+@pure
+def checked(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count:
+        return 0
+    if pos >= 0 and pos < count:
+        return bounded(source, count, pos)
+    return 0
+
+def main() -> i64:
+    return 42

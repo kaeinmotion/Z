@@ -3,6 +3,7 @@ import "scalar_verify.z"
 import "slice_expr.z"
 import "nested_calls.z"
 import "contracts.z"
+import "structured_checked_call.z"
 
 # Slice values are borrowed parameters. Only guards proving nonempty lengths
 # refine bounds, and those facts expire at the end of the branch.
@@ -204,6 +205,9 @@ def structured_value(source: slice[i64], tokens: slice[i64], count: i64, start: 
         return True
     if structured_call(-1, source, tokens, count, start, first, last, symbols, lower, upper, types, lengths, maxima, nodes, value, shape):
         return True
+    if structured_checked_call(-1, source, tokens, count, start, first, last, value):
+        shape[0] = 7
+        return True
     shape[0] = 0
     if structured_bool_value(source, tokens, count, first, last, symbols, types, nodes, value):
         return True
@@ -267,6 +271,11 @@ def structured_emit_value(output: i64, source: slice[i64], tokens: slice[i64], c
         return False
     if shape[0] == 1 or shape[0] == 2:
         return emit_slice_expression(output, source, tokens, count, shape)
+    if shape[0] == 7:
+        temporary: mut slice[i64] = alloc_i64(3)
+        valid: bool = structured_checked_call(output, source, tokens, count, start, first, last, temporary)
+        free_slice(temporary)
+        return valid
     if shape[0] == 4:
         if not write_expression(output, source, tokens, count, first, scalar_end(source, count, first)) or not file_write_str(output, "("):
             return False
@@ -292,7 +301,7 @@ def structured_emit_value(output: i64, source: slice[i64], tokens: slice[i64], c
 
 # Contracts are restricted to one scalar parameter or result compared with an
 # integer constant. Only two-sided parameter bounds refine the body environment.
-def structured_contracts(source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], lines: i64, result_type: i64, symbols: slice[i64], lower: mut slice[i64], upper: mut slice[i64], types: slice[i64], meta: mut slice[i64]) -> bool:
+def structured_contracts(source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], lines: i64, result_type: i64, header: slice[i64], symbols: slice[i64], lower: mut slice[i64], upper: mut slice[i64], types: slice[i64], meta: mut slice[i64]) -> bool:
     if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or count > len(symbols) or count > len(lower) or count > len(upper) or count > len(types):
         return False
     if lines < 1 or lines > 1024 or len(meta) < 4:
@@ -325,12 +334,16 @@ def structured_contracts(source: slice[i64], tokens: slice[i64], count: i64, rec
                     valid = False
                 elif kind == 7:
                     slot_name: i64 = scalar_lookup(source, tokens, count, expr, symbols)
-                    if posts or slot_name < 0 or slot_name >= count or scan_at(types, count, slot_name) != 1:
+                    if posts:
                         valid = False
+                    elif slot_name < 0 or slot_name >= count or scan_at(types, count, slot_name) != 1:
+                        valid = mut_call_valid_requires(source, tokens, count, first, last, header)
                     else:
                         name_end: i64 = scan_at(symbols, count, slot_name)
                         valid = contract_constraint(source, tokens, count, expr, last, slot_name, name_end, bound)
-                        if valid:
+                        if not valid:
+                            valid = mut_call_valid_requires(source, tokens, count, first, last, header)
+                        else:
                             for i in range(0, count):
                                 if i == slot_name:
                                     if bound[0] > lower[i]:
@@ -370,7 +383,7 @@ def structured_post(value: slice[i64], meta: slice[i64]) -> bool:
         return False
     return value[0] >= meta[1] and value[1] <= meta[2]
 
-def structured_emit_requires(output: i64, source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], meta: slice[i64]) -> bool:
+def structured_emit_requires(output: i64, source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], meta: slice[i64], header: slice[i64]) -> bool:
     if output < 0:
         return True
     if len(meta) < 4 or len(records) < 4096:
@@ -383,9 +396,19 @@ def structured_emit_requires(output: i64, source: slice[i64], tokens: slice[i64]
             if scan_at(records, len(records), slot) == 7:
                 first: i64 = scan_at(records, len(records), slot + 2)
                 last: i64 = scan_at(records, len(records), slot + 3)
-                expr: i64 = scalar_next(tokens, count, scalar_end(source, count, first))
-                if not file_write_str(output, "if (!(") or not write_expression(output, source, tokens, count, expr, last) or not file_write_str(output, ")) abort(); "):
-                    return False
+                if mut_call_valid_requires(source, tokens, count, first, last, header):
+                    one: mut slice[i64] = alloc_i64(4)
+                    one[0] = 7
+                    one[2] = first
+                    one[3] = last
+                    valid: bool = mut_call_emit_requires(output, source, tokens, count, one, 1)
+                    free_slice(one)
+                    if not valid:
+                        return False
+                else:
+                    expr: i64 = scalar_next(tokens, count, scalar_end(source, count, first))
+                    if not file_write_str(output, "if (!(") or not write_expression(output, source, tokens, count, expr, last) or not file_write_str(output, ")) abort(); "):
+                        return False
     return True
 
 def structured_statement(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, kind: i64, first: i64, last: i64, depth: i64, expected: i64, meta: slice[i64], symbols: mut slice[i64], lower: mut slice[i64], upper: mut slice[i64], types: mut slice[i64], depths: mut slice[i64], lengths: slice[i64], maxima: slice[i64], nodes: mut slice[i64], value: mut slice[i64], shape: mut slice[i64]) -> bool:
@@ -492,6 +515,8 @@ def structured_statement(output: i64, source: slice[i64], tokens: slice[i64], co
     if kind == 15:
         return scalar_declare(source, tokens, count, first, 0, declared, value[0], value[1], symbols, lower, upper, types, depths)
     slot: i64 = scalar_lookup(source, tokens, count, first, symbols)
+    if slot < 0 or scan_at(depths, count, slot) != depth:
+        return False
     return scalar_assign(slot, declared, value[0], value[1], symbols, lower, upper, types)
 
 def typed_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], count: i64, start: i64, until: i64) -> bool:
@@ -539,6 +564,7 @@ def typed_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], c
                         for i in range(0, count):
                             if i == name and i >= 0 and i < len(symbols):
                                 symbols[i] = header[slot + 1]
+                                depths[i] = -1
                                 if kind == 1:
                                     types[i] = 1
                                     lower[i] = -1000000001
@@ -574,13 +600,13 @@ def typed_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], c
     if lines < 1 or lines > 1024:
         valid = False
     if valid:
-        valid = structured_contracts(source, tokens, count, records, lines, result, symbols, lower, upper, types, meta)
+        valid = structured_contracts(source, tokens, count, records, lines, result, header, symbols, lower, upper, types, meta)
     if valid and output >= 0:
         valid = write_signature(output, source, tokens, count, header)
         if valid:
             valid = file_write_str(output, " { ")
         if valid:
-            valid = structured_emit_requires(output, source, tokens, count, records, meta)
+            valid = structured_emit_requires(output, source, tokens, count, records, meta, header)
     chain: bool = False
     has_else: bool = False
     has_body: bool = False
@@ -595,7 +621,7 @@ def typed_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], c
             if terminal or first < 0 or first >= last or last > until or (indent != 4 and indent != 8):
                 valid = False
             elif indent == 8:
-                if not chain or kind == 2 or kind == 3 or kind == 4:
+                if not chain or kind == 2 or kind == 3 or kind == 4 or kind == 15:
                     valid = False
                 else:
                     has_body = True
@@ -636,12 +662,17 @@ def typed_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], c
                                             break
                                 guard: i64 = structured_nonempty(source, tokens, count, positions, size, symbols, types)
                                 expr: i64 = scalar_next(tokens, count, scalar_end(source, count, first))
+                                guarded: bool = False
+                                if guard == 0 and expr >= 0 and expr < last - 1:
+                                    guarded = guarded_condition(-1, source, tokens, count, expr, last - 1, header)
                                 if scan_at(source, count, last - 1) != 58 or expr < 0 or expr >= last - 1:
                                     valid = False
                                 elif guard > 0:
                                     for i in range(0, count):
                                         if i == guard - 1:
                                             lengths[i] = 1
+                                elif guarded:
+                                    valid = True
                                 else:
                                     valid = structured_value(source, tokens, count, start, expr, last - 1, symbols, lower, upper, types, lengths, maxima, nodes, value, shape)
                                     if valid:
@@ -657,6 +688,8 @@ def typed_structured_pass(output: i64, source: slice[i64], tokens: slice[i64], c
                                         valid = write_expression(output, source, tokens, count, name, name_end)
                                         if valid:
                                             valid = file_write_str(output, "_len > 0")
+                                    elif valid and guarded:
+                                        valid = guarded_condition(output, source, tokens, count, expr, last - 1, header)
                                     elif valid:
                                         valid = structured_emit_value(output, source, tokens, count, start, expr, last - 1, symbols, types, shape)
                                     if valid:
