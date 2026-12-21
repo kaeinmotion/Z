@@ -6,7 +6,7 @@
 curl -fsSL https://raw.githubusercontent.com/kaeinmotion/Z/main/tools/install.sh | sh
 ```
 
-note: building executables requires Clang.
+note: building executables requires clang.
 
 ## what is z?
 
