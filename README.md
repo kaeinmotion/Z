@@ -27,7 +27,7 @@ flowchart LR
 
 ## benchmarks
 
-| [Median runtime (ms)](benchmarks/apps/README.md#recorded-run) | z (zc) | z (zbootstrap) | C | Rust |
+| ms | z (zc) | Z | C | Rust |
 | --- | ---: | ---: | ---: | ---: |
 | Prime count | 228.22 | 242.02 | 224.01 | 183.14 |
 | Histogram | 13.98 | 16.10 | 15.91 | 15.27 |
