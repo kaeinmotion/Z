@@ -1,0 +1,6 @@
+@pure
+def try_compile(source: str, output: str) -> bool:
+    return host_compile_c(source, output)
+
+def main() -> i64:
+    return 0

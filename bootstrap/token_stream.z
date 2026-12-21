@@ -202,6 +202,25 @@ def token_stream_put(records: mut slice[i64], used: i64, kind: i64, start: i64, 
     records[slot + 4] = column
     return used + 1
 
+def token_stream_append_state(records: mut slice[i64], state: mut slice[i64], kind: i64, start: i64, end: i64, line: i64, column: i64) -> bool:
+    if len(state) < 7 or len(records) < 5 or len(records) % 5 != 0:
+        return False
+    used: i64 = state[3]
+    if used < 0 or used >= 1000000 or used >= len(records) / 5:
+        return False
+    if kind < 0 or kind > 64 or start < 0 or end < start or end > 1000000 or line < 1 or column < 1:
+        return False
+    slot: i64 = used * 5
+    if slot < 0 or slot > len(records) - 5:
+        return False
+    records[slot] = kind
+    records[slot + 1] = start
+    records[slot + 2] = end - start
+    records[slot + 3] = line
+    records[slot + 4] = column
+    state[3] = used + 1
+    return True
+
 @pure
 def token_stream_digit(byte: i64) -> bool:
     return byte >= 48 and byte <= 57
@@ -380,6 +399,45 @@ def token_stream_digit_end(source: slice[i64], count: i64, start: i64) -> i64:
         current_byte = token_stream_byte(source, count, cursor)
     return cursor
 
+def token_stream_exponent_end(source: slice[i64], count: i64, start: i64, line: i64, error: mut slice[i64]) -> i64:
+    requires count >= 0 and count <= len(source) and count <= 1000000 and start >= 0 and start < count
+    cursor: i64 = start + 1
+    sign: i64 = token_stream_byte(source, count, cursor)
+    if cursor < count and (sign == 43 or sign == 45):
+        cursor += 1
+    digit_start: i64 = cursor
+    if cursor >= 0 and cursor <= count:
+        cursor = token_stream_digit_end(source, count, cursor)
+    if cursor == digit_start:
+        token_stream_error(error, 6, start, line, 1)
+        return -1
+    return cursor
+
+def token_stream_delimiter_step(delimiters: mut slice[i64], depth: i64, kind: i64, byte: i64, pos: i64, line: i64, error: mut slice[i64]) -> i64:
+    if depth < 0 or depth > len(delimiters):
+        return -1
+    if kind == 40 or kind == 42:
+        if depth >= 64 or depth >= len(delimiters):
+            token_stream_error(error, 4, pos, line, 1)
+            return -1
+        delimiters[depth] = byte
+        return depth + 1
+    if kind == 41 or kind == 43:
+        expected: i64 = 40
+        if kind == 43:
+            expected = 91
+        if depth <= 0:
+            token_stream_error(error, 8, pos, line, 1)
+            return -1
+        if depth > len(delimiters):
+            token_stream_error(error, 8, pos, line, 1)
+            return -1
+        if delimiters[depth - 1] != expected:
+            token_stream_error(error, 8, pos, line, 1)
+            return -1
+        return depth - 1
+    return depth
+
 @pure
 def token_stream_ident_end(source: slice[i64], count: i64, start: i64) -> i64:
     requires count >= 0 and count <= len(source) and count <= 1000000
@@ -411,7 +469,7 @@ def token_stream_space_count(source: slice[i64], count: i64, start: i64) -> i64:
 
 def token_stream_scan_string(source: slice[i64], count: i64, start: i64, line: i64, records: mut slice[i64], used: i64, error: mut slice[i64], state: mut slice[i64]) -> bool:
     requires count >= 0 and count <= len(source) and count <= 1000000 and start >= 0 and start < count
-    requires len(state) >= 2
+    requires len(state) >= 10
     pos: i64 = start + 1
     string_start: i64 = pos
     string_length: i64 = -1
@@ -462,18 +520,21 @@ def token_stream_scan_string(source: slice[i64], count: i64, start: i64, line: i
     if not closed:
         valid = False
     if pos < start:
-        state[0] = start
+        state[7] = start
     elif pos > count:
-        state[0] = count
+        state[7] = count
     else:
-        state[0] = pos
-    state[1] = next_used
+        state[7] = pos
+    state[8] = next_used
+    state[9] = 0
+    if valid:
+        state[9] = 1
     return valid
 
-def token_stream_lex_step(source: slice[i64], count: i64, records: mut slice[i64], capacity: i64, indentation: mut slice[i64], delimiters: mut slice[i64], error: mut slice[i64], state: mut slice[i64], scan_state: mut slice[i64]) -> bool:
+def token_stream_lex_step(source: slice[i64], count: i64, records: mut slice[i64], capacity: i64, indentation: mut slice[i64], delimiters: mut slice[i64], error: mut slice[i64], state: mut slice[i64]) -> bool:
     requires count >= 0 and count <= len(source) and count <= 1000000
     requires capacity >= 1 and capacity <= 1000000
-    requires len(indentation) >= 32 and len(delimiters) >= 64 and len(error) >= 4 and len(state) >= 7 and len(scan_state) >= 2
+    requires len(indentation) >= 32 and len(delimiters) >= 64 and len(error) >= 4 and len(state) >= 10
     pos: i64 = state[0]
     indent_top: i64 = state[1]
     delimiter_depth: i64 = state[2]
@@ -539,16 +600,18 @@ def token_stream_lex_step(source: slice[i64], count: i64, records: mut slice[i64
                 else:
                     indent_top += 1
                     indentation[indent_top] = spaces
-                    used = token_stream_put(records, used, 2, pos, 0, line, 1)
-                    valid = used >= 0
+                    state[3] = used
+                    valid = token_stream_append_state(records, state, 2, pos, pos, line, 1)
+                    used = state[3]
             else:
                 for pop in range(0, 32):
                     if valid and indent_top > 0 and indent_top < len(indentation):
                         current_indent = indentation[indent_top]
                         if spaces < current_indent:
                             indent_top -= 1
-                            used = token_stream_put(records, used, 3, pos, 0, line, 1)
-                            valid = used >= 0
+                            state[3] = used
+                            valid = token_stream_append_state(records, state, 3, pos, pos, line, 1)
+                            used = state[3]
                 if indent_top < 0 or indent_top >= len(indentation):
                     valid = False
                 elif valid:
@@ -577,12 +640,14 @@ def token_stream_lex_step(source: slice[i64], count: i64, records: mut slice[i64
             pos += 1
         if valid and pos >= 0 and pos < count and token_stream_byte(source, count, pos) == 10:
             if delimiter_depth == 0:
-                used = token_stream_put(records, used, 1, pos, 1, line, pos - line_begin + 1)
-                valid = used >= 0
+                state[3] = used
+                valid = token_stream_append_state(records, state, 1, pos, pos + 1, line, 1)
+                used = state[3]
                 at_line_start = True
                 logical = 0
             pos += 1
-            line = token_stream_next_line(line)
+            if line < 1000001:
+                line += 1
         elif valid and pos >= 0 and pos < count:
             if logical >= 512:
                 token_stream_error(error, 4, pos, line, 1)
@@ -592,96 +657,75 @@ def token_stream_lex_step(source: slice[i64], count: i64, records: mut slice[i64
                 token_start: i64 = pos
                 byte: i64 = token_stream_byte(source, count, pos)
                 if byte == 34:
-                    if count >= 0 and count <= len(source) and count <= 1000000 and token_start >= 0 and token_start < count:
-                        valid = token_stream_scan_string(source, count, token_start, line, records, used, error, scan_state)
-                        scan_pos: i64 = scan_state[0]
+                    if count >= 0 and count <= len(source) and count <= 1000000 and token_start >= 0 and token_start < count and len(state) >= 10:
+                        token_stream_scan_string(source, count, token_start, line, records, used, error, state)
+                        valid = state[9] == 1
+                        scan_pos: i64 = state[7]
                         if scan_pos >= 0 and scan_pos <= count:
                             pos = scan_pos
                         else:
                             valid = False
-                        used = scan_state[1]
+                        used = state[8]
                     else:
                         valid = False
                 elif token_stream_digit(byte):
-                    is_float: bool = False
+                    number_kind: i64 = 5
                     digit_end: i64 = pos
                     if count >= 0 and count <= len(source) and count <= 1000000 and pos >= 0 and pos <= count:
                         digit_end = token_stream_digit_end(source, count, pos)
                     pos = digit_end
                     if pos < count and token_stream_byte(source, count, pos) == 46 and token_stream_digit(token_stream_lookahead(source, count, pos)):
-                        is_float = True
+                        number_kind = 6
                         pos += 1
                         digit_end = pos
                         if count >= 0 and count <= len(source) and count <= 1000000 and pos >= 0 and pos <= count:
                             digit_end = token_stream_digit_end(source, count, pos)
                         pos = digit_end
-                    if pos < count and (token_stream_byte(source, count, pos) == 101 or token_stream_byte(source, count, pos) == 69):
-                        is_float = True
-                        pos += 1
-                        if pos < count and (token_stream_byte(source, count, pos) == 43 or token_stream_byte(source, count, pos) == 45):
-                            pos += 1
-                        digit_start: i64 = pos
-                        if count >= 0 and count <= len(source) and count <= 1000000 and pos >= 0 and pos <= count:
-                            digit_end = token_stream_digit_end(source, count, pos)
-                        else:
-                            digit_end = pos
-                        pos = digit_end
-                        if pos == digit_start:
-                            token_stream_error(error, 6, token_start, line, 1)
+                    exponent_marker: i64 = token_stream_byte(source, count, pos)
+                    has_exponent: bool = pos < count and (exponent_marker == 101 or exponent_marker == 69)
+                    if has_exponent:
+                        number_kind = 6
+                        if count >= 0 and count <= len(source) and count <= 1000000 and pos >= 0 and pos < count:
+                            pos = token_stream_exponent_end(source, count, pos, line, error)
+                        if pos < 0:
                             valid = False
                     if valid:
-                        kind: i64 = 5
-                        if is_float:
-                            kind = 6
-                        elif not token_stream_integer_valid(source, count, token_start, pos):
+                        if number_kind == 5 and not token_stream_integer_valid(source, count, token_start, pos):
                             token_stream_error(error, 7, token_start, line, 1)
                             valid = False
                         if valid:
-                            used = token_stream_put(records, used, kind, token_start, pos - token_start, line, 1)
-                            valid = used >= 0
+                            state[3] = used
+                            valid = token_stream_append_state(records, state, number_kind, token_start, pos, line, 1)
+                            used = state[3]
                 elif token_stream_ident_start(byte):
                     ident_end: i64 = pos
                     if count >= 0 and count <= len(source) and count <= 1000000 and pos >= 0 and pos < count:
                         ident_end = token_stream_ident_end(source, count, pos)
                     pos = ident_end
-                    used = token_stream_put(records, used, token_stream_kind(source, count, token_start, pos), token_start, pos - token_start, line, 1)
-                    valid = used >= 0
+                    ident_kind: i64 = token_stream_kind(source, count, token_start, pos)
+                    state[3] = used
+                    valid = token_stream_append_state(records, state, ident_kind, token_start, pos, line, 1)
+                    used = state[3]
                 else:
                     finish: i64 = pos + 1
                     if pos < count - 1:
                         pair: i64 = token_stream_kind(source, count, pos, pos + 2)
                         if pair == 47 or pair == 50 or pair == 51 or pair == 52 or pair == 57 or pair == 59 or pair == 60 or pair == 62 or pair == 64:
                             finish = pos + 2
-                    kind = token_stream_kind(source, count, pos, finish)
-                    if kind == 4:
+                    operator_kind: i64 = token_stream_kind(source, count, pos, finish)
+                    if operator_kind == 4:
                         token_stream_error(error, 9, pos, line, 1)
                         valid = False
                     else:
-                        if kind == 40 or kind == 42:
-                            if delimiter_depth >= 64:
-                                token_stream_error(error, 4, pos, line, 1)
-                                valid = False
-                            else:
-                                delimiters[delimiter_depth] = byte
-                                delimiter_depth += 1
-                        elif kind == 41 or kind == 43:
-                            expected: i64 = 40
-                            if kind == 43:
-                                expected = 91
-                            if delimiter_depth <= 0:
-                                token_stream_error(error, 8, pos, line, 1)
-                                valid = False
-                            elif delimiter_depth > len(delimiters):
-                                token_stream_error(error, 8, pos, line, 1)
-                                valid = False
-                            elif delimiters[delimiter_depth - 1] != expected:
-                                token_stream_error(error, 8, pos, line, 1)
-                                valid = False
-                            else:
-                                delimiter_depth -= 1
+                        next_depth: i64 = token_stream_delimiter_step(delimiters, delimiter_depth, operator_kind, byte, pos, line, error)
+                        if next_depth < 0:
+                            valid = False
+                        else:
+                            delimiter_depth = next_depth
                         if valid:
-                            used = token_stream_put(records, used, kind, pos, finish - pos, line, 1)
-                            valid = used >= 0
+                            state[3] = used
+                            valid = token_stream_append_state(records, state, operator_kind, pos, finish, line, 1)
+                            used = state[3]
                             pos = finish
     state[0] = pos
     state[1] = indent_top
@@ -707,7 +751,7 @@ def token_stream_lex(source: slice[i64], count: i64, records: mut slice[i64], ca
     error[2] = 1
     error[3] = 1
     indentation[0] = 0
-    state: mut slice[i64] = alloc_i64(7)
+    state: mut slice[i64] = alloc_i64(10)
     state[0] = 0
     state[1] = 0
     state[2] = 0
@@ -715,13 +759,12 @@ def token_stream_lex(source: slice[i64], count: i64, records: mut slice[i64], ca
     state[4] = 1
     state[5] = 0
     state[6] = 1
-    scan_state: mut slice[i64] = alloc_i64(2)
     valid: bool = True
     step: i64 = 0
     while step < count and valid:
         invariant step >= 0 and step <= count
         decreases count - step
-        valid = token_stream_lex_step(source, count, records, capacity, indentation, delimiters, error, state, scan_state)
+        valid = token_stream_lex_step(source, count, records, capacity, indentation, delimiters, error, state)
         step += 1
     pos: i64 = state[0]
     indent_top: i64 = state[1]
@@ -756,11 +799,75 @@ def token_stream_lex(source: slice[i64], count: i64, records: mut slice[i64], ca
     if valid:
         used = token_stream_put(records, used, 0, count, 0, line, 1)
         valid = used >= 0
-    free_slice(scan_state)
     free_slice(state)
     if valid:
         return used
     return -1
+
+def token_stream_mark_continuation(tokens: mut slice[i64], count: i64, start: i64, length: i64, category: i64) -> bool:
+    if category < 1 or category > 3:
+        return False
+    if count < 0 or count > len(tokens) or count > 1000000 or start < 0 or start >= count or length <= 1 or length > count:
+        return True
+    if start <= count - length:
+        end: i64 = start + length
+        continuation: i64 = -category
+        for pos in range(start, end):
+            if pos > start and pos >= 0 and pos < count and pos < len(tokens):
+                tokens[pos] = continuation
+    return True
+
+def token_stream_mark_record(source: slice[i64], count: i64, records: slice[i64], tokens: mut slice[i64], index: i64) -> bool:
+    if count < 0 or count > len(source) or count > len(tokens) or count > 1000000 or index < 0 or index >= 1000000:
+        return False
+    if len(records) < 5 or len(records) % 5 != 0 or index >= len(records) / 5:
+        return False
+    slot: i64 = index * 5
+    if slot < 0 or slot > len(records) - 5:
+        return False
+    kind: i64 = records[slot]
+    start: i64 = records[slot + 1]
+    length: i64 = records[slot + 2]
+    category: i64 = 0
+    if kind == 4 or (kind >= 8 and kind <= 39):
+        category = 1
+    elif kind == 5:
+        category = 2
+    elif kind == 7:
+        if start > 0 and start <= count:
+            tokens[start - 1] = 3
+    elif kind == 6:
+        if start >= 0 and start < count and length > 0 and length <= count:
+            if start <= count - length:
+                finish: i64 = start + length
+                previous_kind: i64 = 0
+                for pos in range(start, finish):
+                    if pos >= 0 and pos < count and pos < len(tokens):
+                        byte: i64 = source[pos]
+                        byte_kind: i64 = 3
+                        if token_stream_digit(byte):
+                            byte_kind = 2
+                        elif token_stream_ident_start(byte):
+                            byte_kind = 1
+                        if byte_kind == 2 and previous_kind == 1:
+                            byte_kind = 1
+                        if byte_kind == previous_kind:
+                            if byte_kind == 1:
+                                tokens[pos] = -1
+                            else:
+                                tokens[pos] = -2
+                        else:
+                            tokens[pos] = byte_kind
+                        previous_kind = byte_kind
+    elif kind >= 40 and kind <= 64:
+        category = 3
+    if category > 0 and start >= 0 and start < count:
+        tokens[start] = category
+        if (category == 1 or category == 2) and length > 1 and length <= count:
+            token_stream_mark_continuation(tokens, count, start, length, category)
+        if category == 3 and length >= 2 and start < count - 1:
+            tokens[start + 1] = 3
+    return True
 
 def token_stream_lex_marks(source: slice[i64], count: i64, tokens: mut slice[i64]) -> i64:
     requires count >= 0 and count <= len(source) and count <= len(tokens) and count <= 1000000
@@ -768,80 +875,32 @@ def token_stream_lex_marks(source: slice[i64], count: i64, tokens: mut slice[i64
         return -1
     for pos in range(0, count):
         tokens[pos] = 0
-    capacity: i64 = 1000000
-    records: mut slice[i64] = alloc_i64(5000000)
+    capacity: i64 = count + 32
+    if capacity > 1000000:
+        capacity = 1000000
+    if capacity < 1:
+        capacity = 1
+    records: mut slice[i64] = alloc_i64(capacity * 5)
     indentation: mut slice[i64] = alloc_i64(32)
     delimiters: mut slice[i64] = alloc_i64(64)
     error: mut slice[i64] = alloc_i64(4)
     used: i64 = token_stream_lex(source, count, records, capacity, indentation, delimiters, error)
+    scan_valid: bool = False
     if used < 0 or used > capacity:
-        free_slice(error)
-        free_slice(delimiters)
-        free_slice(indentation)
-        free_slice(records)
-        return -1
+        used = 0
+    else:
+        scan_valid = True
     index: i64 = 0
-    while index < used:
+    while scan_valid and index < used:
         invariant index >= 0 and index <= used and index <= 1000000 and used >= 0 and used <= capacity
         decreases used - index
-        slot: i64 = index * 5
-        if slot < 0 or slot > len(records) - 5:
-            free_slice(error)
-            free_slice(delimiters)
-            free_slice(indentation)
-            free_slice(records)
-            return -1
-        kind: i64 = records[slot]
-        start: i64 = records[slot + 1]
-        length: i64 = records[slot + 2]
-        category: i64 = 0
-        if kind == 4 or (kind >= 8 and kind <= 39):
-            category = 1
-        elif kind == 5:
-            category = 2
-        elif kind == 7:
-            if start > 0 and start <= count:
-                tokens[start - 1] = 3
-        elif kind == 6:
-            if start >= 0 and start < count and length > 0 and length <= count:
-                if start <= count - length:
-                    finish: i64 = start + length
-                    previous_kind: i64 = 0
-                    for pos in range(start, finish):
-                        if pos >= 0 and pos < count and pos < len(tokens):
-                            byte: i64 = source[pos]
-                            byte_kind: i64 = 3
-                            if token_stream_digit(byte):
-                                byte_kind = 2
-                            elif token_stream_ident_start(byte):
-                                byte_kind = 1
-                            if byte_kind == 2 and previous_kind == 1:
-                                byte_kind = 1
-                            if byte_kind == previous_kind:
-                                if byte_kind == 1:
-                                    tokens[pos] = -1
-                                else:
-                                    tokens[pos] = -2
-                            else:
-                                tokens[pos] = byte_kind
-                            previous_kind = byte_kind
-        elif kind >= 40 and kind <= 64:
-            category = 3
-        if category > 0 and start >= 0 and start < count:
-            tokens[start] = category
-            if (category == 1 or category == 2) and length > 1 and length <= count:
-                if start <= count - length:
-                    end: i64 = start + length
-                    continuation: i64 = -category
-                    for pos in range(start + 1, end):
-                        if pos >= 0 and pos < count and pos < len(tokens):
-                            tokens[pos] = continuation
-            if category == 3 and length >= 2 and start < count - 1:
-                tokens[start + 1] = 3
+        scan_valid = token_stream_mark_record(source, count, records, tokens, index)
         index += 1
     free_slice(error)
     free_slice(delimiters)
     free_slice(indentation)
     free_slice(records)
+    if not scan_valid:
+        return -1
     return count
 

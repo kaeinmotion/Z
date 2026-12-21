@@ -1,0 +1,14 @@
+def main() -> i64:
+    count: i64 = 17
+    records: mut slice[i64] = alloc_i64(count * 5)
+    if len(records) != count * 5:
+        free_slice(records)
+        return 1
+    records[0] = 20
+    records[84] = 27
+    first: i64 = records[0]
+    last: i64 = records[84]
+    free_slice(records)
+    print(first)
+    print(last)
+    return 0

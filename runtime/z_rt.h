@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "z_host.h"
 
 static int z_process_argc;
 static char **z_process_argv;

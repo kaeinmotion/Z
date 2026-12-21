@@ -1,0 +1,16 @@
+def main() -> i64:
+    if arg_count() != 4:
+        return 1
+    source_path: str = arg_at(1)
+    output_path: str = arg_at(2)
+    compiler_path: str = arg_at(3)
+    source: i64 = file_create(source_path)
+    if source < 0:
+        return 1
+    written: bool = file_write_str(source, "#include <stdio.h>\nint main(void) { puts(\"native host service passed\"); return 0; }\n")
+    file_close(source)
+    if not written:
+        return 2
+    if not host_compile_c(source_path, output_path, compiler_path):
+        return 3
+    return 0

@@ -1,8 +1,7 @@
 #include "common.h"
-#include <unistd.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
-#include <errno.h>
+#include <unistd.h>
+#include "../runtime/z_host.h"
 #include "lexer.h"
 #include "parser.h"
 #include "types.h"
@@ -32,23 +31,6 @@ static char *read_entire_file(const char *path) {
     buf[n] = '\0';
     fclose(f);
     return buf;
-}
-
-/* Pass paths as arguments, so shell metacharacters remain ordinary filenames. */
-static bool compile_c(const char *source, const char *output) {
-    pid_t pid = fork();
-    if (pid < 0) return false;
-    if (pid == 0) {
-        execlp("clang", "clang", "-std=c11", "-D_DEFAULT_SOURCE", "-O3",
-               "-march=native", "-flto", "-Wno-parentheses-equality",
-               "-Iruntime", "-o", output, "-x", "c", "--", source, (char *)NULL);
-        _exit(127);
-    }
-    int status;
-    while (waitpid(pid, &status, 0) < 0) {
-        if (errno != EINTR) return false;
-    }
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 static bool same_file(const char *a, const char *b) {
@@ -396,7 +378,7 @@ int main(int argc, char **argv) {
                             diag_push(&diags, DIAG_ERROR, (SrcLoc){c_path, 0, 0}, "E_CODEGEN", "Failed to write generated C file", NULL);
                             ok = false;
                         } else if (ok && (!emit_c_path || strcmp(out_bin, "a.out") != 0)) {
-                            if (!compile_c(c_path, out_bin)) {
+                            if (!z_host_compile_c(c_path, out_bin, argv[0])) {
                                 diag_push(&diags, DIAG_ERROR, (SrcLoc){c_path, 0, 0}, "E_CC", "C backend compilation failed", NULL);
                                 ok = false;
                             }

@@ -1,6 +1,7 @@
 import "composed.z"
 import "decorators.z"
 import "module_loader.z"
+import "token_stream.z"
 
 # Store function offsets after the token stream for fast signature lookup.
 def cd_index(source: slice[i64], tokens: mut slice[i64], count: i64) -> bool:
@@ -129,8 +130,8 @@ def cd_compile(output: i64, source: slice[i64], tokens: slice[i64], count: i64) 
     return True
 
 def composed_main() -> i64:
-    if arg_count() != 3:
-        print("usage: zbootstrap input.z output.c")
+    if arg_count() != 3 and arg_count() != 4:
+        print("usage: zbootstrap input.z output.c [output-bin]")
         return 1
     input: i64 = file_open(arg_at(1))
     if input < 0:
@@ -154,7 +155,7 @@ def composed_main() -> i64:
         valid = count > 0 and count < len(source)
     file_close(merged)
     if valid and count > 0 and count < len(source) and count <= len(tokens):
-        lex_bytes(source, count, tokens)
+        token_stream_lex_marks(source, count, tokens)
         valid = cd_mask_inline(source, tokens, count) and mask_pure_decorators(source, tokens, count) and cd_index(source, tokens, count)
     else:
         valid = False
@@ -169,6 +170,8 @@ def composed_main() -> i64:
     file_close(output)
     free_slice(tokens)
     free_slice(source)
+    if valid and arg_count() == 4:
+        valid = host_compile_c(arg_at(2), arg_at(3), arg_at(0))
     if valid:
         return 0
     return 1

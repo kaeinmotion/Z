@@ -1,3 +1,7 @@
 def main() -> i64:
     print(21 // 2)
+    low: i64 = 0
+    high: i64 = 999999999
+    midpoint: i64 = (low + high) // 2
+    print(midpoint)
     return 0

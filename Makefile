@@ -2,7 +2,7 @@ CC = clang
 CFLAGS = -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror -Wno-unused-parameter -Isrc
 TARGET = zc
 
-SRCS = src/main.c src/lexer.c src/parser.c src/typecheck.c src/prover.c src/codegen.c src/smt2.c
+SRCS = src/main.c src/lexer.c src/parser.c src/typecheck.c src/prover.c src/codegen.c src/smt2.c runtime/z_host.c
 OBJS = $(SRCS:.c=.o)
 
 all: $(TARGET)

@@ -12,6 +12,20 @@ if [ "$OUT" != "2 hello   " ]; then
     exit 1
 fi
 echo "PASS: valid_program_args"
+./zc tests/valid_host_compile_c.z -o tests/bin/host_compile_c --json > tests/bin/host_compile_c.json
+repo_root=$(cd "$(dirname "$0")/.." && pwd)
+host_source="$repo_root/tests/bin/native-host-source.c"
+host_output="$repo_root/tests/bin/native-host-program"
+host_compiler="$repo_root/zc"
+(cd /tmp && "$repo_root/tests/bin/host_compile_c" "$host_source" "$host_output" "$host_compiler")
+(cd /tmp && PATH="$repo_root:$PATH" "$repo_root/tests/bin/host_compile_c" "$host_source" "$host_output" zc)
+OUT=$("$host_output")
+if [ "$OUT" != "native host service passed" ]; then
+    echo "FAIL: host_compile_c output was '$OUT'"
+    exit 1
+fi
+echo "PASS: Z host_compile_c calls the native compiler service"
+
 ./zc tests/valid_binary_search.z -o tests/bin/bsearch --json > tests/bin/bsearch.json
 OUT=$(./tests/bin/bsearch)
 if [ "$OUT" != "42" ]; then

@@ -46,11 +46,13 @@ def typed_word(source: slice[i64], count: i64, pos: i64, code: i64) -> bool:
         return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 111 and scan_byte(source, count, pos + 6) == 112 and scan_byte(source, count, pos + 7) == 101 and scan_byte(source, count, pos + 8) == 110 and scan_byte(source, count, pos + 9) == 95 and scan_byte(source, count, pos + 10) == 105 and scan_byte(source, count, pos + 11) == 109 and scan_byte(source, count, pos + 12) == 112 and scan_byte(source, count, pos + 13) == 111 and scan_byte(source, count, pos + 14) == 114 and scan_byte(source, count, pos + 15) == 116
     if code == 15 and size == 15 and pos <= count - 15:
         return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 111 and scan_byte(source, count, pos + 6) == 112 and scan_byte(source, count, pos + 7) == 101 and scan_byte(source, count, pos + 8) == 110 and scan_byte(source, count, pos + 9) == 95 and scan_byte(source, count, pos + 10) == 99 and scan_byte(source, count, pos + 11) == 104 and scan_byte(source, count, pos + 12) == 105 and scan_byte(source, count, pos + 13) == 108 and scan_byte(source, count, pos + 14) == 100
+    if code == 16 and size == 14 and pos <= count - 14:
+        return scan_byte(source, count, pos + 0) == 104 and scan_byte(source, count, pos + 1) == 111 and scan_byte(source, count, pos + 2) == 115 and scan_byte(source, count, pos + 3) == 116 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 99 and scan_byte(source, count, pos + 6) == 111 and scan_byte(source, count, pos + 7) == 109 and scan_byte(source, count, pos + 8) == 112 and scan_byte(source, count, pos + 9) == 105 and scan_byte(source, count, pos + 10) == 108 and scan_byte(source, count, pos + 11) == 101 and scan_byte(source, count, pos + 12) == 95 and scan_byte(source, count, pos + 13) == 99
     return False
 
 @pure
 def typed_builtin(source: slice[i64], count: i64, pos: i64) -> i64:
-    for code in range(1, 16):
+    for code in range(1, 17):
         if typed_word(source, count, pos, code):
             return code
     return 0
@@ -71,6 +73,8 @@ def typed_builtin_result(code: i64) -> i64:
         return 2
     if code == 13 or code == 14 or code == 15:
         return 1
+    if code == 16:
+        return 2
     return 0
 
 @pure
@@ -107,6 +111,8 @@ def typed_builtin_arg(code: i64, index: i64) -> i64:
             return 4
         if index == 2 or index == 3:
             return 1
+    if code == 16 and (index == 0 or index == 1 or index == 2):
+        return 3
     return 0
 
 @pure
@@ -354,6 +360,8 @@ def typed_call(output: i64, source: slice[i64], tokens: slice[i64], count: i64, 
                 valid = file_write_str(output, "z_print_str")
             else:
                 valid = False
+        elif builtin == 16:
+            valid = file_write_str(output, "z_host_compile_c")
         else:
             end_name: i64 = name
             for i in range(0, count):

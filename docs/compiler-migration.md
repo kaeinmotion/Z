@@ -1,0 +1,52 @@
+# Compiler migration inventory
+
+This inventory records which compiler behavior still comes from the C seed and
+what the current Z bootstrap covers. A passing self-host check proves parity
+only for its fixture set; it does not establish full language or CLI parity.
+
+## Compiler components
+
+| Component | C implementation | Z implementation | Current evidence | Replacement gate |
+| --- | --- | --- | --- | --- |
+| Driver and imports | `src/main.c` | `bootstrap/driver.z`, `bootstrap/composed_driver.z`, `bootstrap/module_loader.z` | `make selfhost-check` checks generated C, stage agreement, selected positive fixtures, and all `tests/fail_*.z` rejection cases. The Z driver exposes source-to-C and optional native build, not the full seed CLI. | Match import resolution, output collision behavior, all CLI modes, diagnostics, and exit codes before removing the seed driver. |
+| Lexer | `src/lexer.c` | `bootstrap/token_stream.z`, `bootstrap/lexer.z` | `make test` runs C lexer oracle comparisons; `valid_bootstrap_token_stream` and comment fixtures cover Z scanning. | Compare token kinds, spans, errors, indentation, and limits over the full lexer corpus and mutation cases. |
+| Parser | `src/parser.c` | `bootstrap/parser.z`, `bootstrap/typed_scan.z`, `bootstrap/typed_lookahead.z` | `valid_bootstrap_parser` and the composed positive fixtures cover accepted subsets; compiler rejection suites cover selected malformed programs. | Differentially compare complete AST shape and parse diagnostics for every syntax fixture. |
+| Type checker | `src/typecheck.c` | `bootstrap/typecheck.z` and `bootstrap/typed_*.z` | Bootstrap typecheck fixtures and composed parity cover a restricted set of types, calls, structs, and control flow. | Match all types, builtins, purity rules, recursive calls, and diagnostic codes/messages across positive and negative fixtures. |
+| Prover | `src/prover.c` | `bootstrap/dbm.z`, `bootstrap/interval.z`, `bootstrap/scalar_verify.z`, `bootstrap/slice_program_verify.z`, `bootstrap/composed.z`, and related modules | Z bootstrap checks prove supported expressions, contracts, loops, termination, and ownership cases. The C seed remains the only full verifier; `make verify-san` checks runtime safety and deterministic output, not prover parity. | Compare proof obligations and accept/reject results for the full proof corpus, including arithmetic, loops, recursion, ownership, aliases, and contracts. No Z-only bootstrap until every emitted program is proved by the Z verifier. |
+| Code generator | `src/codegen.c` | `bootstrap/emitter.z`, `bootstrap/codegen.z`, `bootstrap/typed_calls.z`, `bootstrap/composed.z` | `make composed-check` and `make selfhost-check` compare generated program behavior on their listed fixtures and reject `tests/fail_*.z`. | Require byte-stable or semantically equivalent output and matching runtime behavior for the full accepted language, including structs, slices, and all builtins. |
+| SMT exporter | `src/smt2.c` | No complete Z counterpart found | `make verify-smt` validates the C seed exporter; bootstrap parity does not include SMT output. | Port to Z and compare normalized SMT-LIB for all emitted proof conditions before removing the C implementation. |
+| Diagnostics and JSON output | `src/main.c` | No full Z counterpart found | Seed JSON/human diagnostics are tested by existing CLI and hardening tests. The Z driver prints a small rejection message and does not emit proof certificates. | Match stable codes, source locations, counterexamples, hints, proof certificates, and JSON escaping. |
+
+## Native build boundary
+
+`runtime/z_host.c` is the current platform service for spawning Clang without a
+shell. Generated Z code and compiler stages can call `host_compile_c`; the
+service is not a replacement for the compiler front end or prover. The seed
+runtime in `runtime/z_rt.h` still supplies memory, I/O, argument, and generated
+program support. Those APIs need Z implementations or explicitly documented
+native interfaces before the C runtime can leave the bootstrap path.
+
+## Next migration order
+
+1. Finish feature and diagnostic parity fixtures for the parser and type
+   checker, then close each mismatch in the Z modules.
+2. Port the complete proof pipeline and proof-certificate/diagnostic output to
+   Z. Keep the seed available as a differential oracle until parity holds.
+3. Finish code-generation and SMT parity, then move the driver onto the Z
+   verifier and generator.
+4. Replace seed runtime dependencies with Z code and narrow native interfaces;
+   validate a clean bootstrap from Z sources.
+
+The current evidence does not satisfy the replacement gates above. This file
+is a migration map, not a claim that any C component has been replaced.
+
+## Current arithmetic parity checkpoint
+
+The Z expression checker now propagates bounded ranges through division and
+modulo by the literal `2`. The existing division fixture also exercises a
+computed midpoint at `999,999,999`, and both bootstrap parity scripts compare
+its output against the seed. `tests/fail_divzero_computed.z` checks that a
+computed divisor whose interval includes zero is rejected. The migration still
+has a relational gap: the seed proves `tests/valid_binary_search.z`, while the
+composed compiler rejects it because it cannot preserve the relationship
+between the midpoint and the loop bounds after assignment.
