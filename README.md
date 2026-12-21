@@ -2,7 +2,7 @@
 
 z is a statically typed, compiled language with built-in contract verification.
 
-## Write z
+## write z
 
 ```
 def main() -> i64:
@@ -16,7 +16,7 @@ def main() -> i64:
 z main.z -o main --json && ./main
 ```
 
-## Architecture
+## architecture
 
 ```mermaid
 flowchart LR
@@ -25,9 +25,7 @@ flowchart LR
     proof -->|Rejected| errors[Diagnostics]
 ```
 
-## Benchmarks
-
-[Median runtime in ms](benchmarks/apps/README.md) · 7 runs · Apple M1
+## bnchmarks
 
 | Workload | z (zc) | z (zbootstrap) | C | Rust |
 | --- | ---: | ---: | ---: | ---: |
