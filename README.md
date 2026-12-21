@@ -1,10 +1,10 @@
 # z
 
-z is a Python-like language that verifies contracts at compile time.
+z is a statically typed, compiled language with built-in contract verification.
 
 ## Write z
 
-```python
+```
 def main() -> i64:
     answer: i64 = 6 * 7
     assert answer == 42
