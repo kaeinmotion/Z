@@ -31,19 +31,20 @@ bins in every implementation.
 
 ## Recorded run
 
-Recorded 2026-12-22 on Apple M1, macOS 15.1, Apple Clang 16.0.0 and Rust
-1.100.1. The command was `python3 benchmarks/apps/compare.py --runs 7
---output benchmarks/apps/results-macos-arm64.json`; raw samples and build times
-are in [results-macos-arm64.json](results-macos-arm64.json).
+On 2026-12-22, the benchmark ran at [`726dbef`](https://github.com/kaeinmotion/Z/commit/726dbef34a07af42dbac2ba91bf57afcce59e512)
+on an Apple M1 with macOS 15.1, Apple Clang 16.0.0 and Rust 1.100.1.
+The [run data](results-macos-arm64.json) includes all 84 timed samples,
+build times, compiler flags and tool versions.
 
 | Application | z seed | z self-host | C | Rust |
 | --- | ---: | ---: | ---: | ---: |
-| Prime count | 78.30 ms | 77.95 ms | 78.27 ms | 78.40 ms |
-| Histogram | 4.93 ms | 5.18 ms | 4.86 ms | 4.97 ms |
-| Grid path | 13.33 ms | 13.29 ms | 13.36 ms | 13.42 ms |
+| Prime count | 228.22 ms | 242.02 ms | 224.01 ms | 183.14 ms |
+| Histogram | 13.98 ms | 16.10 ms | 15.91 ms | 15.27 ms |
+| Grid path | 39.04 ms | 37.42 ms | 47.00 ms | 39.38 ms |
 
-These are medians from one machine. Small differences can reflect scheduling,
-compiler choices and process overhead.
+Timings varied substantially on this machine. For example, the seven z seed
+prime-count runs ranged from 127.74 to 355.51 ms. Treat the medians as a
+snapshot of this run. The sample spread makes language rankings unreliable.
 
 ## Agent authoring observation
 

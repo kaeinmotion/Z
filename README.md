@@ -25,10 +25,10 @@ flowchart LR
     proof -->|Rejected| errors[Diagnostics]
 ```
 
-## bnchmarks
+## benchmarks
 
-| Workload | z (zc) | z (zbootstrap) | C | Rust |
+| [Median runtime (ms)](benchmarks/apps/README.md#recorded-run) | z (zc) | z (zbootstrap) | C | Rust |
 | --- | ---: | ---: | ---: | ---: |
-| Prime count | 78.30 | 77.95 | 78.27 | 78.40 |
-| Histogram | 4.93 | 5.18 | 4.86 | 4.97 |
-| Grid path | 13.33 | 13.29 | 13.36 | 13.42 |
+| Prime count | 228.22 | 242.02 | 224.01 | 183.14 |
+| Histogram | 13.98 | 16.10 | 15.91 | 15.27 |
+| Grid path | 39.04 | 37.42 | 47.00 | 39.38 |
