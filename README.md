@@ -1,5 +1,15 @@
 # z
 
+## install z
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kaeinmotion/Z/main/tools/install.sh | sh
+```
+
+Open a new terminal to use `z`. Building executables requires Clang.
+
+## what is z?
+
 z is a statically typed, compiled language with built-in contract verification.
 
 ## write z
