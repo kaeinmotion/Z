@@ -65,7 +65,7 @@ def record_statement(source: slice[i64], tokens: slice[i64], count: i64, first: 
     kind: i64 = statement_keyword(source, count, first)
     if kind == 0:
         kind = 17
-        for cursor in range(0, count):
+        for cursor in range(first, last):
             if cursor > first and cursor < last and tokens[cursor] == 3:
                 if source[cursor] == 58:
                     kind = 15

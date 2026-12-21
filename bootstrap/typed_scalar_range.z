@@ -3,6 +3,7 @@ import "typed_range.z"
 # Scalar-bounded loops over multiple slices. Contracts establish 0 <= n <=
 # len(s) for each indexed slice. Parameter bindings and the induction variable
 # are immutable throughout this subset. Slice accesses use only that index.
+@pure
 def scalar_range_requires(source: slice[i64], count: i64, pos: i64) -> bool:
     if count < 0 or count > 1000000 or count > len(source):
         return False
@@ -12,6 +13,7 @@ def scalar_range_requires(source: slice[i64], count: i64, pos: i64) -> bool:
         return False
     return scan_byte(source, count, pos) == 114 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 113 and scan_byte(source, count, pos + 3) == 117 and scan_byte(source, count, pos + 4) == 105 and scan_byte(source, count, pos + 5) == 114 and scan_byte(source, count, pos + 6) == 101 and scan_byte(source, count, pos + 7) == 115
 
+@pure
 def scalar_range_punct(source: slice[i64], count: i64, positions: slice[i64], index: i64, byte: i64) -> bool:
     return scan_byte(source, count, typed_position(positions, index)) == byte
 
@@ -61,7 +63,7 @@ def scalar_range_clause(output: i64, source: slice[i64], tokens: slice[i64], cou
         return False
     slice_ir_set(relations, target, scalar + 1)
     if output >= 0:
-        return file_write_str(output, "if (") and typed_emit_atom(output, source, tokens, count, typed_position(positions, scalar_pos), 1) and file_write_str(output, " > ") and range_emit_len(output, source, tokens, count, typed_position(positions, slice_pos)) and file_write_str(output, ") abort(); ")
+        return file_write_str(output, "if (") and typed_emit_atom(output, source, tokens, count, typed_position(positions, scalar_pos), 1) and file_write_str(output, " > ") and range_emit_length(output, source, tokens, count, typed_position(positions, slice_pos)) and file_write_str(output, ") abort(); ")
     return True
 
 # Check a scalar value (one atom or a slice indexed by the current induction
@@ -83,6 +85,7 @@ def scalar_range_value(output: i64, source: slice[i64], tokens: slice[i64], coun
         return False
     return range_emit_index(output, source, tokens, count, typed_position(positions, first), typed_position(positions, first + 2))
 
+@pure
 def scalar_range_logic(source: slice[i64], count: i64, pos: i64) -> i64:
     if count < 0 or count > len(source) or pos < 0 or pos >= count:
         return 0
@@ -163,6 +166,7 @@ def scalar_range_operand(output: i64, source: slice[i64], tokens: slice[i64], co
         return 1
     return 0
 
+@pure
 def scalar_range_compare(source: slice[i64], count: i64, positions: slice[i64], first: i64, size: i64) -> i64:
     if size < 1 or first < 0 or first > 32:
         return 0
@@ -526,7 +530,7 @@ def scalar_range_pass(output: i64, source: slice[i64], tokens: slice[i64], count
                 if slot >= 0 and slot < len(header) - 3:
                     kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
                     if kind == 4 or kind == 5:
-                        valid = file_write_str(output, "if (") and range_emit_len(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
+                        valid = file_write_str(output, "if (") and range_emit_length(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
                 else:
                     valid = False
     if valid:

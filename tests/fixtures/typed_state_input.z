@@ -1,0 +1,10 @@
+def scan_state(source: slice[i64], count: i64, pos: i64) -> i64:
+    requires count >= 0 and count <= len(source)
+    if pos < 0 or pos >= count:
+        return -1
+    for i in range(0, count):
+        if i >= pos and i < count:
+            state: i64 = 1
+            if source[i] == state:
+                return i + 1
+    return -1

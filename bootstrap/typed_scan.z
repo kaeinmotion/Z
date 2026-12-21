@@ -14,12 +14,15 @@ def scan_matrix_copy(destination: mut slice[i64], source: slice[i64], size: i64)
     return True
 
 def scan_matrix_save(storage: mut slice[i64], frame: i64, matrix: slice[i64], size: i64) -> bool:
-    if size < 1 or size > 32 or frame < 0 or frame >= 16:
+    if size < 1 or size > 48 or frame < 0 or frame >= 16:
         return False
-    if len(matrix) < size * size:
+    stride: i64 = size * size
+    if stride < 1 or stride > 2304 or len(matrix) < stride:
         return False
-    base: i64 = frame * size * size
-    if base < 0 or base > len(storage) - size * size:
+    base: i64 = frame * stride
+    if base < 0 or base > 34560:
+        return False
+    if base + stride > len(storage):
         return False
     for i in range(0, size):
         for j in range(0, size):
@@ -27,12 +30,15 @@ def scan_matrix_save(storage: mut slice[i64], frame: i64, matrix: slice[i64], si
     return True
 
 def scan_matrix_load(matrix: mut slice[i64], storage: slice[i64], frame: i64, size: i64) -> bool:
-    if size < 1 or size > 32 or frame < 0 or frame >= 16:
+    if size < 1 or size > 48 or frame < 0 or frame >= 16:
         return False
-    if len(matrix) < size * size:
+    stride: i64 = size * size
+    if stride < 1 or stride > 2304 or len(matrix) < stride:
         return False
-    base: i64 = frame * size * size
-    if base < 0 or base > len(storage) - size * size:
+    base: i64 = frame * stride
+    if base < 0 or base > 34560:
+        return False
+    if base + stride > len(storage):
         return False
     for i in range(0, size):
         for j in range(0, size):
@@ -81,7 +87,7 @@ def scan_emit_scalar(output: i64, source: slice[i64], tokens: slice[i64], count:
     if first < 0 or first > 64 or width < 1 or width > 6:
         return False
     if range_word(source, count, typed_position(positions, first), 2) and width >= 4:
-        if not range_emit_len(output, source, tokens, count, typed_position(positions, first + 2)):
+        if not range_emit_length(output, source, tokens, count, typed_position(positions, first + 2)):
             return False
         if width == 4:
             return True
@@ -312,7 +318,7 @@ def scan_expr_scalar(output: i64, source: slice[i64], tokens: slice[i64], count:
         valid: bool = fact_base(source, tokens, count, positions, first, 4, symbols, types, ids, temporary)
         free_slice(temporary)
         if valid and output >= 0:
-            valid = range_emit_len(output, source, tokens, count, typed_position(positions, first + 2)) and file_write_str(output, " / ") and typed_emit_atom(output, source, tokens, count, typed_position(positions, first + 5), 1)
+            valid = range_emit_length(output, source, tokens, count, typed_position(positions, first + 2)) and file_write_str(output, " / ") and typed_emit_atom(output, source, tokens, count, typed_position(positions, first + 5), 1)
         return valid
     if width == 4 or width == 6:
         if scalar_range_punct(source, count, positions, first + 1, 91):
@@ -451,11 +457,12 @@ def scan_assume_reachable(source: slice[i64], tokens: slice[i64], count: i64, po
 def scan_merge(matrix: mut slice[i64], storage: slice[i64], frame: i64, size: i64, scratch: mut slice[i64]) -> bool:
     if not scan_matrix_load(scratch, storage, frame, size):
         return False
-    previous: mut slice[i64] = alloc_i64(1024)
+    previous: mut slice[i64] = alloc_i64(2304)
     valid: bool = scan_matrix_copy(previous, matrix, size) and dbm_join(matrix, previous, scratch, size)
     free_slice(previous)
     return valid
 
+@pure
 def scan_frame_get(frames: slice[i64], frame: i64, field: i64) -> i64:
     if frame < 0 or frame >= 16 or field < 0 or field >= 8:
         return -1
@@ -485,7 +492,7 @@ def scan_frame_accumulate(frames: mut slice[i64], depth: i64, reachable: bool, m
     if scan_frame_get(frames, depth, 4) == 1:
         if not scan_matrix_load(scratch, exits, depth, size):
             return False
-        previous: mut slice[i64] = alloc_i64(1024)
+        previous: mut slice[i64] = alloc_i64(2304)
         valid: bool = dbm_join(previous, matrix, scratch, size) and scan_matrix_save(exits, depth, previous, size)
         free_slice(previous)
         if not valid:
@@ -496,7 +503,7 @@ def scan_frame_accumulate(frames: mut slice[i64], depth: i64, reachable: bool, m
     return scan_frame_set(frames, depth, 4, 1)
 
 def scan_assume_path(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], size: i64, truth: bool) -> bool:
-    previous: mut slice[i64] = alloc_i64(1024)
+    previous: mut slice[i64] = alloc_i64(2304)
     if not scan_matrix_copy(previous, matrix, size):
         free_slice(previous)
         return False
@@ -520,7 +527,7 @@ def scan_condition_assume(source: slice[i64], tokens: slice[i64], count: i64, po
 def scan_open_condition(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], remaining: mut slice[i64], frames: mut slice[i64], depth: i64, size: i64, reachable: bool) -> bool:
     if depth < 0 or depth >= 16:
         return False
-    scratch: mut slice[i64] = alloc_i64(1024)
+    scratch: mut slice[i64] = alloc_i64(2304)
     if not scan_matrix_copy(scratch, matrix, size):
         free_slice(scratch)
         return False
@@ -664,9 +671,9 @@ def scan_compile_body(output: i64, source: slice[i64], tokens: slice[i64], count
     records: mut slice[i64] = alloc_i64(512)
     positions: mut slice[i64] = alloc_i64(64)
     frames: mut slice[i64] = alloc_i64(128)
-    remaining: mut slice[i64] = alloc_i64(16384)
-    exits: mut slice[i64] = alloc_i64(16384)
-    scratch: mut slice[i64] = alloc_i64(1024)
+    remaining: mut slice[i64] = alloc_i64(36864)
+    exits: mut slice[i64] = alloc_i64(36864)
+    scratch: mut slice[i64] = alloc_i64(2304)
     rows: i64 = scan_statements(source, tokens, count, body, until, records)
     valid: bool = rows > 0 and rows <= 128
     depth: i64 = 0
@@ -846,7 +853,7 @@ def scan_compile_pass(output: i64, source: slice[i64], tokens: slice[i64], count
                 if slot >= 0 and slot < len(header) - 3:
                     kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
                     if kind == 4 or kind == 5:
-                        valid = file_write_str(output, "if (") and range_emit_len(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
+                        valid = file_write_str(output, "if (") and range_emit_length(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
                 else:
                     valid = False
     if valid:

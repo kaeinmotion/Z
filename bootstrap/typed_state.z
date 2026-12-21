@@ -32,7 +32,7 @@ def state_operand(output: i64, source: slice[i64], tokens: slice[i64], count: i6
         kind: i64 = range_kind(target, types)
         if target < 0 or (kind != 4 and kind != 5):
             return False
-        return range_emit_len(output, source, tokens, count, typed_position(positions, first + 2))
+        return range_emit_length(output, source, tokens, count, typed_position(positions, first + 2))
     return lookahead_operand(output, source, tokens, count, positions, first, size, symbols, types, relations, index, bound, function_start)
 
 def state_term(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, size: i64, symbols: slice[i64], types: slice[i64], relations: slice[i64], index: i64, bound: i64, function_start: i64, in_loop: bool) -> bool:
@@ -287,7 +287,7 @@ def typed_state_pass(output: i64, source: slice[i64], tokens: slice[i64], count:
                 if slot >= 0 and slot < len(header) - 3:
                     kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
                     if kind == 4 or kind == 5:
-                        valid = file_write_str(output, "if (") and range_emit_len(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
+                        valid = file_write_str(output, "if (") and range_emit_length(output, source, tokens, count, header[slot]) and file_write_str(output, " < 0) abort(); ")
                 else:
                     valid = False
     if valid:

@@ -7,38 +7,13 @@ import "locals.z"
 def scalar_boolean_word(source: slice[i64], count: i64, pos: i64) -> i64:
     if count < 0 or count > len(source) or pos < 0 or pos >= count:
         return 0
-    state: i64 = 0
-    for i in range(0, count):
-        if i >= pos and i < count and i >= 0 and i < len(source):
-            if state == 0:
-                if source[i] == 84:
-                    state = 1
-                elif source[i] == 70:
-                    state = 6
-                else:
-                    return 0
-            elif state == 1 and source[i] == 114:
-                state = 2
-            elif state == 2 and source[i] == 117:
-                state = 3
-            elif state == 3 and source[i] == 101:
-                state = 4
-                break
-            elif state == 6 and source[i] == 97:
-                state = 7
-            elif state == 7 and source[i] == 108:
-                state = 8
-            elif state == 8 and source[i] == 115:
-                state = 9
-            elif state == 9 and source[i] == 101:
-                state = 10
-                break
-            else:
-                return 0
-    if state == 4 and token_length(source, count, pos) == 4:
-        return 1
-    if state == 10 and token_length(source, count, pos) == 5:
-        return 2
+    size: i64 = token_length(source, count, pos)
+    if size == 4 and pos <= count - 4:
+        if source[pos] == 84 and source[pos + 1] == 114 and source[pos + 2] == 117 and source[pos + 3] == 101:
+            return 1
+    if size == 5 and pos <= count - 5:
+        if source[pos] == 70 and source[pos + 1] == 97 and source[pos + 2] == 108 and source[pos + 3] == 115 and source[pos + 4] == 101:
+            return 2
     return 0
 
 # C and z give not different precedence. Require a grouped operand and

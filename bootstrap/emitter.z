@@ -1,6 +1,7 @@
 import "lexer.z"
 import "expression.z"
 
+@pure
 def expression_word_end(source: slice[i64], count: i64, pos: i64) -> i64:
     if count < 0 or count > len(source) or pos < 0 or pos >= count:
         return -1
@@ -30,7 +31,7 @@ def write_expression(output: i64, source: slice[i64], tokens: slice[i64], count:
     number_end: i64 = -1
     previous_slash: bool = False
     skip_until: i64 = 0
-    for cursor in range(0, count):
+    for cursor in range(start, end):
         if cursor >= 0 and cursor < len(source) and cursor < len(tokens) and cursor >= start and cursor < end and cursor >= skip_until:
             byte: i64 = source[cursor]
             if cursor == number_end:

@@ -6,6 +6,12 @@ import "scalar_body.z"
 
 # Types use 1 i64, 2 bool, 3 str, 4 slice[i64], 5 mut slice[i64], 6 void.
 @pure
+def scan_byte(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 0 or count > len(source) or pos < 0 or pos >= count:
+        return -1
+    return source[pos]
+
+@pure
 def typed_word(source: slice[i64], count: i64, pos: i64, code: i64) -> bool:
     if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
         return False
@@ -30,17 +36,21 @@ def typed_word(source: slice[i64], count: i64, pos: i64, code: i64) -> bool:
         return scan_byte(source, count, pos + 0) == 97 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 103 and scan_byte(source, count, pos + 3) == 95 and scan_byte(source, count, pos + 4) == 97 and scan_byte(source, count, pos + 5) == 116
     if code == 10 and size == 6 and pos <= count - 6:
         return scan_byte(source, count, pos + 0) == 116 and scan_byte(source, count, pos + 1) == 111 and scan_byte(source, count, pos + 2) == 95 and scan_byte(source, count, pos + 3) == 102 and scan_byte(source, count, pos + 4) == 54 and scan_byte(source, count, pos + 5) == 52
+    if code == 11 and size == 11 and pos <= count - 11:
+        return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 114 and scan_byte(source, count, pos + 6) == 101 and scan_byte(source, count, pos + 7) == 119 and scan_byte(source, count, pos + 8) == 105 and scan_byte(source, count, pos + 9) == 110 and scan_byte(source, count, pos + 10) == 100
+    if code == 12 and size == 9 and pos <= count - 9:
+        return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 115 and scan_byte(source, count, pos + 6) == 97 and scan_byte(source, count, pos + 7) == 109 and scan_byte(source, count, pos + 8) == 101
+    if code == 13 and size == 9 and pos <= count - 9:
+        return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 116 and scan_byte(source, count, pos + 6) == 101 and scan_byte(source, count, pos + 7) == 109 and scan_byte(source, count, pos + 8) == 112
+    if code == 14 and size == 16 and pos <= count - 16:
+        return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 111 and scan_byte(source, count, pos + 6) == 112 and scan_byte(source, count, pos + 7) == 101 and scan_byte(source, count, pos + 8) == 110 and scan_byte(source, count, pos + 9) == 95 and scan_byte(source, count, pos + 10) == 105 and scan_byte(source, count, pos + 11) == 109 and scan_byte(source, count, pos + 12) == 112 and scan_byte(source, count, pos + 13) == 111 and scan_byte(source, count, pos + 14) == 114 and scan_byte(source, count, pos + 15) == 116
+    if code == 15 and size == 15 and pos <= count - 15:
+        return scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 111 and scan_byte(source, count, pos + 6) == 112 and scan_byte(source, count, pos + 7) == 101 and scan_byte(source, count, pos + 8) == 110 and scan_byte(source, count, pos + 9) == 95 and scan_byte(source, count, pos + 10) == 99 and scan_byte(source, count, pos + 11) == 104 and scan_byte(source, count, pos + 12) == 105 and scan_byte(source, count, pos + 13) == 108 and scan_byte(source, count, pos + 14) == 100
     return False
 
 @pure
-def scan_byte(source: slice[i64], count: i64, pos: i64) -> i64:
-    if count < 0 or count > len(source) or pos < 0 or pos >= count:
-        return -1
-    return source[pos]
-
-@pure
 def typed_builtin(source: slice[i64], count: i64, pos: i64) -> i64:
-    for code in range(1, 11):
+    for code in range(1, 16):
         if typed_word(source, count, pos, code):
             return code
     return 0
@@ -57,6 +67,10 @@ def typed_builtin_result(code: i64) -> i64:
         return 3
     if code == 10:
         return 7
+    if code == 11 or code == 12:
+        return 2
+    if code == 13 or code == 14 or code == 15:
+        return 1
     return 0
 
 @pure
@@ -80,6 +94,19 @@ def typed_builtin_arg(code: i64, index: i64) -> i64:
         return 1
     if code == 10 and index == 0:
         return 1
+    if code == 11 and index == 0:
+        return 1
+    if code == 12 and (index == 0 or index == 1):
+        return 1
+    if code == 14 or code == 15:
+        if index == 0:
+            if code == 14:
+                return 3
+            return 1
+        if index == 1:
+            return 4
+        if index == 2 or index == 3:
+            return 1
     return 0
 
 @pure
@@ -100,7 +127,7 @@ def typed_signature_kind(source: slice[i64], count: i64, first: i64, last: i64) 
     if word == 0:
         return ts_nominal(source, count, first)
     if word == 5 or word == 8:
-        for i in range(0, count):
+        for i in range(first, last):
             if i > first and i < last and (scan_byte(source, count, i) == 105 or scan_byte(source, count, i) == 102):
                 element: i64 = signature_word(source, count, i)
                 if element == 1:
@@ -113,20 +140,32 @@ def typed_signature_kind(source: slice[i64], count: i64, first: i64, last: i64) 
                     return 8
     return 0
 
-# A quoted argument is restricted to a single line of unescaped ASCII.
+# Preserve C-compatible escapes in a single-line ASCII string. Reject
+# trigraphs and unsupported escapes so emitted literals remain unambiguous.
+@pure
 def typed_string_end(source: slice[i64], count: i64, pos: i64) -> i64:
-    if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+    if count < 1 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
         return -1
-    for i in range(0, count):
+    if scan_byte(source, count, pos) != 34:
+        return -1
+    escaped: bool = False
+    for i in range(pos, count):
         if i > pos:
             b: i64 = scan_byte(source, count, i)
-            if b == 34:
+            if escaped:
+                if b != 34 and b != 92 and b != 110 and b != 114 and b != 116 and b != 97 and b != 98 and b != 102 and b != 118:
+                    return -1
+                escaped = False
+            elif b == 34:
                 return i + 1
-            if b < 32 or b > 126 or b == 92 or b == 63:
+            elif b == 92:
+                escaped = True
+            elif b < 32 or b > 126 or b == 63:
                 return -1
     return -1
 
 # Reject names that collide with the C slice ABI or runtime namespace.
+@pure
 def typed_binding_safe(source: slice[i64], count: i64, pos: i64) -> bool:
     if count < 1 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
         return False
@@ -134,31 +173,40 @@ def typed_binding_safe(source: slice[i64], count: i64, pos: i64) -> bool:
         return False
     if pos >= 0 and pos < 1000000:
         end: i64 = token_end(source, count, pos)
+        if end < 0 or end > count:
+            return False
         if end >= 4:
             if scan_byte(source, count, end - 4) == 95 and scan_byte(source, count, end - 3) == 112 and scan_byte(source, count, end - 2) == 116 and scan_byte(source, count, end - 1) == 114:
                 return False
             if scan_byte(source, count, end - 4) == 95 and scan_byte(source, count, end - 3) == 108 and scan_byte(source, count, end - 2) == 101 and scan_byte(source, count, end - 1) == 110:
                 return False
-        if end - pos >= 5 and scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95:
-            return False
-        if end - pos >= 6 and scan_byte(source, count, pos + 0) == 112 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 105 and scan_byte(source, count, pos + 3) == 110 and scan_byte(source, count, pos + 4) == 116 and scan_byte(source, count, pos + 5) == 95:
-            return False
-        if end - pos >= 4 and scan_byte(source, count, pos + 0) == 97 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 103 and scan_byte(source, count, pos + 3) == 95:
-            return False
-        if end - pos >= 6 and scan_byte(source, count, pos + 0) == 97 and scan_byte(source, count, pos + 1) == 108 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 111 and scan_byte(source, count, pos + 4) == 99 and scan_byte(source, count, pos + 5) == 95:
-            return False
-        if end - pos >= 4 and scan_byte(source, count, pos + 0) == 115 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 116 and scan_byte(source, count, pos + 3) == 95:
-            return False
+        if end - pos >= 5 and scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 105:
+            if scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95:
+                return False
+        if end - pos >= 6 and scan_byte(source, count, pos + 0) == 112 and scan_byte(source, count, pos + 1) == 114:
+            if scan_byte(source, count, pos + 2) == 105 and scan_byte(source, count, pos + 3) == 110 and scan_byte(source, count, pos + 4) == 116 and scan_byte(source, count, pos + 5) == 95:
+                return False
+        if end - pos >= 4 and scan_byte(source, count, pos + 0) == 97 and scan_byte(source, count, pos + 1) == 114:
+            if scan_byte(source, count, pos + 2) == 103 and scan_byte(source, count, pos + 3) == 95:
+                return False
+        if end - pos >= 6 and scan_byte(source, count, pos + 0) == 97 and scan_byte(source, count, pos + 1) == 108:
+            if scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 111 and scan_byte(source, count, pos + 4) == 99 and scan_byte(source, count, pos + 5) == 95:
+                return False
+        if end - pos >= 4 and scan_byte(source, count, pos + 0) == 115 and scan_byte(source, count, pos + 1) == 101:
+            if scan_byte(source, count, pos + 2) == 116 and scan_byte(source, count, pos + 3) == 95:
+                return False
         if end - pos == 12:
             if scan_byte(source, count, pos + 0) == 112 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 111 and scan_byte(source, count, pos + 3) == 99 and scan_byte(source, count, pos + 4) == 101 and scan_byte(source, count, pos + 5) == 115 and scan_byte(source, count, pos + 6) == 115 and scan_byte(source, count, pos + 7) == 95 and scan_byte(source, count, pos + 8) == 97 and scan_byte(source, count, pos + 9) == 114 and scan_byte(source, count, pos + 10) == 103:
                 if scan_byte(source, count, pos + 11) == 99 or scan_byte(source, count, pos + 11) == 118:
                     return False
-        if end - pos >= 5 and scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 101 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95:
-            return False
+        if end - pos >= 5 and scan_byte(source, count, pos + 0) == 102 and scan_byte(source, count, pos + 1) == 114:
+            if scan_byte(source, count, pos + 2) == 101 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95:
+                return False
         if end - pos == 3 and scan_byte(source, count, pos + 0) == 108 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 110:
             return False
-        if end - pos >= 6 and scan_byte(source, count, pos + 0) == 116 and scan_byte(source, count, pos + 1) == 111 and scan_byte(source, count, pos + 2) == 95 and scan_byte(source, count, pos + 3) == 102 and scan_byte(source, count, pos + 4) == 54 and scan_byte(source, count, pos + 5) == 52:
-            return False
+        if end - pos >= 6 and scan_byte(source, count, pos + 0) == 116 and scan_byte(source, count, pos + 1) == 111:
+            if scan_byte(source, count, pos + 2) == 95 and scan_byte(source, count, pos + 3) == 102 and scan_byte(source, count, pos + 4) == 54 and scan_byte(source, count, pos + 5) == 52:
+                return False
     return True
 
 def typed_atom_kind(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, symbols: slice[i64], types: slice[i64]) -> i64:
@@ -194,8 +242,8 @@ def typed_emit_atom(output: i64, source: slice[i64], tokens: slice[i64], count: 
         end: i64 = typed_string_end(source, count, pos)
         if end <= pos:
             return False
-        for i in range(0, count):
-            if i >= pos and i < end:
+        for i in range(pos, end):
+            if i >= 0 and i < count and i < len(source):
                 if not file_write_byte(output, source[i]):
                     return False
         return True
@@ -204,15 +252,12 @@ def typed_emit_atom(output: i64, source: slice[i64], tokens: slice[i64], count: 
         if word == 1:
             return file_write_str(output, "true")
         return file_write_str(output, "false")
-    end: i64 = pos
-    for i in range(0, count):
-        if i == pos and i >= 0 and i < count:
-            end = token_end(source, count, i)
+    end: i64 = token_end(source, count, pos)
     if end <= pos:
         return False
     if not write_expression(output, source, tokens, count, pos, end):
         return False
-    if kind == 4 or kind == 5:
+    if kind == 4 or kind == 5 or kind == 8 or kind == 9:
         if not file_write_str(output, "_ptr, "):
             return False
         if not write_expression(output, source, tokens, count, pos, end):
@@ -234,6 +279,7 @@ def typed_decreases(source: slice[i64], count: i64, pos: i64) -> bool:
         return token_length(source, count, pos) == 9 and scan_byte(source, count, pos) == 100 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 99 and scan_byte(source, count, pos + 3) == 114 and scan_byte(source, count, pos + 4) == 101 and scan_byte(source, count, pos + 5) == 97 and scan_byte(source, count, pos + 6) == 115 and scan_byte(source, count, pos + 7) == 101 and scan_byte(source, count, pos + 8) == 115
     return False
 
+@pure
 def typed_def(source: slice[i64], count: i64, pos: i64) -> bool:
     if count < 3 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
         return False

@@ -2,6 +2,51 @@ import "composed.z"
 import "decorators.z"
 import "module_loader.z"
 
+# Store function offsets after the token stream for fast signature lookup.
+def cd_index(source: slice[i64], tokens: mut slice[i64], count: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    if len(tokens) - count < 1025:
+        return False
+    used: i64 = 0
+    for i in range(0, count):
+        if i >= 0 and i < count and i < len(tokens) and i < len(source):
+            if tokens[i] == 1 and (i == 0 or scan_byte(source, count, i - 1) == 10) and typed_def(source, count, i):
+                if used < 0 or used >= 1024:
+                    return False
+                used += 1
+                slice_ir_set(tokens, count + used, i)
+    if used < 0 or used > 1024:
+        return False
+    slice_ir_set(tokens, count, used + 1)
+    return True
+
+# Inline is an optimization hint. Remove it from the token stream only when
+# it decorates a function, leaving purity processing to the normal pass.
+def cd_mask_inline(source: slice[i64], tokens: mut slice[i64], count: i64) -> bool:
+    if count < 0 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    for i in range(0, count):
+        if i <= count - 8 and i >= 0 and i < len(source) and i < len(tokens):
+            if (i == 0 or scan_byte(source, count, i - 1) == 10) and tokens[i] == 3 and source[i] == 64:
+                if scan_byte(source, count, i + 1) == 105 and scan_byte(source, count, i + 2) == 110 and scan_byte(source, count, i + 3) == 108 and scan_byte(source, count, i + 4) == 105 and scan_byte(source, count, i + 5) == 110 and scan_byte(source, count, i + 6) == 101:
+                    if scan_byte(source, count, i + 7) != 10:
+                        return False
+                    for j in range(0, 7):
+                        if j >= 0 and j < 7 and i >= 0 and i < 1000000:
+                            index: i64 = i + j
+                            if index >= 0 and index < count and index < len(tokens):
+                                tokens[index] = 0
+    for i in range(0, count):
+        if i <= count - 8 and i >= 0 and i < len(source):
+            if (i == 0 or scan_byte(source, count, i - 1) == 10) and source[i] == 64:
+                if scan_byte(source, count, i + 1) == 105 and scan_byte(source, count, i + 2) == 110 and scan_byte(source, count, i + 3) == 108 and scan_byte(source, count, i + 4) == 105 and scan_byte(source, count, i + 5) == 110 and scan_byte(source, count, i + 6) == 101 and scan_byte(source, count, i + 7) == 10:
+                    next: i64 = scalar_next(tokens, count, i + 8)
+                    if next < 0 or (scan_byte(source, count, next) != 64 and not typed_def(source, count, next)):
+                        return False
+    return True
+
+@pure
 def cd_next(source: slice[i64], tokens: slice[i64], count: i64, start: i64) -> i64:
     if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or start < 0 or start >= count:
         return count
@@ -102,15 +147,17 @@ def composed_main() -> i64:
         valid = flatten_modules_protected(arg_at(1), merged, existing)
     file_close(existing)
     source: mut slice[i64] = alloc_i64(1000000)
-    tokens: mut slice[i64] = alloc_i64(1000000)
+    tokens: mut slice[i64] = alloc_i64(1001025)
     count: i64 = 0
     if valid:
         count = read_module(merged, source)
         valid = count > 0 and count < len(source)
     file_close(merged)
-    if valid:
+    if valid and count > 0 and count < len(source) and count <= len(tokens):
         lex_bytes(source, count, tokens)
-        valid = mask_pure_decorators(source, tokens, count)
+        valid = cd_mask_inline(source, tokens, count) and mask_pure_decorators(source, tokens, count) and cd_index(source, tokens, count)
+    else:
+        valid = False
     if valid:
         valid = cd_compile(-1, source, tokens, count)
     output: i64 = -1

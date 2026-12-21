@@ -36,6 +36,7 @@ def signature_word(source: slice[i64], count: i64, pos: i64) -> i64:
     return 0
 
 # Return the exclusive end of a type, or -1. Slice elements are scalar.
+@pure
 def signature_type_end(source: slice[i64], tokens: slice[i64], count: i64, pos: i64) -> i64:
     requires count >= 0 and count <= len(source) and count <= len(tokens)
     if pos < 0 or pos >= count:

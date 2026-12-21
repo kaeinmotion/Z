@@ -49,7 +49,7 @@ def dbm_close(matrix: mut slice[i64], size: i64) -> bool:
                 b: i64 = dbm_get(matrix, size, k, j)
                 if a < -999999999 or a > 1000000000 or b < -999999999 or b > 1000000000:
                     return False
-                if a < 1000000000 and b < 1000000000:
+                if a <= 999999999 and b <= 999999999:
                     sum: i64 = a + b
                     if sum < -999999999:
                         sum = -999999999
@@ -63,15 +63,50 @@ def dbm_close(matrix: mut slice[i64], size: i64) -> bool:
             return False
     return True
 
+@pure
+def dbm_add_bound(a: i64, b: i64) -> i64:
+    if a < -999999999 or a > 999999999 or b < -999999999 or b > 999999999:
+        return 1000000000
+    total: i64 = a + b
+    if total < -999999999:
+        return -999999999
+    if total >= 1000000000:
+        return 1000000000
+    return total
+
 def dbm_assume(matrix: mut slice[i64], size: i64, row: i64, col: i64, bound: i64) -> bool:
+    if size < 1 or size > 64:
+        return False
     if bound < -999999999 or bound >= 1000000000:
         return False
     index: i64 = dbm_index(size, row, col)
     if index < 0 or index >= len(matrix):
         return False
-    if bound < matrix[index]:
-        matrix[index] = bound
-    return dbm_close(matrix, size)
+    if len(matrix) < size * size:
+        return False
+    if bound >= matrix[index]:
+        return True
+    # A new shortest path can use the new edge at most once.
+    for i in range(0, size):
+        left: i64 = dbm_get(matrix, size, i, row)
+        if left < -999999999 or left > 1000000000:
+            return False
+        if left < 1000000000:
+            for j in range(0, size):
+                right: i64 = dbm_get(matrix, size, col, j)
+                if right < -999999999 or right > 1000000000:
+                    return False
+                if right < 1000000000:
+                    candidate: i64 = dbm_add_bound(left, bound)
+                    if candidate < 1000000000:
+                        candidate = dbm_add_bound(candidate, right)
+                    if candidate < dbm_get(matrix, size, i, j):
+                        if not dbm_set(matrix, size, i, j, candidate):
+                            return False
+    for i in range(0, size):
+        if dbm_get(matrix, size, i, i) < 0:
+            return False
+    return True
 
 @pure
 def dbm_entails(matrix: slice[i64], size: i64, row: i64, col: i64, bound: i64) -> bool:
@@ -81,7 +116,7 @@ def dbm_entails(matrix: slice[i64], size: i64, row: i64, col: i64, bound: i64) -
     if index < 0 or index >= len(matrix):
         return False
     actual: i64 = matrix[index]
-    return actual >= -999999999 and actual < 1000000000 and actual <= bound
+    return actual >= -999999999 and actual <= 999999999 and actual <= bound
 
 # Forget a variable after closure, retaining implied relations among others.
 def dbm_forget(matrix: mut slice[i64], size: i64, variable: i64) -> bool:
@@ -119,9 +154,9 @@ def dbm_assign(matrix: mut slice[i64], size: i64, variable: i64, source: i64, of
                 lower: i64 = dbm_get(matrix, size, i, variable)
                 if upper < -999999999 or upper > 1000000000 or lower < -999999999 or lower > 1000000000:
                     return False
-                if upper < 1000000000:
+                if upper <= 999999999:
                     upper = dbm_weaken_bound(upper + offset)
-                if lower < 1000000000:
+                if lower <= 999999999:
                     lower = dbm_weaken_bound(lower - offset)
                 if not dbm_set(matrix, size, variable, i, upper) or not dbm_set(matrix, size, i, variable, lower):
                     return False
@@ -141,39 +176,37 @@ def dbm_assign(matrix: mut slice[i64], size: i64, variable: i64, source: i64, of
 def dbm_proves(matrix: slice[i64], size: i64, left: i64, left_offset: i64, op: i64, right: i64, right_offset: i64) -> bool:
     if left_offset < -100000000 or left_offset > 100000000 or right_offset < -100000000 or right_offset > 100000000:
         return False
-    delta: i64 = right_offset - left_offset
     if op == 1:
-        return dbm_entails(matrix, size, left, right, delta)
+        return dbm_entails(matrix, size, left, right, right_offset - left_offset)
     if op == 2:
-        return dbm_entails(matrix, size, left, right, delta - 1)
+        return dbm_entails(matrix, size, left, right, right_offset - left_offset - 1)
     if op == 3:
-        return dbm_entails(matrix, size, left, right, delta) and dbm_entails(matrix, size, right, left, -delta)
+        return dbm_entails(matrix, size, left, right, right_offset - left_offset) and dbm_entails(matrix, size, right, left, left_offset - right_offset)
     if op == 4:
-        return dbm_entails(matrix, size, right, left, -delta)
+        return dbm_entails(matrix, size, right, left, left_offset - right_offset)
     if op == 5:
-        return dbm_entails(matrix, size, right, left, -delta - 1)
+        return dbm_entails(matrix, size, right, left, left_offset - right_offset - 1)
     if op == 6:
-        return dbm_entails(matrix, size, left, right, delta - 1) or dbm_entails(matrix, size, right, left, -delta - 1)
+        return dbm_entails(matrix, size, left, right, right_offset - left_offset - 1) or dbm_entails(matrix, size, right, left, left_offset - right_offset - 1)
     return False
 
 # A disequality cannot generally be represented by one matrix. Accept it
 # only when already proven. On failure, discard the matrix.
 def dbm_assume_comparison(matrix: mut slice[i64], size: i64, left: i64, left_offset: i64, op: i64, right: i64, right_offset: i64) -> bool:
-    if left_offset < -100000000 or left_offset > 100000000 or right_offset < -100000000 or right_offset > 100000000:
+    if left_offset < -999999999 or left_offset > 999999999 or right_offset < -999999999 or right_offset > 999999999:
         return False
-    delta: i64 = right_offset - left_offset
     if op == 1:
-        return dbm_assume(matrix, size, left, right, delta)
+        return dbm_assume(matrix, size, left, right, right_offset - left_offset)
     if op == 2:
-        return dbm_assume(matrix, size, left, right, delta - 1)
+        return dbm_assume(matrix, size, left, right, right_offset - left_offset - 1)
     if op == 3:
-        if not dbm_assume(matrix, size, left, right, delta):
+        if not dbm_assume(matrix, size, left, right, right_offset - left_offset):
             return False
-        return dbm_assume(matrix, size, right, left, -delta)
+        return dbm_assume(matrix, size, right, left, left_offset - right_offset)
     if op == 4:
-        return dbm_assume(matrix, size, right, left, -delta)
+        return dbm_assume(matrix, size, right, left, left_offset - right_offset)
     if op == 5:
-        return dbm_assume(matrix, size, right, left, -delta - 1)
+        return dbm_assume(matrix, size, right, left, left_offset - right_offset - 1)
     if op == 6:
         return dbm_proves(matrix, size, left, left_offset, op, right, right_offset)
     return False

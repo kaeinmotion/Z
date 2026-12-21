@@ -63,7 +63,7 @@ make bench        # Run z vs C vs Rust benchmarks
 - Keep module inputs protected from output truncation, including imported files
   and alternate paths to the same file.
 - Run `make selfhost-check` to verify stage-2/stage-3 agreement. The current
-  bootstrap supports only a subset and this check still fails.
+  standalone compiler now passes this check through stage 4.
 - Keep restricted core fixed-point checks separate from full self-host checks.
   Matching generated C does not establish verification of arbitrary z input.
 - Update rejection fixtures when adding language support, and exercise both
@@ -78,3 +78,7 @@ make bench        # Run z vs C vs Rust benchmarks
 - Run stage comparisons and negative proof tests when the full bootstrap
   becomes able to compile itself. A restricted compiler fixed point alone
   does not establish full language verification.
+
+- Regenerate `bootstrap/selfhost.z` with `python3 tools/export_selfhost.py`
+  after changing the modular compiler. Check the generated source with
+  `python3 tools/export_selfhost.py --check`.

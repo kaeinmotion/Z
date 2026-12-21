@@ -6,7 +6,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/z-composed.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 for input in tests/bootstrap_executable.z tests/valid_structs.z tests/valid_struct_return.z \
-    tests/valid_recursive_termination.z tests/valid_mutual_recursion.z; do
+    tests/valid_recursive_termination.z tests/valid_mutual_recursion.z tests/valid_composed_loops.z; do
     ./zc "$input" -o "$work/reference" --json > "$work/reference.json"
     grep -q '"status": "proven"' "$work/reference.json"
     ./zcomposed "$input" "$work/generated.c"

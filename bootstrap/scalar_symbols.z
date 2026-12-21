@@ -7,42 +7,129 @@ def scalar_enter_scope(depth: i64) -> i64:
 
 # All tables are indexed by the source offset of a declaration name.
 # A zero end offset denotes an unused slot. Types are 1 for i64 and 2 for bool.
+@pure
+def scalar_table_get(table: slice[i64], index: i64) -> i64:
+    if index >= 0 and index < len(table):
+        return table[index]
+    return -1
+
+def scalar_table_set(table: mut slice[i64], index: i64, value: i64) -> bool:
+    if index >= 0 and index < len(table):
+        table[index] = value
+        return True
+    return False
+
+@pure
+def scalar_index_size(symbols: slice[i64], count: i64) -> i64:
+    if count < 0 or count > 1000000 or count >= len(symbols):
+        return -1
+    if len(symbols) - count < 129:
+        return -1
+    marker: i64 = symbols[count]
+    if marker > -1000 or marker < -1128:
+        return -1
+    return -1000 - marker
+
+# Optional compact index lives after the source-offset symbol table.
+# Entries encode source offsets plus one. Cleared slots are reusable.
+def scalar_index_add(symbols: mut slice[i64], count: i64, name: i64) -> bool:
+    if count < 0 or count > 1000000 or name < 0 or name >= count:
+        return False
+    if len(symbols) < count + 129:
+        return True
+    used: i64 = scalar_index_size(symbols, count)
+    if used < 0:
+        return True
+    if used < 0 or used > 128:
+        return False
+    free: i64 = -1
+    for i in range(0, used):
+        if i < used and i >= 0 and count + 1 + i < len(symbols):
+            index: i64 = count + 1 + i
+            if index < 0 or index >= len(symbols):
+                return False
+            encoded: i64 = symbols[index]
+            if encoded < 1 or encoded > count:
+                return False
+            slot: i64 = encoded - 1
+            if slot == name:
+                return True
+            if free < 0 and (slot < 0 or slot >= count):
+                free = i
+            elif free < 0 and slot >= 0 and slot < len(symbols) and symbols[slot] <= slot:
+                free = i
+    if free >= 0 and free < 128:
+        index: i64 = count + 1 + free
+        if index < 0 or index >= len(symbols):
+            return False
+        if index >= 0 and index < len(symbols):
+            return scalar_table_set(symbols, index, name + 1)
+        return False
+    if used < 128 and count + 1 + used < len(symbols):
+        index: i64 = count + 1 + used
+        if index < 0 or index >= len(symbols):
+            return False
+        if index >= 0 and index < len(symbols):
+            return scalar_table_set(symbols, index, name + 1) and scalar_table_set(symbols, count, -1001 - used)
+        return False
+    return False
+
+@pure
+def scalar_name_matches(source: slice[i64], count: i64, name: i64, size: i64, candidate: i64, end: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or name < 0 or name >= count:
+        return False
+    if candidate < 0 or candidate >= count or end <= candidate or end > count:
+        return False
+    if size <= 0 or size > count or size != end - candidate or size > count - name:
+        return False
+    for cursor in range(candidate, end):
+        target: i64 = name + (cursor - candidate)
+        if cursor >= 0 and cursor < len(source) and target >= 0 and target < len(source):
+            if source[cursor] != source[target]:
+                return False
+        else:
+            return False
+    return True
+
+@pure
 def scalar_lookup(source: slice[i64], tokens: slice[i64], count: i64, name: i64, symbols: slice[i64]) -> i64:
     if count < 0 or count > 1000000 or count > len(source) or count > len(tokens) or count > len(symbols):
         return -1
     if name < 0 or name >= count:
         return -1
-    if name >= 0 and name < len(tokens):
-        if tokens[name] != 1:
-            return -1
+    if name >= 0 and name < len(tokens) and tokens[name] != 1:
+        return -1
     size: i64 = token_length(source, count, name)
     found: i64 = -1
-    for candidate in range(0, count):
-        end: i64 = symbols[candidate]
-        if end > candidate and end <= count and tokens[candidate] == 1:
-            if end - candidate == size and token_length(source, count, candidate) == size:
-                offset: i64 = 0
-                equal: bool = True
-                for cursor in range(candidate, end):
-                    if cursor >= candidate and cursor < end:
-                        if offset >= 0 and offset < size:
-                            if name >= 0 and name <= 1000000 and offset >= 0 and offset <= 1000000:
-                                target: i64 = name + offset
-                                if target >= 0 and target < len(source):
-                                    if source[cursor] != source[target]:
-                                        equal = False
-                                else:
-                                    equal = False
-                            else:
-                                equal = False
-                            if offset < 1000000:
-                                offset += 1
-                        else:
-                            equal = False
-                if equal:
-                    if found >= 0:
-                        return -1
-                    found = candidate
+    used: i64 = scalar_index_size(symbols, count)
+    if used >= 0:
+        if used < 0 or used > 128:
+            return -1
+        for i in range(0, used):
+            if i < used and i >= 0 and count + 1 + i < len(symbols):
+                index: i64 = count + 1 + i
+                if index < 0 or index >= len(symbols):
+                    return -1
+                encoded: i64 = symbols[index]
+                if encoded < 1 or encoded > count:
+                    return -1
+                candidate: i64 = encoded - 1
+                if candidate >= 0 and candidate < count and candidate < len(symbols) and candidate < len(tokens):
+                    end: i64 = symbols[candidate]
+                    if end > candidate and end <= count and tokens[candidate] == 1:
+                        if scalar_name_matches(source, count, name, size, candidate, end):
+                            if found >= 0:
+                                return -1
+                            found = candidate
+    else:
+        for candidate in range(0, count):
+            if candidate >= 0 and candidate < len(symbols) and candidate < len(tokens):
+                end: i64 = scalar_table_get(symbols, candidate)
+                if end > candidate and end <= count and scalar_table_get(tokens, candidate) == 1:
+                    if scalar_name_matches(source, count, name, size, candidate, end):
+                        if found >= 0:
+                            return -1
+                        found = candidate
     return found
 
 def scalar_declare(source: slice[i64], tokens: slice[i64], count: i64, name: i64, depth: i64, kind: i64, low: i64, high: i64, symbols: mut slice[i64], lower: mut slice[i64], upper: mut slice[i64], types: mut slice[i64], depths: mut slice[i64]) -> bool:

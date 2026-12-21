@@ -2,6 +2,7 @@ import "nested_calls.z"
 import "typed_scan.z"
 import "termination.z"
 
+@pure
 def te_get(values: slice[i64], index: i64) -> i64:
     if index >= 0 and index < len(values):
         return values[index]
@@ -16,6 +17,7 @@ def te_put(values: mut slice[i64], index: i64, value: i64) -> void:
 # use the operator codes and precedence in postfix.z.
 import "postfix.z"
 
+@pure
 def te_field(nodes: slice[i64], node: i64, field: i64) -> i64:
     if node < 1 or node > 255 or field < 0 or field > 6:
         return -1
@@ -44,6 +46,7 @@ def te_node(nodes: mut slice[i64], state: mut slice[i64], tag: i64, kind: i64, i
     te_put(state, 2, n)
     return n
 
+@pure
 def te_op_field(ops: slice[i64], depth: i64, field: i64) -> i64:
     if depth < 0 or depth >= 255 or field < 0 or field >= 4:
         return -1
@@ -70,6 +73,7 @@ def te_value_push(values: mut slice[i64], state: mut slice[i64], node: i64) -> b
 
 # Decimal f64 literals have an adjacent dot and fractional token. Restrict
 # length to avoid implementation-dependent overflow and reject leading zeros.
+@pure
 def te_float_end(source: slice[i64], tokens: slice[i64], count: i64, pos: i64) -> i64:
     if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or pos < 0 or pos >= count:
         return -1
@@ -95,26 +99,45 @@ def te_emit_float(output: i64, source: slice[i64], tokens: slice[i64], count: i6
     end: i64 = te_float_end(source, tokens, count, pos)
     if end < 0:
         return typed_emit_atom(output, source, tokens, count, pos, 7)
-    for i in range(0, count):
+    for i in range(pos, end):
         if i >= pos and i < end:
             if not file_write_byte(output, scan_byte(source, count, i)):
                 return False
     return True
 
-# Optional interval result uses -1000000000 and 1000000000 as unbounded
+# Bounded arithmetic helpers keep interval calculations representable.
+@pure
+def te_small_add(a: i64, b: i64) -> i64:
+    if a < -999999999 or a > 999999999 or b < -999999999 or b > 999999999:
+        return 0
+    return a + b
+
+@pure
+def te_small_neg(a: i64) -> i64:
+    if a < -999999999 or a > 999999999:
+        return 0
+    return -a
+
+@pure
+def te_small_mul(a: i64, b: i64) -> i64:
+    if a < -999999999 or a > 999999999 or b < -999999999 or b > 999999999:
+        return 0
+    return a * b
+
+# Optional interval result uses -1000000000000 and 1000000000000 as unbounded
 # sentinels. Only derive finite bounds from proven child intervals.
 def te_bounds(nodes: slice[i64], root: i64, matrix: slice[i64], size: i64, result: mut slice[i64]) -> void:
     if len(result) < 5:
         return
-    result[3] = -1000000000
-    result[4] = 1000000000
+    result[3] = -1000000000000
+    result[4] = 1000000000000
     if root < 1 or root > 255 or size < 1 or size > 64:
         return
     bounds: mut slice[i64] = alloc_i64(512)
     for node in range(1, 256):
         if node <= root:
-            lo: i64 = -1000000000
-            hi: i64 = 1000000000
+            lo: i64 = -1000000000000
+            hi: i64 = 1000000000000
             kind: i64 = te_field(nodes, node, 1)
             id: i64 = te_field(nodes, node, 2)
             offset: i64 = te_field(nodes, node, 3)
@@ -122,46 +145,46 @@ def te_bounds(nodes: slice[i64], root: i64, matrix: slice[i64], size: i64, resul
             left: i64 = te_field(nodes, node, 4)
             right: i64 = te_field(nodes, node, 5)
             if kind == 1:
-                if id >= 0 and id < size and offset >= -1000000 and offset <= 1000000:
+                if id >= 0 and id < size and offset >= -999999999 and offset <= 999999999:
                     lower: i64 = dbm_get(matrix, size, 0, id)
                     upper: i64 = dbm_get(matrix, size, id, 0)
                     if lower < 1000000000 and lower >= -999999999:
-                        lo = -lower + offset
+                        lo = te_small_add(te_small_neg(lower), offset)
                     if upper < 1000000000 and upper >= -999999999:
-                        hi = upper + offset
+                        hi = te_small_add(upper, offset)
                 elif left > 0 and left < node:
                     al: i64 = te_get(bounds, left * 2)
                     ah: i64 = te_get(bounds, left * 2 + 1)
                     if tag == -15 and al > -1000000000 and al < 1000000000 and ah > -1000000000 and ah < 1000000000:
-                        lo = -ah
-                        hi = -al
+                        lo = te_small_neg(ah)
+                        hi = te_small_neg(al)
                     elif right > 0 and right < node:
                         bl: i64 = te_get(bounds, right * 2)
                         bh: i64 = te_get(bounds, right * 2 + 1)
                         if al > -1000000000 and al < 1000000000 and ah > -1000000000 and ah < 1000000000 and bl > -1000000000 and bl < 1000000000 and bh > -1000000000 and bh < 1000000000:
                             if tag == -1:
-                                lo = al + bl
-                                hi = ah + bh
+                                lo = te_small_add(al, bl)
+                                hi = te_small_add(ah, bh)
                             elif tag == -2:
-                                lo = al - bh
-                                hi = ah - bl
-                            elif tag == -3:
-                                lo = al * bl
+                                lo = te_small_add(al, te_small_neg(bh))
+                                hi = te_small_add(ah, te_small_neg(bl))
+                            elif tag == -3 and al > -1000000000 and al < 1000000000 and ah > -1000000000 and ah < 1000000000 and bl > -1000000000 and bl < 1000000000 and bh > -1000000000 and bh < 1000000000:
+                                lo = te_small_mul(al, bl)
                                 hi = lo
                                 products: mut slice[i64] = alloc_i64(3)
-                                products[0] = al * bh
-                                products[1] = ah * bl
-                                products[2] = ah * bh
+                                products[0] = te_small_mul(al, bh)
+                                products[1] = te_small_mul(ah, bl)
+                                products[2] = te_small_mul(ah, bh)
                                 for k in range(0, 3):
                                     if products[k] < lo:
                                         lo = products[k]
                                     if products[k] > hi:
                                         hi = products[k]
                                 free_slice(products)
-            if lo <= -1000000000 or lo >= 1000000000:
-                lo = -1000000000
-            if hi <= -1000000000 or hi >= 1000000000:
-                hi = 1000000000
+            if lo <= -1000000000000 or lo >= 1000000000000:
+                lo = -1000000000000
+            if hi <= -1000000000000 or hi >= 1000000000000:
+                hi = 1000000000000
             te_put(bounds, node * 2, lo)
             te_put(bounds, node * 2 + 1, hi)
     result[3] = te_get(bounds, root * 2)
@@ -171,6 +194,15 @@ def te_bounds(nodes: slice[i64], root: i64, matrix: slice[i64], size: i64, resul
 # Finite intervals smaller than the DBM infinity sentinel guarantee that
 # addition, subtraction and multiplication fit in signed 64-bit integers.
 def te_finite_pair(nodes: slice[i64], left: i64, right: i64, matrix: slice[i64], size: i64) -> bool:
+    bounds: mut slice[i64] = alloc_i64(5)
+    te_bounds(nodes, left, matrix, size, bounds)
+    valid: bool = bounds[3] > -1000000000000 and bounds[4] < 1000000000000
+    te_bounds(nodes, right, matrix, size, bounds)
+    valid = valid and bounds[3] > -1000000000000 and bounds[4] < 1000000000000
+    free_slice(bounds)
+    return valid
+
+def te_product_safe(nodes: slice[i64], left: i64, right: i64, matrix: slice[i64], size: i64) -> bool:
     bounds: mut slice[i64] = alloc_i64(5)
     te_bounds(nodes, left, matrix, size, bounds)
     valid: bool = bounds[3] > -1000000000 and bounds[4] < 1000000000
@@ -208,25 +240,29 @@ def te_binary(nodes: mut slice[i64], state: mut slice[i64], matrix: slice[i64], 
     offset: i64 = 0
     if op == -1 or op == -2:
         if y == 0 and x >= 0 and xo >= -1000000 and xo <= 1000000 and yo >= -1000000 and yo <= 1000000:
-            offset = xo + yo
+            offset = te_small_add(xo, yo)
             if op == -2:
-                offset = xo - yo
+                offset = te_small_add(xo, te_small_neg(yo))
             if not fact_safe_offset(matrix, size, x, offset):
                 return -1
             id = x
         elif op == -1 and x == 0 and y >= 0 and xo >= -1000000 and xo <= 1000000 and yo >= -1000000 and yo <= 1000000:
-            offset = xo + yo
+            offset = te_small_add(xo, yo)
             if not fact_safe_offset(matrix, size, y, offset):
                 return -1
             id = y
         elif op == -2 and x >= 0 and x == y and xo >= -1000000 and xo <= 1000000 and yo >= -1000000 and yo <= 1000000:
             id = 0
-            offset = xo - yo
+            offset = te_small_add(xo, te_small_neg(yo))
         elif op == -2 and x >= 0 and y >= 0 and xo >= -1000000 and xo <= 1000000 and yo >= -1000000 and yo <= 1000000:
-            if not dbm_proves(matrix, size, x, xo, 4, y, yo - 99999999) or not dbm_proves(matrix, size, x, xo, 1, y, yo + 99999999):
-                return -1
-            id = -1
-        elif op == -2 and x >= 0 and y >= 0 and ((dbm_proves(matrix, size, x, xo, 4, 0, 0) and dbm_proves(matrix, size, y, yo, 4, 0, 0)) or (dbm_proves(matrix, size, x, xo, 2, 0, 0) and dbm_proves(matrix, size, y, yo, 2, 0, 0))):
+            same_sign: bool = False
+            if dbm_proves(matrix, size, x, xo, 4, 0, 0):
+                same_sign = dbm_proves(matrix, size, y, yo, 4, 0, 0)
+            elif dbm_proves(matrix, size, x, xo, 2, 0, 0):
+                same_sign = dbm_proves(matrix, size, y, yo, 2, 0, 0)
+            if not same_sign and (not dbm_proves(matrix, size, x, xo, 4, y, te_small_add(yo, -99999999)) or not dbm_proves(matrix, size, x, xo, 1, y, te_small_add(yo, 99999999))):
+                if not te_finite_pair(nodes, left, right, matrix, size):
+                    return -1
             id = -1
         elif te_finite_pair(nodes, left, right, matrix, size):
             id = -1
@@ -240,7 +276,7 @@ def te_binary(nodes: mut slice[i64], state: mut slice[i64], matrix: slice[i64], 
                 return -1
         elif x >= 0 and y >= 0 and dbm_proves(matrix, size, x, xo, 4, 0, -99999999) and dbm_proves(matrix, size, x, xo, 1, 0, 99999999) and dbm_proves(matrix, size, y, yo, 4, 0, -99999999) and dbm_proves(matrix, size, y, yo, 1, 0, 99999999):
             id = -1
-        elif te_finite_pair(nodes, left, right, matrix, size):
+        elif te_product_safe(nodes, left, right, matrix, size):
             id = -1
         else:
             return -1
@@ -272,12 +308,24 @@ def te_unary(nodes: mut slice[i64], state: mut slice[i64], matrix: slice[i64], s
         return -1
     if op == -16:
         return te_node(nodes, state, op, 1, id, offset, child, 0, -1)
+    if op == -15 and id == 0 and offset >= -1000000000 and offset <= 1000000000:
+        return te_node(nodes, state, op, 1, 0, te_small_neg(offset), child, 0, -1)
+    if op == -15 and id == -1 and te_field(nodes, child, 0) == 1:
+        # A validated positive literal fits in i64, as does its negation.
+        return te_node(nodes, state, op, 1, -1, 0, child, 0, -1)
+    if op == -15 and id >= 0 and offset >= -1000000 and offset <= 1000000:
+        if dbm_proves(matrix, size, id, offset, 4, 0, 0):
+            return te_node(nodes, state, op, 1, -1, 0, child, 0, -1)
     if op != -15 or id < 0 or offset < -1000000 or offset > 1000000:
         return -1
-    if not dbm_proves(matrix, size, id, offset, 4, 0, -99999999) or not dbm_proves(matrix, size, id, offset, 1, 0, 99999999):
+    bounds: mut slice[i64] = alloc_i64(5)
+    te_bounds(nodes, child, matrix, size, bounds)
+    safe: bool = bounds[3] > -1000000000 and bounds[4] < 1000000000
+    free_slice(bounds)
+    if not safe:
         return -1
     if id == 0:
-        return te_node(nodes, state, op, 1, 0, -offset, child, 0, -1)
+        return te_node(nodes, state, op, 1, 0, te_small_neg(offset), child, 0, -1)
     return te_node(nodes, state, op, 1, -1, 0, child, 0, -1)
 
 def te_reduce(nodes: mut slice[i64], state: mut slice[i64], ops: slice[i64], values: mut slice[i64], matrix: slice[i64], size: i64) -> bool:
@@ -335,6 +383,54 @@ def te_index(nodes: mut slice[i64], state: mut slice[i64], matrix: slice[i64], s
         result = 7
     return te_node(nodes, state, 2, result, -1, 0, base, sub, -1)
 
+# Validate decimal i64 literals without overflowing the verifier itself.
+@pure
+def te_max_digit(index: i64) -> i64:
+    if index == 0:
+        return 57
+    if index == 1 or index == 2 or index == 6:
+        return 50
+    if index == 3 or index == 4 or index == 8:
+        return 51
+    if index == 5 or index == 13 or index == 14 or index == 18:
+        return 55
+    if index == 7 or index == 17:
+        return 48
+    if index == 9:
+        return 54
+    if index == 10 or index == 16:
+        return 56
+    if index == 11 or index == 15:
+        return 53
+    if index == 12:
+        return 52
+    return -1
+
+@pure
+def te_integer_valid(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    size: i64 = token_length(source, count, pos)
+    if size < 1 or size > 19 or size > count - pos:
+        return False
+    if size > 1 and scan_byte(source, count, pos) == 48:
+        return False
+    comparison: i64 = 0
+    for i in range(0, 19):
+        if i < size and pos >= 0 and pos <= 999980:
+            digit: i64 = scan_byte(source, count, pos + i)
+            if digit < 48 or digit > 57:
+                return False
+            if size == 19 and comparison == 0:
+                limit: i64 = te_max_digit(i)
+                if digit > limit:
+                    return False
+                if digit < limit:
+                    comparison = 1
+        elif i < size:
+            return False
+    return True
+
 def te_atom(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], nodes: mut slice[i64], state: mut slice[i64]) -> i64:
     if pos < 0 or pos >= count:
         return -1
@@ -343,7 +439,9 @@ def te_atom(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, symbol
     if scan_byte(tokens, count, pos) == 2:
         value: i64 = fact_literal(source, tokens, count, pos)
         if value < 0:
-            return -1
+            if not te_integer_valid(source, count, pos):
+                return -1
+            return te_node(nodes, state, 1, 1, -1, 0, 0, 0, pos)
         return te_node(nodes, state, 1, 1, 0, value, 0, 0, pos)
     if scalar_boolean_word(source, count, pos) != 0:
         return te_node(nodes, state, 1, 2, -1, 0, 0, 0, pos)
@@ -357,17 +455,18 @@ def te_atom(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, symbol
 # Bind up to sixteen affine arguments in an extended copy of the caller DBM.
 # Fresh variables preserve constant offsets when checking callee contracts.
 def te_call_contract(source: slice[i64], tokens: slice[i64], count: i64, callee: i64, until: i64, header: slice[i64], actual: slice[i64], matrix: slice[i64], size: i64) -> bool:
-    if count < 1 or count > 1000000 or callee < 0 or callee >= until or until > count or len(header) < 69 or len(actual) < 16 or size < 2 or size > 48:
+    if count < 1 or count > 1000000 or callee < 0 or callee >= until or until > count or len(header) < 133 or len(actual) < 32 or size < 2 or size > 64:
         return False
-    if header[2] < 0 or header[2] > 16:
+    if header[2] < 0 or header[2] > 32:
         return False
-    symbols: mut slice[i64] = alloc_i64(count)
+    symbols: mut slice[i64] = alloc_i64(count + 129)
+    slice_ir_set(symbols, count, -1000)
     types: mut slice[i64] = alloc_i64(count)
     ids: mut slice[i64] = alloc_i64(count)
     records: mut slice[i64] = alloc_i64(1024)
     positions: mut slice[i64] = alloc_i64(64)
     valid: bool = True
-    for p in range(0, 16):
+    for p in range(0, 32):
         if p < header[2] and valid:
             slot: i64 = 5 + p * 4
             kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
@@ -377,12 +476,14 @@ def te_call_contract(source: slice[i64], tokens: slice[i64], count: i64, callee:
                 slice_ir_set(ids, header[slot], actual[p])
     body: i64 = -1
     end: i64 = until
-    for i in range(0, count):
+    for i in range(callee, until):
         if i >= callee and i < until and body < 0 and i >= 0 and i < len(source):
             if source[i] == 10:
                 body = i + 1
-        if i > callee and i < end and typed_def(source, count, i):
-            end = i
+        if i > callee and i < end and i >= 1 and i < len(source) and i < len(tokens):
+            if source[i - 1] == 10 and (source[i] == 64 or (tokens[i] == 1 and typed_def(source, count, i))):
+                end = i
+                break
     rows: i64 = -1
     if valid and body >= 0 and body < end:
         rows = scan_statements(source, tokens, count, body, end, records)
@@ -414,12 +515,12 @@ def te_builtin_call(source: slice[i64], tokens: slice[i64], count: i64, pos: i64
     if function_start >= 0 and function_start < count - 1:
         if scan_byte(tokens, count, function_start + 1) == -4 and code != 10:
             return -1
-    if not allow_effect and code < 8:
+    if not allow_effect and (code < 8 or code >= 11):
         return -1
     cursor: i64 = args
     valid: bool = True
     first_kind: i64 = 0
-    for p in range(0, 3):
+    for p in range(0, 4):
         expected: i64 = typed_builtin_arg(code, p)
         if expected != 0:
             if cursor <= 0:
@@ -432,7 +533,17 @@ def te_builtin_call(source: slice[i64], tokens: slice[i64], count: i64, pos: i64
                 if expected == -1:
                     if kind != 1 and kind != 2 and kind != 3 and kind != 7:
                         valid = False
+                elif expected == 4 and kind == 5:
+                    if te_field(nodes, arg, 0) != 1:
+                        valid = False
+                elif expected == 4 and kind == 5:
+                    if te_field(nodes, arg, 0) != 1:
+                        valid = False
                 elif kind != expected:
+                    valid = False
+                if expected == 4 and te_field(nodes, arg, 0) != 1:
+                    valid = False
+                if expected == 4 and te_field(nodes, arg, 0) != 1:
                     valid = False
                 cursor = te_field(nodes, cursor, 5)
     if not valid or cursor != 0:
@@ -460,7 +571,7 @@ def te_constructor(source: slice[i64], count: i64, typ: i64, pos: i64, args: i64
     cursor: i64 = args
     valid: bool = True
     fields: i64 = 0
-    for i in range(0, 16):
+    for i in range(0, 32):
         if cursor > 0 and valid:
             if not ts_field_at(source, count, typ, i, field):
                 valid = False
@@ -484,9 +595,9 @@ def te_constructor(source: slice[i64], count: i64, typ: i64, pos: i64, args: i64
 def te_termination_safe(source: slice[i64], tokens: slice[i64], count: i64, function_start: i64, callee: i64, header: slice[i64], nodes: slice[i64], args: i64, matrix: slice[i64], size: i64) -> bool:
     if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or function_start < 0 or function_start >= count or callee < 0 or callee >= count or size < 2 or size > 48:
         return False
-    caller_header: mut slice[i64] = alloc_i64(69)
-    actual: mut slice[i64] = alloc_i64(16)
-    offsets: mut slice[i64] = alloc_i64(16)
+    caller_header: mut slice[i64] = alloc_i64(133)
+    actual: mut slice[i64] = alloc_i64(32)
+    offsets: mut slice[i64] = alloc_i64(32)
     valid: bool = parse_signature(source, tokens, count, function_start, caller_header)
     caller_metric: i64 = -2
     callee_metric: i64 = term_metric_slot(source, tokens, count, header, count)
@@ -494,7 +605,7 @@ def te_termination_safe(source: slice[i64], tokens: slice[i64], count: i64, func
         caller_metric = term_metric_slot(source, tokens, count, caller_header, count)
     valid = valid and caller_metric >= -1 and callee_metric >= -1
     cursor: i64 = args
-    for i in range(0, 16):
+    for i in range(0, 32):
         if cursor > 0:
             arg: i64 = te_field(nodes, cursor, 4)
             te_put(actual, i, te_field(nodes, arg, 2))
@@ -502,7 +613,7 @@ def te_termination_safe(source: slice[i64], tokens: slice[i64], count: i64, func
             cursor = te_field(nodes, cursor, 5)
     before: i64 = -1
     if caller_metric >= 0:
-        before = size - 1
+        before = te_small_add(size, -1)
     if valid:
         valid = term_call_safe(matrix, size, before, callee_metric, actual, offsets, callee, function_start)
     free_slice(offsets)
@@ -512,35 +623,48 @@ def te_termination_safe(source: slice[i64], tokens: slice[i64], count: i64, func
 
 # Check the argument list against a previously declared signature and its
 # preconditions. Slice arguments must be distinct when either is mutable.
+def te_find_function(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, header: mut slice[i64]) -> i64:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or len(header) < 5:
+        return -1
+    indexed: i64 = -1
+    if count < len(tokens):
+        indexed = tokens[count]
+    if indexed >= 1 and indexed <= 1025 and indexed <= len(tokens) - count:
+        for p in range(1, indexed):
+            if p < 1 or p > 1024:
+                return -1
+            i: i64 = slice_ir_get(tokens, count + p)
+            if i >= 0 and i <= count:
+                if i < count - 3:
+                    name: i64 = scalar_next(tokens, count, i + 3)
+                    if name >= 0 and name < count:
+                        if same_name(source, pos, range_token_end(source, count, pos), name, range_token_end(source, count, name)):
+                            if parse_signature(source, tokens, count, i, header):
+                                return i
+        return -1
+    return -1
+
 def te_call(source: slice[i64], tokens: slice[i64], count: i64, function_start: i64, pos: i64, args: i64, nodes: mut slice[i64], state: mut slice[i64], matrix: slice[i64], size: i64, allow_effect: bool) -> i64:
     if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or pos < 0 or pos >= count or size < 2 or size > 48:
         return -1
     builtin: i64 = typed_builtin(source, count, pos)
     if builtin != 0:
         return te_builtin_call(source, tokens, count, pos, args, nodes, state, builtin, allow_effect, function_start)
-    header: mut slice[i64] = alloc_i64(69)
-    actual: mut slice[i64] = alloc_i64(16)
-    kinds: mut slice[i64] = alloc_i64(16)
+    header: mut slice[i64] = alloc_i64(133)
+    found: i64 = te_find_function(source, tokens, count, pos, header)
+    if found < 0:
+        typ: i64 = ts_nominal(source, count, pos)
+        free_slice(header)
+        return te_constructor(source, count, typ, pos, args, nodes, state)
+    actual: mut slice[i64] = alloc_i64(32)
+    kinds: mut slice[i64] = alloc_i64(32)
     expanded: mut slice[i64] = alloc_i64(4096)
-    new_size: i64 = size + 16
+    new_size: i64 = te_small_add(size, 16)
     valid: bool = dbm_init(expanded, new_size)
     for i in range(0, size):
         for j in range(0, size):
             valid = valid and dbm_set(expanded, new_size, i, j, dbm_get(matrix, size, i, j))
-    found: i64 = -1
-    for i in range(0, count):
-        if typed_def(source, count, i) and parse_signature(source, tokens, count, i, header):
-            if same_name(source, pos, range_token_end(source, count, pos), header[0], header[1]):
-                found = i
-                break
-    if found < 0:
-        typ: i64 = ts_nominal(source, count, pos)
-        free_slice(expanded)
-        free_slice(kinds)
-        free_slice(actual)
-        free_slice(header)
-        return te_constructor(source, count, typ, pos, args, nodes, state)
-    valid = valid and found >= 0 and header[2] >= 0 and header[2] <= 16
+    valid = valid and found >= 0 and header[2] >= 0 and header[2] <= 32
     if valid and not allow_effect:
         if found < 0 or found >= count - 1:
             valid = False
@@ -548,7 +672,8 @@ def te_call(source: slice[i64], tokens: slice[i64], count: i64, function_start: 
             valid = scan_byte(tokens, count, found + 1) == -4
     cursor: i64 = args
     argc: i64 = 0
-    for p in range(0, 16):
+    temporaries: i64 = 0
+    for p in range(0, 32):
         if valid and cursor > 0:
             arg: i64 = te_field(nodes, cursor, 4)
             kind: i64 = te_field(nodes, arg, 1)
@@ -563,13 +688,19 @@ def te_call(source: slice[i64], tokens: slice[i64], count: i64, function_start: 
                     valid = False
                 if (kind == 4 or kind == 5 or kind == 8 or kind == 9) and te_field(nodes, arg, 0) != 1:
                     valid = False
-                for q in range(0, 16):
+                for q in range(0, 32):
                     if q < p and id > 0 and te_get(actual, q) == id and (kind == 5 or kind == 9 or te_get(kinds, q) == 5 or te_get(kinds, q) == 9):
                         valid = False
                 if id >= 0 and offset != 0:
-                    if offset < -99999999 or offset > 99999999 or not dbm_assign(expanded, new_size, size + p, id, offset):
+                    if offset < -999999999 or offset > 999999999:
+                        id = -1
+                    elif temporaries < 0 or temporaries >= 16:
                         valid = False
-                    id = size + p
+                    elif not dbm_assign(expanded, new_size, te_small_add(size, temporaries), id, offset):
+                        valid = False
+                    else:
+                        id = te_small_add(size, temporaries)
+                        temporaries += 1
                 te_put(actual, p, id)
                 te_put(kinds, p, kind)
                 argc = p + 1
@@ -586,6 +717,28 @@ def te_call(source: slice[i64], tokens: slice[i64], count: i64, function_start: 
     free_slice(actual)
     free_slice(header)
     return result
+
+# Effectful calls may occupy complete short-circuit boolean terms. C
+# sequences these calls at && and || boundaries.
+@pure
+def te_effect_term(source: slice[i64], tokens: slice[i64], count: i64, start: i64, name: i64, after: i64, end: i64) -> bool:
+    if start < 0 or name < start or name >= end or end > count or count > len(tokens):
+        return False
+    previous: i64 = -1
+    earlier: i64 = -1
+    for i in range(start, name):
+        if i >= 0 and i < len(tokens) and tokens[i] > 0:
+            earlier = previous
+            previous = i
+    prefix: bool = previous < 0
+    if previous >= 0:
+        prefix = scalar_range_logic(source, count, previous) != 0
+        if expression_word(source, count, previous, 1):
+            prefix = earlier < 0 or scalar_range_logic(source, count, earlier) != 0
+    suffix: bool = after < 0 or after >= end
+    if after >= 0 and after < end:
+        suffix = scalar_range_logic(source, count, after) != 0
+    return prefix and suffix
 
 def te_delimiter(source: slice[i64], tokens: slice[i64], count: i64, function_start: i64, start: i64, end: i64, closing_pos: i64, nodes: mut slice[i64], state: mut slice[i64], ops: mut slice[i64], values: mut slice[i64], matrix: slice[i64], size: i64) -> bool:
     if count < 1 or count > 1000000 or closing_pos < 0 or closing_pos >= count:
@@ -621,13 +774,13 @@ def te_delimiter(source: slice[i64], tokens: slice[i64], count: i64, function_st
         te_put(state, 1, base)
     elif code == 2:
         argc: i64 = te_op_field(ops, depth - 1, 3)
-        if argc < 0 or argc > 15:
+        if argc < 0 or argc > 31:
             return False
         if vd > base:
-            if argc < 0 or argc >= 16:
+            if argc < 0 or argc >= 32:
                 return False
             argc += 1
-        if base < 0 or argc < 0 or argc > 16 or vd != base + argc:
+        if base < 0 or argc < 0 or argc > 32 or vd != base + argc:
             return False
         result: i64 = -1
         if range_word(source, count, name, 2):
@@ -641,14 +794,14 @@ def te_delimiter(source: slice[i64], tokens: slice[i64], count: i64, function_st
             result = te_node(nodes, state, 3, 1, length, 0, 0, 0, te_field(nodes, arg, 6))
         else:
             chain: i64 = 0
-            for p in range(0, 16):
+            for p in range(0, 32):
                 if p < argc:
                     arg: i64 = te_get(values, vd - 1 - p)
                     chain = te_node(nodes, state, 5, 0, -1, 0, arg, chain, -1)
                     if chain < 1:
                         return False
             after: i64 = scalar_next(tokens, count, closing_pos + 1)
-            allow_effect: bool = name == scalar_next(tokens, count, start) and (after < 0 or after >= end)
+            allow_effect: bool = te_effect_term(source, tokens, count, start, name, after, end)
             # Only an entire expression may call an effectful function. The
             # caller's purity is checked separately.
             if function_start >= 0 and function_start < count - 1:
@@ -665,6 +818,7 @@ def te_delimiter(source: slice[i64], tokens: slice[i64], count: i64, function_st
     return True
 
 # Operators are reduced to typed nodes using the same precedence as postfix.z.
+@pure
 def te_operator(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, operand: bool) -> i64:
     if expression_word(source, count, pos, 1):
         if operand:
@@ -723,7 +877,7 @@ def te_comma(nodes: mut slice[i64], state: mut slice[i64], ops: mut slice[i64], 
         return False
     base: i64 = te_op_field(ops, depth - 1, 2)
     argc: i64 = te_op_field(ops, depth - 1, 3)
-    if base < 0 or base > 255 or argc < 0 or argc >= 15:
+    if base < 0 or base > 255 or argc < 0 or argc >= 31:
         return False
     if vd != base + argc + 1:
         return False
@@ -740,7 +894,7 @@ def te_parse(source: slice[i64], tokens: slice[i64], count: i64, first: i64, las
     operand: bool = True
     valid: bool = True
     skip: i64 = first
-    for i in range(0, count):
+    for i in range(first, last):
         if valid and i >= skip and i >= first and i < last and tokens[i] > 0:
             b: i64 = source[i]
             if tokens[i] == 1 and not expression_word(source, count, i, 1) and not expression_word(source, count, i, 2) and not expression_word(source, count, i, 3):
@@ -903,7 +1057,7 @@ def te_emit(output: i64, source: slice[i64], tokens: slice[i64], count: i64, nod
                         valid = typed_emit_atom(output, source, tokens, count, pos, kind)
                     depth -= 1
                 elif tag == 3:
-                    valid = range_emit_len(output, source, tokens, count, pos)
+                    valid = range_emit_length(output, source, tokens, count, pos)
                     depth -= 1
                 elif tag == 2:
                     base: i64 = te_field(nodes, left, 6)

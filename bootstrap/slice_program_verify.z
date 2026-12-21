@@ -12,16 +12,15 @@ import "ownership.z"
 # A destination of -1 denotes void. All scalar intervals must be established
 # by the caller's expression verifier. This module checks the operations and
 # their effects in order. Branches and loops are unsupported.
+@pure
 def slice_ir_get(values: slice[i64], slot: i64) -> i64:
-    for i in range(0, len(values)):
-        if i == slot:
-            return values[i]
+    if slot >= 0 and slot < len(values):
+        return values[slot]
     return -1
 
 def slice_ir_set(values: mut slice[i64], slot: i64, value: i64) -> void:
-    for i in range(0, len(values)):
-        if i == slot:
-            values[i] = value
+    if slot >= 0 and slot < len(values):
+        values[slot] = value
 
 def slice_ir_slot(slot: i64, size: i64) -> bool:
     return slot >= 0 and slot < size

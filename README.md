@@ -35,21 +35,20 @@ make bench
 ```bash
 make bootstrap-compiler
 ./zbootstrap tests/bootstrap_executable.z /tmp/example.c
-clang -Iruntime /tmp/example.c -o /tmp/example
+clang -std=c11 -D_DEFAULT_SOURCE -Iruntime /tmp/example.c -o /tmp/example
 make core-selfhost-check
 make selfhost-check
 ```
 
-The z-written bootstrap currently compiles a restricted scalar subset, including
-relative imports, simple functions, local assignments and a bounded counter loop.
-The full compiler and prover remain in C. The self-host check requires the
-bootstrap to compile its own source and produce identical C in the next stage.
-It currently fails while the language implementation is being ported.
-The bootstrap includes restricted scalar, contract, loop, slice, and I/O
-compilation paths. Generated C requires `-Iruntime`.
+The compiler is implemented in z and can compile its own source to C.
+The C implementation of `zc` provides the initial seed. The generated
+programs use the C runtime in `runtime/z_rt.h`.
 
-`make core-selfhost-check` separately verifies a small, trusted-input
-compiler written in z through stages 2–4. It lacks the full language and
-proof checker. See [core compiler limitations](bootstrap/CORE_COMPILER.md).
-The [self-hosting plan](docs/self-hosting.md) tracks the remaining acceptance
-criteria and bootstrap checks.
+`make selfhost-check` builds successive compiler stages, compares their
+generated C, and checks positive and negative programs. The checked-in
+`bootstrap/selfhost.z` is generated from the modular sources with
+`python3 tools/export_selfhost.py`. See [self-hosting](docs/self-hosting.md)
+for the bootstrap procedure and current scope.
+
+`make core-selfhost-check` separately tests the historical scalar compiler.
+See [core compiler limitations](bootstrap/CORE_COMPILER.md).

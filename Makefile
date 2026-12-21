@@ -8,7 +8,7 @@ OBJS = $(SRCS:.c=.o)
 all: $(TARGET)
 
 zbootstrap: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
-	./$(TARGET) bootstrap/zc.z -o $@ --json
+	./$(TARGET) bootstrap/selfhost.z -o $@ --json
 
 bootstrap-compiler: zbootstrap
 
@@ -18,7 +18,7 @@ zcomposed: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
 composed-check: zcomposed
 	LC_ALL=C bash tests/verify_composed.sh
 
-selfhost-check: zbootstrap
+selfhost-check: $(TARGET)
 	LC_ALL=C bash tests/verify_selfhost.sh
 
 core-selfhost-check: $(TARGET)
