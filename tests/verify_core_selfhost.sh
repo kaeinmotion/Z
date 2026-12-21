@@ -263,6 +263,60 @@ status=0
 "$tmp/cleanup" || status=$?
 test "$status" -eq 42
 
+# Both branches release the same allocation, so their states can merge.
+cat > "$tmp/join.z" <<'EOF'
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1)
+    condition: bool = True
+    if condition:
+        free_slice(values)
+    else:
+        free_slice(values)
+    return 42
+EOF
+./zc "$tmp/join.z" --verify-only --json > "$tmp/join.json"
+grep -q '"status": "proven"' "$tmp/join.json"
+"$tmp/stage2" "$tmp/join.z" "$tmp/join.c"
+"$tmp/stage3" "$tmp/join.z" "$tmp/join3.c"
+cmp "$tmp/join.c" "$tmp/join3.c"
+clang -std=c11 -O2 -Iruntime "$tmp/join.c" -o "$tmp/join"
+status=0
+"$tmp/join" || status=$?
+test "$status" -eq 42
+
+cat > "$tmp/mismatch.z" <<'EOF'
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1)
+    condition: bool = True
+    if condition:
+        free_slice(values)
+    else:
+        condition = False
+    return 0
+EOF
+cat > "$tmp/implicit_else.z" <<'EOF'
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1)
+    if True:
+        free_slice(values)
+    return 0
+EOF
+cat > "$tmp/join_uaf.z" <<'EOF'
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1)
+    if True:
+        free_slice(values)
+    else:
+        free_slice(values)
+    return values[0]
+EOF
+for input in "$tmp/mismatch.z" "$tmp/implicit_else.z" "$tmp/join_uaf.z"; do
+    if "$tmp/stage2" "$input" "$tmp/bad.c" || "$tmp/stage3" "$input" "$tmp/bad.c"; then
+        echo "Core compiler accepted an invalid ownership join in $input" >&2
+        exit 1
+    fi
+done
+
 cp tests/core_selfhost_sample.z "$tmp/input.z"
 ln "$tmp/input.z" "$tmp/hardlink.z"
 if "$tmp/stage2" "$tmp/input.z" "$tmp/hardlink.z"; then

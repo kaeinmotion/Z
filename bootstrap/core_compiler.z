@@ -355,9 +355,42 @@ def core_resource_word(source: slice[i64], start: i64, end: i64) -> i64:
                 return 2
     return 0
 
+def core_frame_get(frames: slice[i64], depth: i64, offset: i64) -> i64:
+    requires len(frames) == 66
+    if depth < 0 or depth > 1:
+        return -1
+    if offset < 0 or offset >= 33:
+        return -1
+    return frames[depth * 33 + offset]
+
+def core_frame_set(frames: mut slice[i64], depth: i64, offset: i64, value: i64) -> void:
+    requires len(frames) == 66
+    if depth >= 0 and depth <= 1:
+        if offset >= 0 and offset < 33:
+            frames[depth * 33 + offset] = value
+    return
+
+def core_if_line(source: slice[i64], start: i64) -> bool:
+    requires len(source) == 131072
+    if start < 0 or start > 131069:
+        return False
+    return source[start] == 105 and source[start + 1] == 102 and source[start + 2] == 32
+
+def core_else_line(source: slice[i64], start: i64, end: i64) -> bool:
+    requires len(source) == 131072
+    if start < 0 or start > 131067:
+        return False
+    if end != start + 5:
+        return False
+    return source[start] == 101 and source[start + 1] == 108 and source[start + 2] == 115 and source[start + 3] == 101 and source[start + 4] == 58
+
 def core_check_ownership(source: slice[i64], length: i64) -> bool:
     requires len(source) == 131072
     slots: mut slice[i64] = alloc_i64(160)
+    frames: mut slice[i64] = alloc_i64(66)
+    branch: i64 = 0
+    branch_return: bool = False
+    first_return: bool = False
     slot_count: i64 = 0
     pending: i64 = -1
     failed: bool = False
@@ -392,6 +425,54 @@ def core_check_ownership(source: slice[i64], length: i64) -> bool:
                     failed = True
                     break
                 indent: i64 = core_distance(line_start, content)
+                if branch != 0:
+                    if indent > 4:
+                        if branch_return:
+                            failed = True
+                    else:
+                        is_else: bool = core_else_line(source, content, i)
+                        if indent == 4 and is_else and branch == 1:
+                            first_return = branch_return
+                            branch_return = False
+                            for j in range(0, 32):
+                                if j >= slot_count:
+                                    break
+                                core_frame_set(frames, 1, j, slots[j * 5 + 3])
+                                slots[j * 5 + 3] = core_frame_get(frames, 0, j)
+                            branch = 2
+                        else:
+                            for j in range(0, 32):
+                                if j >= slot_count:
+                                    break
+                                initial: i64 = core_frame_get(frames, 0, j)
+                                if branch == 1:
+                                    if branch_return:
+                                        slots[j * 5 + 3] = initial
+                                    else:
+                                        if slots[j * 5 + 3] != initial:
+                                            failed = True
+                                else:
+                                    first: i64 = core_frame_get(frames, 1, j)
+                                    if first_return:
+                                        if branch_return:
+                                            slots[j * 5 + 3] = 0
+                                    else:
+                                        if branch_return:
+                                            slots[j * 5 + 3] = first
+                                        else:
+                                            if slots[j * 5 + 3] != first:
+                                                failed = True
+                            branch = 0
+                            branch_return = False
+                if branch == 0 and indent == 4:
+                    if core_if_line(source, content):
+                        branch = 1
+                        branch_return = False
+                        first_return = False
+                        for j in range(0, 32):
+                            if j >= slot_count:
+                                break
+                            core_frame_set(frames, 0, j, slots[j * 5 + 3])
                 is_def: bool = False
                 if indent == 0:
                     is_def = core_is_def(source, content)
@@ -465,8 +546,11 @@ def core_check_ownership(source: slice[i64], length: i64) -> bool:
                                 if indent == 4:
                                     slots[j * 5 + 3] = 0
                                 else:
-                                    slots[j * 5 + 3] = 2
-                                    pending = indent
+                                    if indent == 8 and branch != 0:
+                                        slots[j * 5 + 3] = 0
+                                    else:
+                                        slots[j * 5 + 3] = 2
+                                        pending = indent
                                 break
                         if found == False:
                             failed = True
@@ -565,6 +649,8 @@ def core_check_ownership(source: slice[i64], length: i64) -> bool:
                                                             break
                                             in_word = False
                         if is_return:
+                            if indent == 8 and branch != 0:
+                                branch_return = True
                             for j in range(0, 32):
                                 if j >= slot_count:
                                     break
@@ -575,6 +661,26 @@ def core_check_ownership(source: slice[i64], length: i64) -> bool:
                                         slots[j * 5 + 3] = 1
                             pending = -1
             line_start = i + 1
+    if branch != 0:
+        for i in range(0, 32):
+            if i >= slot_count:
+                break
+            if branch == 1:
+                if branch_return:
+                    slots[i * 5 + 3] = core_frame_get(frames, 0, i)
+                else:
+                    if slots[i * 5 + 3] != core_frame_get(frames, 0, i):
+                        failed = True
+            else:
+                if first_return:
+                    if branch_return:
+                        slots[i * 5 + 3] = 0
+                else:
+                    if branch_return:
+                        slots[i * 5 + 3] = core_frame_get(frames, 1, i)
+                    else:
+                        if slots[i * 5 + 3] != core_frame_get(frames, 1, i):
+                            failed = True
     for i in range(0, 32):
         if i >= slot_count:
             break
@@ -584,6 +690,7 @@ def core_check_ownership(source: slice[i64], length: i64) -> bool:
         failed = True
     if line_start != length:
         failed = True
+    free_slice(frames)
     free_slice(slots)
     return failed == False
 
