@@ -1,0 +1,9 @@
+def copy_u64(value: u64) -> u64:
+    return value
+
+def forward_u64(value: u64) -> u64:
+    copied: u64 = copy_u64(value)
+    return copied
+
+def main() -> i64:
+    return 0

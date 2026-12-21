@@ -1555,6 +1555,8 @@ def typed_signature_kind(source: slice[i64], count: i64, first: i64, last: i64) 
     word: i64 = signature_word(source, count, first)
     if word == 1:
         return 1
+    if word == 2:
+        return 10
     if word == 3:
         return 7
     if word == 6:
@@ -2766,7 +2768,7 @@ def te_atom(source: slice[i64], tokens: slice[i64], count: i64, pos: i64, symbol
     slot: i64 = scalar_lookup(source, tokens, count, pos, symbols)
     kind: i64 = range_kind(slot, types)
     id: i64 = te_get(ids, slot)
-    if slot < 0 or (kind != 1 and kind != 2 and kind != 3 and kind != 4 and kind != 5 and kind != 7 and kind != 8 and kind != 9 and kind < 16) or (id < 1 and kind != 2 and kind != 3 and kind != 7 and kind < 16):
+    if slot < 0 or (kind != 1 and kind != 2 and kind != 3 and kind != 4 and kind != 5 and kind != 7 and kind != 8 and kind != 9 and kind != 10 and kind < 16) or (id < 1 and kind != 2 and kind != 3 and kind != 7 and kind != 10 and kind < 16):
         return -1
     return te_node(nodes, state, 1, kind, id, 0, 0, 0, pos)
 
@@ -3025,7 +3027,7 @@ def te_call(source: slice[i64], tokens: slice[i64], count: i64, function_start: 
     result: i64 = -1
     if valid:
         kind: i64 = typed_signature_kind(source, count, header[3], header[4])
-        if kind == 1 or kind == 2 or kind == 3 or kind == 6 or kind == 7 or kind >= 16:
+        if kind == 1 or kind == 2 or kind == 3 or kind == 6 or kind == 7 or kind == 10 or kind >= 16:
             result = te_node(nodes, state, 4, kind, -1, 0, args, 0, pos)
     free_slice(expanded)
     free_slice(kinds)
@@ -3507,10 +3509,10 @@ def comp_kind(source: slice[i64], count: i64, first: i64, last: i64) -> i64:
         return 7
     return typed_signature_kind(source, count, first, last)
 def comp_bind(source: slice[i64], tokens: slice[i64], count: i64, name: i64, kind: i64, symbols: mut slice[i64], types: mut slice[i64], ids: mut slice[i64], next_id: mut slice[i64], matrix: mut slice[i64], size: i64) -> i64:
-    if size < 3 or size > 64 or kind < 1 or (kind > 5 and kind != 7 and kind != 8 and kind != 9 and (kind < 16 or kind > 1000016)):
+    if size < 3 or size > 64 or kind < 1 or (kind > 5 and kind != 7 and kind != 8 and kind != 9 and kind != 10 and (kind < 16 or kind > 1000016)):
         return -1
     # Only integers and slice lengths participate in the DBM.
-    if kind == 2 or kind == 3 or kind == 7 or kind >= 16:
+    if kind == 2 or kind == 3 or kind == 7 or kind == 10 or kind >= 16:
         if not range_bind(source, tokens, count, name, kind, symbols, types):
             return -1
         slice_ir_set(ids, name, 0)
@@ -3649,7 +3651,7 @@ def comp_local(output: i64, source: slice[i64], tokens: slice[i64], count: i64, 
     type_first: i64 = typed_position(positions, 2)
     type_end: i64 = range_token_end(source, count, typed_position(positions, eq - 1))
     kind: i64 = comp_kind(source, count, type_first, type_end)
-    if kind != 1 and kind != 2 and kind != 3 and kind != 5 and kind != 7 and kind != 9 and kind < 16:
+    if kind != 1 and kind != 2 and kind != 3 and kind != 5 and kind != 7 and kind != 9 and kind != 10 and kind < 16:
         return False
     value: mut slice[i64] = alloc_i64(5)
     valid: bool = False
@@ -3689,6 +3691,8 @@ def comp_local(output: i64, source: slice[i64], tokens: slice[i64], count: i64, 
         else:
             if kind >= 16:
                 valid = ts_c_type(output, source, count, kind) and file_write_str(output, " ")
+            elif kind == 10:
+                valid = file_write_str(output, "uint64_t ")
             elif kind == 2:
                 valid = file_write_str(output, "bool ")
             elif kind == 3:
@@ -3762,7 +3766,7 @@ def comp_assignment(output: i64, source: slice[i64], tokens: slice[i64], count: 
                 return False
         return dbm_assign(matrix, size, id, id, offset)
     if eq == 1:
-        if slot < body or (kind != 1 and kind != 2 and kind != 7 and kind < 16) or comp_is_index(frames, depth, slot):
+        if slot < body or (kind != 1 and kind != 2 and kind != 7 and kind != 10 and kind < 16) or comp_is_index(frames, depth, slot):
             return False
     elif eq == 3 and kind >= 16 and scalar_range_punct(source, count, positions, 1, 46):
         # Structs are passed and assigned by value. The expression checker
@@ -4661,7 +4665,7 @@ def comp_pass(output: i64, source: slice[i64], tokens: slice[i64], count: i64, s
     result_kind: i64 = 0
     if valid:
         result_kind = comp_kind(source, count, header[3], header[4])
-        valid = (result_kind == 1 or result_kind == 2 or result_kind == 3 or result_kind == 6 or result_kind == 7 or result_kind >= 16) and typed_binding_safe(source, count, header[0])
+        valid = (result_kind == 1 or result_kind == 2 or result_kind == 3 or result_kind == 6 or result_kind == 7 or result_kind == 10 or result_kind >= 16) and typed_binding_safe(source, count, header[0])
     for p in range(0, 128):
         if valid and p < header[2]:
             slot: i64 = 5 + p * 4

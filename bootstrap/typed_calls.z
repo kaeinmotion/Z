@@ -122,6 +122,8 @@ def typed_signature_kind(source: slice[i64], count: i64, first: i64, last: i64) 
     word: i64 = signature_word(source, count, first)
     if word == 1:
         return 1
+    if word == 2:
+        return 10
     if word == 3:
         return 7
     if word == 6:

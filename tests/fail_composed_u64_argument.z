@@ -1,0 +1,8 @@
+def copy_u64(value: u64) -> u64:
+    return value
+
+def wrong_argument(value: i64) -> u64:
+    return copy_u64(value)
+
+def main() -> i64:
+    return 0
