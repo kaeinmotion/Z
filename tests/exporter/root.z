@@ -1,0 +1,9 @@
+import "dependency.z"
+
+def main() -> i64:
+    print(reach_target())
+    print("hidden_target()")
+    return 0
+
+def root_dead() -> i64:
+    return 99

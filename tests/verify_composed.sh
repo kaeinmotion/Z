@@ -6,11 +6,12 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/z-composed.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
 for input in tests/bootstrap_executable.z tests/valid_structs.z tests/valid_struct_return.z \
-    tests/valid_recursive_termination.z tests/valid_mutual_recursion.z tests/valid_composed_loops.z; do
+    tests/valid_recursive_termination.z tests/valid_mutual_recursion.z tests/valid_composed_loops.z \
+    tests/valid_composed_division.z; do
     ./zc "$input" -o "$work/reference" --json > "$work/reference.json"
     grep -q '"status": "proven"' "$work/reference.json"
     ./zcomposed "$input" "$work/generated.c"
-    clang -std=c11 -D_DEFAULT_SOURCE -O2 -Iruntime "$work/generated.c" -o "$work/generated"
+    clang -std=c11 -D_DEFAULT_SOURCE -Wno-parentheses-equality -O2 -Iruntime "$work/generated.c" -o "$work/generated"
     reference_status=0
     generated_status=0
     "$work/reference" > "$work/reference.out" || reference_status=$?

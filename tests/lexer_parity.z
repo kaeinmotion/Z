@@ -1,0 +1,72 @@
+import "../bootstrap/io.z"
+import "../bootstrap/lexer.z"
+import "../bootstrap/token_stream.z"
+
+def print_token_record(records: slice[i64], slot: i64) -> void:
+    requires slot >= 0 and slot <= len(records) - 5
+    print(records[slot])
+    print(records[slot + 3])
+    print(records[slot + 4])
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(2048)
+    legacy_tokens: mut slice[i64] = alloc_i64(2048)
+    token_marks: mut slice[i64] = alloc_i64(2048)
+    records: mut slice[i64] = alloc_i64(2560)
+    indentation: mut slice[i64] = alloc_i64(32)
+    delimiters: mut slice[i64] = alloc_i64(64)
+    error: mut slice[i64] = alloc_i64(4)
+    count: i64 = read_prefix("tests/lexer_parity.zsrc", source)
+    if count <= 0 or count > len(source):
+        free_slice(token_marks)
+        free_slice(legacy_tokens)
+        free_slice(error)
+        free_slice(delimiters)
+        free_slice(indentation)
+        free_slice(records)
+        free_slice(source)
+        return 1
+    lex_bytes(source, count, legacy_tokens)
+    if token_stream_lex_marks(source, count, token_marks) != count:
+        free_slice(token_marks)
+        free_slice(legacy_tokens)
+        free_slice(error)
+        free_slice(delimiters)
+        free_slice(indentation)
+        free_slice(records)
+        free_slice(source)
+        return 3
+    for pos in range(0, count):
+        if token_marks[pos] != legacy_tokens[pos]:
+            print(pos)
+            print(legacy_tokens[pos])
+            print(token_marks[pos])
+            free_slice(token_marks)
+            free_slice(legacy_tokens)
+            free_slice(error)
+            free_slice(delimiters)
+            free_slice(indentation)
+            free_slice(records)
+            free_slice(source)
+            return 4
+    used: i64 = token_stream_lex(source, count, records, 512, indentation, delimiters, error)
+    if used < 0 or used > 512 or error[0] != 0:
+        free_slice(token_marks)
+        free_slice(legacy_tokens)
+        free_slice(error)
+        free_slice(delimiters)
+        free_slice(indentation)
+        free_slice(records)
+        free_slice(source)
+        return 2
+    for index in range(0, 512):
+        if index < used:
+            print_token_record(records, index * 5)
+    free_slice(error)
+    free_slice(token_marks)
+    free_slice(legacy_tokens)
+    free_slice(delimiters)
+    free_slice(indentation)
+    free_slice(records)
+    free_slice(source)
+    return 0

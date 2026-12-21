@@ -1,0 +1,8 @@
+def reach_target() -> i64:
+    return imported_target()
+
+def imported_target() -> i64:
+    return 42
+
+def hidden_target() -> i64:
+    return 7

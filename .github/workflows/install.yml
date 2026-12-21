@@ -1,0 +1,36 @@
+name: Install z
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install z from the checked-out source
+        env:
+          Z_REPOSITORY: ${{ github.workspace }}
+          Z_INSTALL_PREFIX: ${{ runner.temp }}/z-install
+          Z_BIN_DIR: ${{ runner.temp }}/z-bin
+        run: sh tools/install.sh
+      - name: Compile and run a verified program
+        env:
+          Z_BIN_DIR: ${{ runner.temp }}/z-bin
+        run: |
+          cat > "$RUNNER_TEMP/example.z" <<'EOF'
+          def answer() -> i64:
+              ensures result == 42
+              return 42
+
+          def main() -> i64:
+              print(answer())
+              return 0
+          EOF
+          "$Z_BIN_DIR/z" "$RUNNER_TEMP/example.z" -o "$RUNNER_TEMP/example" --json
+          test "$("$RUNNER_TEMP/example")" = 42

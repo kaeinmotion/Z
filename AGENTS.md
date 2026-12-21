@@ -2,6 +2,18 @@
 
 This repository hosts **z** (`zc`), an AI-agent-native, deterministic, formally verified programming language with Python-like syntax that compiles to `restrict`-qualified C11 + `clang -O3 -march=native -flto`.
 
+## Project Mission
+
+The project is moving toward a compiler, runtime, standard library, build tools,
+and tests implemented in z. New compiler and tooling work should be written in z
+when the current language and platform interfaces support it. Keep remaining C
+seed and runtime dependencies explicit, and add parity checks when replacing
+them. The user installation path should take one command. Measure performance
+and AI-agent task results against fixed Rust and C baselines. Rust performance
+leadership is a target to demonstrate with repeatable benchmarks, not an assumed
+claim. See [docs/mission.md](docs/mission.md) for the staged plan and completion
+checks.
+
 ## Core Workflow for AI Agents
 
 Always compile and verify with `--json` so you get machine-readable proof certificates, exact counterexample ranges, and actionable `hint` fields:
@@ -79,6 +91,6 @@ make bench        # Run z vs C vs Rust benchmarks
   becomes able to compile itself. A restricted compiler fixed point alone
   does not establish full language verification.
 
-- Regenerate `bootstrap/selfhost.z` with `python3 tools/export_selfhost.py`
-  after changing the modular compiler. Check the generated source with
-  `python3 tools/export_selfhost.py --check`.
+- Regenerate `bootstrap/selfhost.z` with `make export-selfhost` after changing
+  the modular compiler. `make selfhost-check` verifies byte-for-byte exporter
+  parity before checking successive compiler stages.

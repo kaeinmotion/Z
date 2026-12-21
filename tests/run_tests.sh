@@ -111,6 +111,32 @@ if [ "$OUT" != "7 1 -1 -1 -1 0 2 4 1 5 -1 " ]; then
 fi
 echo "PASS: valid_bootstrap_lexer (output=$OUT)"
 
+./zc tests/valid_bootstrap_token_stream.z -o tests/bin/bootstrap_token_stream --json > tests/bin/bootstrap_token_stream.json
+grep -q '"status": "proven"' tests/bin/bootstrap_token_stream.json
+OUT=$(./tests/bin/bootstrap_token_stream | tr '\n' ' ')
+if [ "$OUT" != "57 " ]; then
+    echo "FAIL: valid_bootstrap_token_stream output was '$OUT', expected '57 '"
+    exit 1
+fi
+echo "PASS: valid_bootstrap_token_stream (token IDs and scanner records match)"
+
+clang -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror -Isrc tests/lexer_oracle.c src/lexer.c -o tests/bin/lexer_oracle
+tests/bin/lexer_oracle tests/lexer_parity.zsrc > tests/bin/lexer_oracle.tokens
+./zc tests/lexer_parity.z -o tests/bin/lexer_parity --json > tests/bin/lexer_parity.json
+grep -q '"status": "proven"' tests/bin/lexer_parity.json
+tests/bin/lexer_parity > tests/bin/lexer_parity.tokens
+if ! cmp -s tests/bin/lexer_oracle.tokens tests/bin/lexer_parity.tokens; then
+    echo "FAIL: Z scanner token stream differs from C lexer"
+    diff -u tests/bin/lexer_oracle.tokens tests/bin/lexer_parity.tokens || true
+    exit 1
+fi
+echo "PASS: bootstrap token stream matches C lexer kinds and locations"
+
+./zc tests/lexer_selfhost_diff.z -o tests/bin/lexer_selfhost_diff --json > tests/bin/lexer_selfhost_diff.json
+grep -q '"status": "proven"' tests/bin/lexer_selfhost_diff.json
+./tests/bin/lexer_selfhost_diff
+echo "PASS: token marks match the C lexer on the self-host source"
+
 ./zc tests/valid_bootstrap_lexer_comments.z -o tests/bin/bootstrap_lexer_comments --json > tests/bin/bootstrap_lexer_comments.json
 OUT=$(./tests/bin/bootstrap_lexer_comments | tr '\n' ' ')
 if [ "$OUT" != "1 0 0 0 1 0 0 1 " ]; then
@@ -491,6 +517,7 @@ clang -Iruntime -Itests/bin -Wall -Werror tests/bootstrap_while_harness.c -o tes
 test "$(./tests/bin/bootstrap_structured_bool | tr '\n' ' ')" = "true "
 clang -Iruntime -Wall -Werror -fsyntax-only tests/bin/bootstrap-structured-bool.c
 test "$(./tests/bin/bootstrap_structured_calls | tr '\n' ' ')" = "true "
+test "$(./tests/bin/bootstrap_nested | tr '\n' ' ')" = "true true "
 clang -Iruntime -Wall -Werror -fsyntax-only tests/bin/bootstrap-structured-calls.c
 test "$(./tests/bin/bootstrap_scalar_range | tr '\n' ' ')" = "true true false false false false false false false false false false "
 clang -Iruntime -Wall -Werror -fsyntax-only tests/bin/scalar-range-emitted.c
@@ -505,7 +532,6 @@ int main(void) {
 EOF
 clang -Iruntime -Wall -Werror tests/bin/bootstrap-nested-main.c -o tests/bin/bootstrap-nested-main
 ./tests/bin/bootstrap-nested-main
-test "$(./tests/bin/bootstrap_nested | tr '\n' ' ')" = "true true "
 test "$(./tests/bin/bootstrap_nested_bad | tr '\n' ' ')" = "false false false false "
 test "$(./tests/bin/bootstrap_typed_structured_bad | tr '\n' ' ')" = "false false false false false false false false false "
 test "$(./tests/bin/bootstrap_logic | tr '\n' ' ')" = "true true true true true false false false false false false false true false "

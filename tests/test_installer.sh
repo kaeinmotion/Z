@@ -1,0 +1,45 @@
+#!/bin/sh
+set -eu
+
+repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/z-installer-test.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+mkdir -p "$tmp/bin"
+
+cat > "$tmp/bin/git" <<'EOF'
+#!/bin/sh
+destination=$5
+mkdir -p "$destination/runtime"
+printf 'runtime fixture\n' > "$destination/runtime/z_rt.h"
+cat > "$destination/zc" <<'INNER'
+#!/bin/sh
+printf 'cwd=%s\n' "$PWD"
+printf 'arg=%s\n' "$1"
+INNER
+chmod 755 "$destination/zc"
+EOF
+
+for command in make clang; do
+    cat > "$tmp/bin/$command" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+done
+chmod 755 "$tmp/bin/git" "$tmp/bin/make" "$tmp/bin/clang"
+
+PATH="$tmp/bin:$PATH" Z_INSTALL_PREFIX="$tmp/install" Z_BIN_DIR="$tmp/user-bin" \
+    sh "$repo/tools/install.sh" >/dev/null
+
+result=$(cd / && "$tmp/user-bin/z" sample.z -o sample --json)
+install_path=$(CDPATH= cd -- "$tmp/install" && pwd)
+expected=$(printf 'cwd=%s\narg=sample.z' "$install_path")
+if [ "$result" != "$expected" ]; then
+    printf 'unexpected launcher output\nexpected:\n%s\nactual:\n%s\n' "$expected" "$result" >&2
+    exit 1
+fi
+test -f "$tmp/install/runtime/z_rt.h"
+
+HOME="$tmp/home" SHELL=/bin/zsh Z_INSTALL_PREFIX="$tmp/default-install" \
+    PATH="$tmp/bin:$PATH" sh "$repo/tools/install.sh" >/dev/null
+grep -Fq 'export PATH="$HOME/.local/bin:$PATH"' "$tmp/home/.zshrc"
+printf 'installer integration test passed\n'

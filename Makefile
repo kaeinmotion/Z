@@ -15,10 +15,16 @@ bootstrap-compiler: zbootstrap
 zcomposed: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
 	./$(TARGET) bootstrap/composed_main.z -o $@ --json
 
+zexport: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z) tools/export_selfhost.z
+	./$(TARGET) tools/export_selfhost.z -o $@ --json
+
+export-selfhost: zexport $(wildcard bootstrap/*.z)
+	./zexport bootstrap/composed_main.z bootstrap/selfhost.z
+
 composed-check: zcomposed
 	LC_ALL=C bash tests/verify_composed.sh
 
-selfhost-check: $(TARGET)
+selfhost-check: $(TARGET) zexport
 	LC_ALL=C bash tests/verify_selfhost.sh
 
 core-selfhost-check: $(TARGET)
@@ -30,9 +36,11 @@ $(TARGET): $(OBJS)
 %.o: %.c src/common.h src/lexer.h src/ast.h src/types.h src/prover.h src/codegen.h src/smt2.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-test: $(TARGET)
+test: $(TARGET) zexport
 	./tests/run_tests.sh
 	python3 tests/verify_hardening.py
+	sh tests/test_installer.sh
+	sh tests/test_exporter.sh
 
 verify-san: $(TARGET)
 	./tests/verify_sanitizers.sh
@@ -44,10 +52,13 @@ hardening-check: $(TARGET)
 verify-smt: $(TARGET)
 	./tests/verify_smt.sh
 
-bench: $(TARGET)
+bench: $(TARGET) zbootstrap
 	./benchmarks/run_bench.sh
+	python3 benchmarks/apps/verify_cases.py
+	python3 benchmarks/apps/compare.py --runs 7
 
 clean:
-	rm -f $(OBJS) $(TARGET) zbootstrap zcomposed benchmarks/bin/* tests/bin/*
+	rm -f $(OBJS) $(TARGET) zbootstrap zcomposed zexport
+	rm -rf benchmarks/bin tests/bin
 
-.PHONY: all bootstrap-compiler composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench clean
+.PHONY: all bootstrap-compiler composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench clean export-selfhost

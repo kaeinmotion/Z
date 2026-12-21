@@ -1,0 +1,254 @@
+import "../bootstrap/io.z"
+import "../bootstrap/lexer.z"
+import "../bootstrap/token_stream.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(512)
+    tokens: mut slice[i64] = alloc_i64(512)
+    expected: mut slice[i64] = alloc_i64(32)
+    expected[0] = 8
+    expected[1] = 9
+    expected[2] = 10
+    expected[3] = 11
+    expected[4] = 12
+    expected[5] = 13
+    expected[6] = 14
+    expected[7] = 15
+    expected[8] = 16
+    expected[9] = 17
+    expected[10] = 18
+    expected[11] = 19
+    expected[12] = 20
+    expected[13] = 21
+    expected[14] = 22
+    expected[15] = 23
+    expected[16] = 24
+    expected[17] = 25
+    expected[18] = 26
+    expected[19] = 27
+    expected[20] = 28
+    expected[21] = 29
+    expected[22] = 30
+    expected[23] = 31
+    expected[24] = 32
+    expected[25] = 33
+    expected[26] = 34
+    expected[27] = 35
+    expected[28] = 36
+    expected[29] = 37
+    expected[30] = 38
+    expected[31] = 39
+    count: i64 = read_prefix("tests/token_stream_words.txt", source)
+    if count <= 0 or count > len(source) or count > len(tokens):
+        free_slice(expected)
+        free_slice(tokens)
+        free_slice(source)
+        return 1
+    lex_bytes(source, count, tokens)
+    used: i64 = 0
+    for pos in range(0, count):
+        invariant used >= 0 and used <= 32
+        if tokens[pos] == 1:
+            if used >= 32:
+                free_slice(expected)
+                free_slice(tokens)
+                free_slice(source)
+                return 2
+            finish: i64 = token_end(source, count, pos)
+            if token_stream_kind(source, count, pos, finish) != expected[used]:
+                free_slice(expected)
+                free_slice(tokens)
+                free_slice(source)
+                return 3
+            used += 1
+    if used != 32:
+        free_slice(expected)
+        free_slice(tokens)
+        free_slice(source)
+        return 4
+    expected[0] = 47
+    expected[1] = 57
+    expected[2] = 59
+    expected[3] = 60
+    expected[4] = 62
+    expected[5] = 64
+    expected[6] = 50
+    expected[7] = 51
+    expected[8] = 52
+    expected[9] = 40
+    expected[10] = 41
+    expected[11] = 42
+    expected[12] = 43
+    expected[13] = 44
+    expected[14] = 45
+    expected[15] = 46
+    expected[16] = 48
+    expected[17] = 49
+    expected[18] = 53
+    expected[19] = 54
+    expected[20] = 55
+    expected[21] = 56
+    expected[22] = 58
+    expected[23] = 61
+    expected[24] = 63
+    count = read_prefix("tests/token_stream_ops.txt", source)
+    if count <= 0 or count > len(source) or count > len(tokens):
+        free_slice(expected)
+        free_slice(tokens)
+        free_slice(source)
+        return 5
+    lex_bytes(source, count, tokens)
+    used = 0
+    for pos in range(0, count):
+        invariant used >= 0 and used <= 25
+        if tokens[pos] == 3:
+            if used >= 25:
+                free_slice(expected)
+                free_slice(tokens)
+                free_slice(source)
+                return 6
+            finish: i64 = pos + 1
+            kind: i64 = token_stream_kind(source, count, pos, finish)
+            if finish >= 0 and finish < count and finish < len(tokens):
+                if tokens[finish] == 3:
+                    pair_end: i64 = finish + 1
+                    pair_kind: i64 = token_stream_kind(source, count, pos, pair_end)
+                    if pair_kind == 47 or pair_kind == 57 or pair_kind == 59 or pair_kind == 60 or pair_kind == 62 or pair_kind == 64 or pair_kind == 50 or pair_kind == 51 or pair_kind == 52:
+                        kind = pair_kind
+                        tokens[finish] = 0
+            if kind != expected[used]:
+                free_slice(expected)
+                free_slice(tokens)
+                free_slice(source)
+                return 7
+            used += 1
+    if used != 25:
+        free_slice(expected)
+        free_slice(tokens)
+        free_slice(source)
+        return 8
+    records: mut slice[i64] = alloc_i64(60)
+    indentation: mut slice[i64] = alloc_i64(32)
+    delimiters: mut slice[i64] = alloc_i64(64)
+    error: mut slice[i64] = alloc_i64(4)
+    source[0] = 120
+    source[1] = 32
+    source[2] = 61
+    source[3] = 32
+    source[4] = 49
+    source[5] = 10
+    scanned: i64 = token_stream_lex(source, 6, records, 12, indentation, delimiters, error)
+    if scanned != 5 or error[0] != 0:
+        free_slice(error)
+        free_slice(delimiters)
+        free_slice(indentation)
+        free_slice(records)
+        free_slice(expected)
+        free_slice(tokens)
+        free_slice(source)
+        return 9
+    if records[0] != 4 or records[1] != 0 or records[2] != 1 or records[5] != 49 or records[6] != 2 or records[10] != 5 or records[11] != 4 or records[15] != 1 or records[16] != 5 or records[20] != 0 or records[21] != 6:
+        free_slice(error)
+        free_slice(delimiters)
+        free_slice(indentation)
+        free_slice(records)
+        free_slice(expected)
+        free_slice(tokens)
+        free_slice(source)
+        return 10
+    if token_stream_lex_marks(source, 6, tokens) != 6 or tokens[0] != 1 or tokens[1] != 0 or tokens[2] != 3 or tokens[3] != 0 or tokens[4] != 2 or tokens[5] != 0:
+        free_slice(error)
+        free_slice(delimiters)
+        free_slice(indentation)
+        free_slice(records)
+        free_slice(expected)
+        free_slice(tokens)
+        free_slice(source)
+        return 16
+    source[6] = 0
+    source[0] = 91
+    source[1] = 49
+    source[2] = 93
+    source[3] = 10
+    scanned = token_stream_lex(source, 4, records, 12, indentation, delimiters, error)
+    if scanned != 5 or records[0] != 42 or records[5] != 5 or records[10] != 43 or error[0] != 0:
+        free_slice(error)
+        free_slice(delimiters)
+        free_slice(indentation)
+        free_slice(records)
+        free_slice(expected)
+        free_slice(tokens)
+        free_slice(source)
+        return 11
+    source[0] = 41
+    scanned = token_stream_lex(source, 1, records, 12, indentation, delimiters, error)
+    if scanned != -1 or error[0] != 8:
+        free_slice(error)
+        free_slice(delimiters)
+        free_slice(indentation)
+        free_slice(records)
+        free_slice(expected)
+        free_slice(tokens)
+        free_slice(source)
+        return 12
+    source[0] = 100
+    source[1] = 101
+    source[2] = 102
+    source[3] = 32
+    source[4] = 102
+    source[5] = 40
+    source[6] = 41
+    source[7] = 58
+    source[8] = 10
+    source[9] = 32
+    source[10] = 32
+    source[11] = 32
+    source[12] = 32
+    source[13] = 114
+    source[14] = 101
+    source[15] = 116
+    source[16] = 117
+    source[17] = 114
+    source[18] = 110
+    source[19] = 32
+    source[20] = 49
+    source[21] = 10
+    scanned = token_stream_lex(source, 22, records, 12, indentation, delimiters, error)
+    if scanned != 12 or error[0] != 0:
+        free_slice(error)
+        free_slice(delimiters)
+        free_slice(indentation)
+        free_slice(records)
+        free_slice(expected)
+        free_slice(tokens)
+        free_slice(source)
+        return 13
+    if records[0] != 8 or records[1] != 0 or records[2] != 3 or records[25] != 1 or records[26] != 8 or records[30] != 2 or records[31] != 13 or records[35] != 11 or records[40] != 5 or records[41] != 20 or records[50] != 3 or records[55] != 0:
+        free_slice(error)
+        free_slice(delimiters)
+        free_slice(indentation)
+        free_slice(records)
+        free_slice(expected)
+        free_slice(tokens)
+        free_slice(source)
+        return 14
+    source[0] = 9
+    scanned = token_stream_lex(source, 1, records, 12, indentation, delimiters, error)
+    if scanned != -1 or error[0] != 1:
+        free_slice(error)
+        free_slice(delimiters)
+        free_slice(indentation)
+        free_slice(records)
+        free_slice(expected)
+        free_slice(tokens)
+        free_slice(source)
+        return 15
+    free_slice(error)
+    free_slice(delimiters)
+    free_slice(indentation)
+    free_slice(records)
+    free_slice(expected)
+    free_slice(tokens)
+    free_slice(source)
+    print(57)
+    return 0

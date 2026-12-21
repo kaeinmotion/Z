@@ -4,20 +4,23 @@ z programming language
 z is a Python-like language with compile-time proofs for supported safety
 properties. Its compiler checks contracts and emits C for native compilation.
 The compiler is written in z and can compile its own source.
+The [project mission](docs/mission.md) is to make z self-hosted, easy to
+install, hardened and competitive with Rust in performance and agent results.
 
 Installation
 ------------
 
-Install Clang, Make and Python 3, then build the compiler from the source tree.
+Install Git, Make and Clang, then run the installer. Python 3 is not required
+for installing or using z.
 
 ```sh
-git clone https://github.com/kaeinmotion/Z.git
-cd Z
-make
+curl -fsSL https://raw.githubusercontent.com/kaeinmotion/Z/main/tools/install.sh | sh
 ```
 
-This builds `./zc`, the seed compiler. To build the self-hosted compiler, run
-`make bootstrap-compiler`. This also requires Clang for the generated C code.
+The installer builds the compiler and installs the `z` command under
+`~/.local/bin`. If needed, it adds that directory to the startup file for the
+current shell; open a new shell to use `z` by name. The current installer builds
+from the C seed compiler while self-hosting work continues.
 
 Example
 -------
@@ -37,7 +40,7 @@ def main() -> i64:
 Save this as `example.z`, then compile and run it.
 
 ```sh
-./zc example.z -o example --json
+z example.z -o example --json
 ./example
 ```
 
