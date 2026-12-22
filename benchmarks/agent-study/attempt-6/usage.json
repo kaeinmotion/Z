@@ -1,0 +1,43 @@
+{
+  "languages": {
+    "C": {
+      "models": [
+        "gpt-6-luna"
+      ],
+      "responses": 5,
+      "input_tokens": 135150,
+      "cached_input_tokens": 133934,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 601,
+      "reasoning_output_tokens": 11,
+      "estimated_cost_usd": "0.00176144"
+    },
+    "Rust": {
+      "models": [
+        "gpt-6-luna"
+      ],
+      "responses": 5,
+      "input_tokens": 136218,
+      "cached_input_tokens": 134345,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 691,
+      "reasoning_output_tokens": 7,
+      "estimated_cost_usd": "0.00187625"
+    },
+    "z": {
+      "models": [
+        "gpt-6-luna"
+      ],
+      "responses": 15,
+      "input_tokens": 445684,
+      "cached_input_tokens": 412342,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 2198,
+      "reasoning_output_tokens": 341,
+      "estimated_cost_usd": "0.00855662"
+    }
+  },
+  "rate_source": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+  "rates_as_of": "2026-12-22",
+  "scope": "Full trial 6 agent sessions through handoff, including cached context. Reasoning tokens are included in output tokens. Estimated at published standard API rates, excluding tool fees and other billing adjustments."
+}

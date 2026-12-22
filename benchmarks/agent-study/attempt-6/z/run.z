@@ -1,0 +1,35 @@
+def main() -> i64:
+    counts: mut slice[i64] = alloc_i64(251)
+    i: i64 = 0
+    while i < 251:
+        invariant i >= 0
+        invariant i <= 251
+        decreases 251 - i
+        counts[i] = 0
+        i = i + 1
+    i = 0
+    while i < 4096:
+        invariant i >= 0
+        invariant i <= 4096
+        decreases 4096 - i
+        v: i64 = (3 * i * i + 17 * i + 11) % 251
+        if v >= 0 and v < 251:
+            n: i64 = counts[v]
+            if n >= 0 and n < 4096:
+                counts[v] = n + 1
+        i = i + 1
+    best: i64 = 0
+    i = 0
+    while i < 251:
+        invariant i >= 0
+        invariant i <= 251
+        invariant best >= 0
+        invariant best < 251
+        decreases 251 - i
+        if counts[i] > counts[best]:
+            best = i
+        i = i + 1
+    print(best)
+    print(counts[best])
+    free_slice(counts)
+    return 0

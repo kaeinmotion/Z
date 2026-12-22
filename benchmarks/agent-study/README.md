@@ -129,3 +129,27 @@ subsets of input. Use rates appropriate to the actual model and billing plan.
 ```sh
 python3 benchmarks/verify_native_agent_study.py --trial 5
 ```
+
+## Attempt 6
+
+The agents independently computed the most frequent generated value and its
+frequency using the [same task](attempt-6/task.md). All three compiled and
+matched the oracle output of 11 and 34. Elapsed times were recorded by the
+agents to whole seconds.
+
+| Language | Correct | Elapsed seconds | Estimated API cost |
+| --- | ---: | ---: | ---: |
+| z native | 1/1 | 46 | $0.00856 |
+| C | 1/1 | 11 | $0.00176 |
+| Rust | 1/1 | 14 | $0.00188 |
+
+The [usage report](attempt-6/usage.json) estimates cost using the same
+[published rates](gpt-6-luna-standard-rates.json) as attempt 5. Cached context
+is included. Actual billing may differ. One attempt per language provides
+limited evidence about productivity. The [post-study Z example](attempt-6/followup.z)
+uses bounded range loops and tracks the best frequency directly. It is
+excluded from the agent timing and cost results.
+
+```sh
+python3 benchmarks/verify_native_agent_study.py --trial 6
+```

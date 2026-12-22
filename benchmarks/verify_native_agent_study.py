@@ -11,7 +11,13 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def oracle():
+def oracle(trial):
+    if trial == 6:
+        counts = [0] * 251
+        for i in range(4096):
+            counts[(3 * i * i + 17 * i + 11) % 251] += 1
+        value = max(range(251), key=lambda index: (counts[index], -index))
+        return f"{value}\n{counts[value]}\n"
     values = [(i * i + 3 * i + 7) % 97 for i in range(1000)]
     candidates = []
     for start in range(len(values)):
@@ -25,7 +31,7 @@ def oracle():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--trial", type=int, choices=(2, 3, 4, 5), default=2)
+    parser.add_argument("--trial", type=int, choices=(2, 3, 4, 5, 6), default=2)
     args = parser.parse_args()
     study = ROOT / f"benchmarks/agent-study/attempt-{args.trial}"
     rust = shutil.which("rustc") or str(Path.home() / ".cargo/bin/rustc")
@@ -37,7 +43,7 @@ def main():
             "Rust": [rust, "-C", "opt-level=3", study / "Rust/run.rs", "-o"],
         }
         report = {}
-        expected = oracle()
+        expected = oracle(args.trial)
         for language, command in commands.items():
             binary = work / language
             start = time.perf_counter()
