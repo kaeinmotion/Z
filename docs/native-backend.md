@@ -37,7 +37,8 @@ The native test runner uses the Z file comparator in
 `tools/native_compare.z` for byte-for-byte output checks.
 
 The standard library includes integer utilities and verified slice operations
-in `stdlib/integers.z`, `stdlib/slices.z` and `stdlib/sequence.z`.
+in `stdlib/integers.z`, `stdlib/slices.z`, `stdlib/sequence.z` and
+`stdlib/histogram.z`. Histogram helpers validate bin indices and count limits.
 
 ## Updating the compiler
 

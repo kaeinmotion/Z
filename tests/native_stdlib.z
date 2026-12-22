@@ -1,8 +1,27 @@
 import "../stdlib/integers.z"
 import "../stdlib/slices.z"
 import "../stdlib/math.z"
+import "../stdlib/histogram.z"
 
 def main() -> i64:
+    bins: mut slice[i64] = alloc_i64(3)
+    histogram_ok: bool = largest_bin_i64(bins) == 0
+    histogram_ok = histogram_ok and increment_bin_i64(bins, 2, 2)
+    histogram_ok = histogram_ok and increment_bin_i64(bins, 1, 2)
+    histogram_ok = histogram_ok and largest_bin_i64(bins) == 1
+    histogram_ok = histogram_ok and increment_bin_i64(bins, 2, 2)
+    histogram_ok = histogram_ok and not increment_bin_i64(bins, 2, 2)
+    histogram_ok = histogram_ok and not increment_bin_i64(bins, -1, 2)
+    histogram_ok = histogram_ok and not increment_bin_i64(bins, 3, 2)
+    histogram_ok = histogram_ok and largest_bin_i64(bins) == 2
+    bins[0] = -1
+    histogram_ok = histogram_ok and not increment_bin_i64(bins, 0, 2)
+    free_slice(bins)
+    empty_bins: mut slice[i64] = alloc_i64(0)
+    histogram_ok = histogram_ok and largest_bin_i64(empty_bins) == -1
+    free_slice(empty_bins)
+    if not histogram_ok:
+        return 10
     if abs_i64(-100000000) != 100000000 or abs_i64(100000000) != 100000000 or abs_i64(0) != 0:
         return 9
     if min_i64(-7, 3) != -7 or max_i64(-7, 3) != 3:
