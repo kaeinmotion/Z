@@ -132,42 +132,25 @@ def dbm_forget(matrix: mut slice[i64], size: i64, variable: i64) -> bool:
                 return False
     return dbm_set(matrix, size, variable, variable, 0)
 
-@pure
-def dbm_weaken_bound(bound: i64) -> i64:
-    if bound < -999999999:
-        return -999999999
-    if bound > 1000000000:
-        return 1000000000
-    return bound
-
-# Model variable := source + offset over mathematical integers.
-# The caller separately checks machine arithmetic overflow.
+# In a closed matrix assigning x := y + k replaces only x's row and
+# column. Read both directions before writing so x := x + k also works.
+# A saturated sum weakens the relation. Infinity stays infinite.
 def dbm_assign(matrix: mut slice[i64], size: i64, variable: i64, source: i64, offset: i64) -> bool:
     if size < 1 or size > 64 or variable < 1 or variable >= size or source < 0 or source >= size:
         return False
     if offset < -999999999 or offset > 999999999 or len(matrix) < size * size:
         return False
-    if variable == source:
-        for i in range(0, size):
-            if i != variable:
-                upper: i64 = dbm_get(matrix, size, variable, i)
-                lower: i64 = dbm_get(matrix, size, i, variable)
-                if upper < -999999999 or upper > 1000000000 or lower < -999999999 or lower > 1000000000:
-                    return False
-                if upper <= 999999999:
-                    upper = dbm_weaken_bound(upper + offset)
-                if lower <= 999999999:
-                    lower = dbm_weaken_bound(lower - offset)
-                if not dbm_set(matrix, size, variable, i, upper) or not dbm_set(matrix, size, i, variable, lower):
-                    return False
-        return dbm_close(matrix, size)
-    if not dbm_forget(matrix, size, variable):
-        return False
-    if not dbm_set(matrix, size, variable, source, offset):
-        return False
-    if not dbm_set(matrix, size, source, variable, -offset):
-        return False
-    return dbm_close(matrix, size)
+    for i in range(0, size):
+        if i != variable:
+            upper: i64 = dbm_get(matrix, size, source, i)
+            lower: i64 = dbm_get(matrix, size, i, source)
+            if upper < -999999999 or upper > 1000000000 or lower < -999999999 or lower > 1000000000:
+                return False
+            if not dbm_set(matrix, size, variable, i, dbm_add_bound(upper, offset)):
+                return False
+            if not dbm_set(matrix, size, i, variable, dbm_add_bound(lower, -offset)):
+                return False
+    return dbm_set(matrix, size, variable, variable, 0)
 
 # Compare x_left + left_offset with x_right + right_offset.
 # Operators are 1 <=, 2 <, 3 ==, 4 >=, 5 >, 6 !=.

@@ -480,21 +480,6 @@ def te_call_contract(source: slice[i64], tokens: slice[i64], count: i64, callee:
         return False
     if header[2] < 0 or header[2] > 32:
         return False
-    symbols: mut slice[i64] = alloc_i64(count + 129)
-    slice_ir_set(symbols, count, -1000)
-    types: mut slice[i64] = alloc_i64(count)
-    ids: mut slice[i64] = alloc_i64(count)
-    records: mut slice[i64] = alloc_i64(1024)
-    positions: mut slice[i64] = alloc_i64(64)
-    valid: bool = True
-    for p in range(0, 32):
-        if p < header[2] and valid:
-            slot: i64 = 5 + p * 4
-            kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
-            if kind < 1 or kind == 6 or not range_bind(source, tokens, count, header[slot], kind, symbols, types):
-                valid = False
-            else:
-                slice_ir_set(ids, header[slot], actual[p])
     body: i64 = -1
     end: i64 = until
     for i in range(callee, until):
@@ -505,11 +490,37 @@ def te_call_contract(source: slice[i64], tokens: slice[i64], count: i64, callee:
             if source[i - 1] == 10 and (source[i] == 64 or (tokens[i] == 1 and typed_def(source, count, i))):
                 end = i
                 break
+    records: mut slice[i64] = alloc_i64(1024)
     rows: i64 = -1
-    if valid and body >= 0 and body < end:
+    if body >= 0 and body < end:
         rows = scan_statements(source, tokens, count, body, end, records)
     if rows < 1 or rows > 256:
-        valid = False
+        free_slice(records)
+        return False
+    # A call without preconditions needs no source-sized parameter tables.
+    # Scan all rows, including contracts after ordinary statements.
+    required: bool = False
+    for row in range(0, 256):
+        if row < rows and scalar_range_requires(source, count, slice_ir_get(records, row * 4 + 2)):
+            required = True
+            break
+    if not required:
+        free_slice(records)
+        return True
+    valid: bool = True
+    symbols: mut slice[i64] = alloc_i64(count + 129)
+    slice_ir_set(symbols, count, -1000)
+    types: mut slice[i64] = alloc_i64(count)
+    ids: mut slice[i64] = alloc_i64(count)
+    positions: mut slice[i64] = alloc_i64(64)
+    for p in range(0, 32):
+        if p < header[2] and valid:
+            slot: i64 = 5 + p * 4
+            kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
+            if kind < 1 or kind == 6 or not range_bind(source, tokens, count, header[slot], kind, symbols, types):
+                valid = False
+            else:
+                slice_ir_set(ids, header[slot], actual[p])
     # The language permits contracts in any order among body statements.
     # Check every requires clause, including those after ensures or statements.
     for row in range(0, 256):

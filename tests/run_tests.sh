@@ -607,7 +607,7 @@ echo "=== Running Negative Proof Rejection Tests ==="
 for f in tests/fail_oob.z tests/fail_divzero.z tests/fail_overflow.z \
          tests/fail_uaf.z tests/fail_double_free.z tests/fail_leak.z \
          tests/fail_alias.z tests/fail_missing_return.z \
-         tests/fail_free_borrowed.z tests/fail_precond.z tests/fail_postcond.z \
+         tests/fail_free_borrowed.z tests/fail_precond.z tests/fail_late_precondition.z tests/fail_postcond.z \
          tests/fail_file_path_nonvar.z \
          tests/fail_pure.z tests/fail_pure_args.z tests/fail_pure_print.z tests/fail_pure_file_io.z \
          tests/fail_tab.z tests/fail_term.z tests/fail_import_cycle.z \

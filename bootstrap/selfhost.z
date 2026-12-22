@@ -30,31 +30,6 @@ def dbm_init(matrix: mut slice[i64], size: i64) -> bool:
     return True
 
 # Floyd-Warshall closure. Saturation weakens bounds, preserving soundness.
-def dbm_close(matrix: mut slice[i64], size: i64) -> bool:
-    if size < 1 or size > 64:
-        return False
-    if len(matrix) < size * size:
-        return False
-    for k in range(0, size):
-        for i in range(0, size):
-            for j in range(0, size):
-                a: i64 = dbm_get(matrix, size, i, k)
-                b: i64 = dbm_get(matrix, size, k, j)
-                if a < -999999999 or a > 1000000000 or b < -999999999 or b > 1000000000:
-                    return False
-                if a <= 999999999 and b <= 999999999:
-                    sum: i64 = a + b
-                    if sum < -999999999:
-                        sum = -999999999
-                    if sum > 1000000000:
-                        sum = 1000000000
-                    if sum < dbm_get(matrix, size, i, j):
-                        if not dbm_set(matrix, size, i, j, sum):
-                            return False
-    for i in range(0, size):
-        if dbm_get(matrix, size, i, i) < 0:
-            return False
-    return True
 @pure
 def dbm_add_bound(a: i64, b: i64) -> i64:
     if a < -999999999 or a > 999999999 or b < -999999999 or b > 999999999:
@@ -121,42 +96,26 @@ def dbm_forget(matrix: mut slice[i64], size: i64, variable: i64) -> bool:
             if not dbm_set(matrix, size, i, variable, 1000000000):
                 return False
     return dbm_set(matrix, size, variable, variable, 0)
-@pure
-def dbm_weaken_bound(bound: i64) -> i64:
-    if bound < -999999999:
-        return -999999999
-    if bound > 1000000000:
-        return 1000000000
-    return bound
 
-# Model variable := source + offset over mathematical integers.
-# The caller separately checks machine arithmetic overflow.
+# In a closed matrix assigning x := y + k replaces only x's row and
+# column. Read both directions before writing so x := x + k also works.
+# A saturated sum weakens the relation. Infinity stays infinite.
 def dbm_assign(matrix: mut slice[i64], size: i64, variable: i64, source: i64, offset: i64) -> bool:
     if size < 1 or size > 64 or variable < 1 or variable >= size or source < 0 or source >= size:
         return False
     if offset < -999999999 or offset > 999999999 or len(matrix) < size * size:
         return False
-    if variable == source:
-        for i in range(0, size):
-            if i != variable:
-                upper: i64 = dbm_get(matrix, size, variable, i)
-                lower: i64 = dbm_get(matrix, size, i, variable)
-                if upper < -999999999 or upper > 1000000000 or lower < -999999999 or lower > 1000000000:
-                    return False
-                if upper <= 999999999:
-                    upper = dbm_weaken_bound(upper + offset)
-                if lower <= 999999999:
-                    lower = dbm_weaken_bound(lower - offset)
-                if not dbm_set(matrix, size, variable, i, upper) or not dbm_set(matrix, size, i, variable, lower):
-                    return False
-        return dbm_close(matrix, size)
-    if not dbm_forget(matrix, size, variable):
-        return False
-    if not dbm_set(matrix, size, variable, source, offset):
-        return False
-    if not dbm_set(matrix, size, source, variable, -offset):
-        return False
-    return dbm_close(matrix, size)
+    for i in range(0, size):
+        if i != variable:
+            upper: i64 = dbm_get(matrix, size, source, i)
+            lower: i64 = dbm_get(matrix, size, i, source)
+            if upper < -999999999 or upper > 1000000000 or lower < -999999999 or lower > 1000000000:
+                return False
+            if not dbm_set(matrix, size, variable, i, dbm_add_bound(upper, offset)):
+                return False
+            if not dbm_set(matrix, size, i, variable, dbm_add_bound(lower, -offset)):
+                return False
+    return dbm_set(matrix, size, variable, variable, 0)
 
 # Compare x_left + left_offset with x_right + right_offset.
 # Operators are 1 <=, 2 <, 3 ==, 4 >=, 5 >, 6 !=.
@@ -2799,21 +2758,6 @@ def te_call_contract(source: slice[i64], tokens: slice[i64], count: i64, callee:
         return False
     if header[2] < 0 or header[2] > 32:
         return False
-    symbols: mut slice[i64] = alloc_i64(count + 129)
-    slice_ir_set(symbols, count, -1000)
-    types: mut slice[i64] = alloc_i64(count)
-    ids: mut slice[i64] = alloc_i64(count)
-    records: mut slice[i64] = alloc_i64(1024)
-    positions: mut slice[i64] = alloc_i64(64)
-    valid: bool = True
-    for p in range(0, 32):
-        if p < header[2] and valid:
-            slot: i64 = 5 + p * 4
-            kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
-            if kind < 1 or kind == 6 or not range_bind(source, tokens, count, header[slot], kind, symbols, types):
-                valid = False
-            else:
-                slice_ir_set(ids, header[slot], actual[p])
     body: i64 = -1
     end: i64 = until
     for i in range(callee, until):
@@ -2824,11 +2768,37 @@ def te_call_contract(source: slice[i64], tokens: slice[i64], count: i64, callee:
             if source[i - 1] == 10 and (source[i] == 64 or (tokens[i] == 1 and typed_def(source, count, i))):
                 end = i
                 break
+    records: mut slice[i64] = alloc_i64(1024)
     rows: i64 = -1
-    if valid and body >= 0 and body < end:
+    if body >= 0 and body < end:
         rows = scan_statements(source, tokens, count, body, end, records)
     if rows < 1 or rows > 256:
-        valid = False
+        free_slice(records)
+        return False
+    # A call without preconditions needs no source-sized parameter tables.
+    # Scan all rows, including contracts after ordinary statements.
+    required: bool = False
+    for row in range(0, 256):
+        if row < rows and scalar_range_requires(source, count, slice_ir_get(records, row * 4 + 2)):
+            required = True
+            break
+    if not required:
+        free_slice(records)
+        return True
+    valid: bool = True
+    symbols: mut slice[i64] = alloc_i64(count + 129)
+    slice_ir_set(symbols, count, -1000)
+    types: mut slice[i64] = alloc_i64(count)
+    ids: mut slice[i64] = alloc_i64(count)
+    positions: mut slice[i64] = alloc_i64(64)
+    for p in range(0, 32):
+        if p < header[2] and valid:
+            slot: i64 = 5 + p * 4
+            kind: i64 = typed_signature_kind(source, count, header[slot + 2], header[slot + 3])
+            if kind < 1 or kind == 6 or not range_bind(source, tokens, count, header[slot], kind, symbols, types):
+                valid = False
+            else:
+                slice_ir_set(ids, header[slot], actual[p])
     # The language permits contracts in any order among body statements.
     # Check every requires clause, including those after ensures or statements.
     for row in range(0, 256):

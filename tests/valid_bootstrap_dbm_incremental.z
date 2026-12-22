@@ -14,11 +14,21 @@ def main() -> i64:
         for j in range(0, 4):
             if dbm_get(incremental, 4, i, j) != dbm_get(reference, 4, i, j):
                 valid = False
+    # Compare replacing a variable and shifting it in place with full closure.
+    valid = valid and dbm_assign(incremental, 4, 2, 3, -4)
+    valid = valid and dbm_assign(incremental, 4, 2, 2, 1)
+    valid = valid and dbm_forget(reference, 4, 2)
+    valid = valid and dbm_set(reference, 4, 2, 3, -3)
+    valid = valid and dbm_set(reference, 4, 3, 2, 3) and dbm_close(reference, 4)
+    for i in range(0, 4):
+        for j in range(0, 4):
+            if dbm_get(incremental, 4, i, j) != dbm_get(reference, 4, i, j):
+                valid = False
     valid = valid and not dbm_assume(incremental, 4, 0, 3, -6)
     free_slice(reference)
     free_slice(incremental)
     if valid:
         print(True)
-    else:
-        print(False)
-    return 0
+        return 0
+    print(False)
+    return 1
