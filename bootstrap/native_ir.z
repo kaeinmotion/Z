@@ -899,6 +899,10 @@ def native_float_kind(source: slice[i64], count: i64, positions: slice[i64], fir
                 return True
             slot: i64 = native_lookup(source, count, pos, names, slice_ir_get(state, 1))
             if slot < 0 or slot >= 128:
+                if start + 1 < end and scalar_range_punct(source, count, positions, start + 1, 40):
+                    index: i64 = native_expr_function(source, count, pos, state)
+                    if index >= 0 and index < 516:
+                        return slice_ir_get(state, 2199 + index) == 3
                 return False
             return slice_ir_get(state, 2071 + slot) == 3
     return False
@@ -975,7 +979,7 @@ def native_float_literal(source: slice[i64], count: i64, positions: slice[i64], 
         return False
     return native_push(ir, state, 42, 0)
 
-def native_float_positive_atom(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+def native_float_leaf(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
     if count < 1 or count > 1000000 or count > len(source) or first < 0 or first > 253 or end < 1 or end > 256:
         return False
     start: i64 = typed_position(positions, first)
@@ -991,6 +995,83 @@ def native_float_positive_atom(source: slice[i64], count: i64, positions: slice[
     if end != first + 3 or not scalar_range_punct(source, count, positions, first + 1, 46):
         return False
     return native_float_literal(source, count, positions, first, end, ir, state)
+
+def native_integer_call_arg(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or first < 0 or first > 253:
+        return False
+    if end != first + 1:
+        return False
+    pos: i64 = typed_position(positions, first)
+    if pos < 0 or pos >= count or pos > 1000000:
+        return False
+    slot: i64 = native_lookup(source, count, pos, names, slice_ir_get(state, 1))
+    if slot >= 0 and slot < 128:
+        if slice_ir_get(state, 2071 + slot) != 1:
+            return False
+        return native_push(ir, state, 2, slot)
+    size: i64 = token_length(source, count, pos)
+    if size < 1 or size > 19 or (size > 1 and scan_byte(source, count, pos) == 48):
+        return False
+    if size >= 10:
+        return native_large_literal(source, count, pos, state, ir)
+    if size <= 7:
+        value: i64 = native_decimal_chunk(source, count, pos, size)
+        return value >= 0 and native_push(ir, state, 1, value)
+    width: i64 = size - 7
+    head: i64 = native_decimal_chunk(source, count, pos, width)
+    tail: i64 = native_decimal_chunk(source, count, pos + width, 7)
+    return head >= 0 and tail >= 0 and native_push(ir, state, 1, head) and native_chunk_emit(ir, state, tail)
+
+
+# Lower a scalar call argument without evaluating arbitrary expressions.
+def native_float_call_arg(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if count < 1 or count > 1000000 or count > len(source):
+        return False
+    if first < 0 or first > 253 or end <= first or end > 256:
+        return False
+    if native_float_kind(source, count, positions, first, end, names, state):
+        if scalar_range_punct(source, count, positions, first, 45):
+            if not native_push(ir, state, 1, -1) or not native_push(ir, state, 49, 0):
+                return False
+            return native_float_leaf(source, count, positions, first + 1, end, names, state, ir) and native_push(ir, state, 41, 0)
+        return native_float_leaf(source, count, positions, first, end, names, state, ir)
+    if scalar_range_punct(source, count, positions, first, 45):
+        return native_integer_call_arg(source, count, positions, first + 1, end, names, state, ir) and native_push(ir, state, 15, 0)
+    return native_integer_call_arg(source, count, positions, first, end, names, state, ir)
+
+# Lower calls whose arguments are scalar literals or local variables.
+def native_float_positive_atom(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if first < 0 or first > 253 or end > 256 or end <= first:
+        return False
+    if first + 2 >= end or not scalar_range_punct(source, count, positions, first + 1, 40):
+        return native_float_leaf(source, count, positions, first, end, names, state, ir)
+    if not scalar_range_punct(source, count, positions, end - 1, 41):
+        return False
+    index: i64 = native_expr_function(source, count, typed_position(positions, first), state)
+    if index < 0 or index >= 516:
+        return False
+    base: i64 = 5 + index * 4
+    expected: i64 = slice_ir_get(state, base + 1)
+    if expected < 0 or expected > 31 or slice_ir_get(state, 2199 + index) != 3:
+        return False
+    if end == first + 3:
+        if expected != 0:
+            return False
+        return native_push(ir, state, 20, 0 - (index * 32 + 1))
+    argc: i64 = 0
+    start: i64 = first + 2
+    for p in range(0, 256):
+        if p >= start and p < end:
+            if p == end - 1 or scalar_range_punct(source, count, positions, p, 44):
+                if p <= start or argc >= 31:
+                    return False
+                if not native_float_call_arg(source, count, positions, start, p, names, state, ir):
+                    return False
+                argc = native_logic_change(argc, 1)
+                start = p + 1
+    if argc != expected or start != end:
+        return False
+    return native_push(ir, state, 20, 0 - (index * 32 + argc + 1))
 
 def native_float_atom(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
     if first < 0 or first > 252 or end < 2 or end > 256:

@@ -25,9 +25,22 @@ def main():
             f"({operands[0]} {operators[0]} {operands[1]}) "
             f"{operators[1]} ({operands[2]} {operators[2]} {operands[3]})"
         )
-    source = ["def main() -> i64:", "    a: f64 = 2.0", "    b: f64 = 3.0", "    c: f64 = 4.0"]
-    source.extend(f"    print({expression})" for expression in expressions)
-    source.append("    return 0")
+    calls = []
+    for _ in range(60):
+        left = rng.choice(("mix(a, 2)", "mix(-b, -3)", "scale()", "mix(c, 12)"))
+        right = rng.choice(("mix(b, 1)", "scale()", "a", "-c"))
+        calls.append(f"{left} {rng.choice('+-*')} {right}")
+    expressions.extend(calls)
+    source = [
+        "@pure", "def scale() -> f64:", "    return 2.5", "",
+        "@pure", "def mix(x: f64, n: i64) -> f64:",
+        "    converted: f64 = to_f64(n)", "    return x + converted", "",
+        "def call_cases(a: f64, b: f64, c: f64) -> void:",
+    ]
+    source.extend(f"    print({expression})" for expression in calls)
+    source.extend(["", "def main() -> i64:", "    a: f64 = 2.0", "    b: f64 = 3.0", "    c: f64 = 4.0"])
+    source.extend(f"    print({expression})" for expression in expressions[:-len(calls)])
+    source.extend(["    call_cases(a, b, c)", "    return 0"])
     with tempfile.TemporaryDirectory(prefix="z-float-reference-") as directory:
         work = Path(directory)
         program = work / "program.z"
@@ -40,7 +53,7 @@ def main():
         raise AssertionError("Unexpected number of results")
     for expression, actual in zip(expressions, output):
         # Expressions consist exclusively of the generated names and operators above.
-        expected = eval(expression, {"__builtins__": {}}, {"a": 2.0, "b": 3.0, "c": 4.0})
+        expected = eval(expression, {"__builtins__": {}}, {"a": 2.0, "b": 3.0, "c": 4.0, "scale": lambda: 2.5, "mix": lambda x, n: x + n})
         if not math.isclose(float(actual), expected, rel_tol=1e-13, abs_tol=1e-13):
             raise AssertionError(f"{expression}: got {actual}, expected {expected}")
     print(f"Matched {len(expressions)} native floating-point expressions")

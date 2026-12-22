@@ -3,5 +3,5 @@ def scale(x: f64) -> f64:
     return x * 2.0
 
 def main() -> i64:
-    print(scale(3.0) + 1.0)
+    print(scale(scale(3.0)) + 1.0)
     return 0

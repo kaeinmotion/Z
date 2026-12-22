@@ -59,6 +59,8 @@ def native_group_2() -> bool:
         return False
     if not native_case("tests/native_backend/floats/arithmetic.z"):
         return False
+    if not native_case("tests/native_backend/floats/calls.z"):
+        return False
     if not native_case("tests/native_backend/floats/comparisons.z"):
         return False
     if not native_case("tests/native_backend/floats/functions.z"):
