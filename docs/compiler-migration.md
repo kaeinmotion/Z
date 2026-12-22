@@ -77,3 +77,8 @@ the composed path, even when the seed proves each branch and loop invariant.
 The composed verifier also rejects a Z float-range checker that carries
 mantissa and exponent state through one scan; numeric range parity remains open
 until that relational-state gap is addressed.
+
+The Z verifier now supports a loop metric of the form `constant - variable`
+when it can prove the variable remains between zero and the constant. It
+snapshots the variable and requires a strict increase on every continuing
+path. Tests cover stalled, negative and wrong-direction metrics.

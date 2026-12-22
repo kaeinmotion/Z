@@ -696,6 +696,15 @@ def comp_variant(source: slice[i64], tokens: slice[i64], count: i64, records: sl
     pos: i64 = slice_ir_get(records, row * 4 + 2)
     end: i64 = slice_ir_get(records, row * 4 + 3)
     width: i64 = lookahead_collect(source, tokens, count, pos, end, positions)
+    # A constant minus a variable decreases when the variable increases.
+    if slice_ir_get(records, row * 4 + 1) == indent and width == 4 and statement_keyword(source, count, typed_position(positions, 0)) == 10 and scalar_range_punct(source, count, positions, 2, 45):
+        constant: i64 = fact_literal(source, tokens, count, typed_position(positions, 1))
+        slot: i64 = scalar_lookup(source, tokens, count, typed_position(positions, 3), symbols)
+        if constant >= 0 and slot >= 0 and range_kind(slot, types) == 1:
+            value[0] = 4
+            value[1] = slice_ir_get(ids, slot)
+            value[2] = constant
+            return value[1] > 0 and value[1] < size
     if slice_ir_get(records, row * 4 + 1) == indent and width == 4 and statement_keyword(source, count, typed_position(positions, 0)) == 10 and scalar_range_punct(source, count, positions, 2, 45):
         left: i64 = scalar_lookup(source, tokens, count, typed_position(positions, 1), symbols)
         right: i64 = scalar_lookup(source, tokens, count, typed_position(positions, 3), symbols)
@@ -720,6 +729,8 @@ def comp_variant(source: slice[i64], tokens: slice[i64], count: i64, records: sl
 
 @pure
 def comp_variant_nonnegative(matrix: slice[i64], size: i64, variant: slice[i64]) -> bool:
+    if slice_ir_get(variant, 0) == 4:
+        return dbm_proves(matrix, size, slice_ir_get(variant, 1), 0, 4, 0, 0) and dbm_proves(matrix, size, slice_ir_get(variant, 1), 0, 1, 0, slice_ir_get(variant, 2))
     if slice_ir_get(variant, 0) == 3:
         return dbm_proves(matrix, size, slice_ir_get(variant, 1), 0, 4, slice_ir_get(variant, 2), 0)
     return dbm_proves(matrix, size, slice_ir_get(variant, 1), slice_ir_get(variant, 2), 4, 0, 0)
@@ -729,6 +740,8 @@ def comp_variant_save(matrix: mut slice[i64], size: i64, variant: slice[i64], ol
         return False
     if old_id < 1 or old_id >= size - 1 or not comp_variant_nonnegative(matrix, size, variant):
         return False
+    if slice_ir_get(variant, 0) == 4:
+        return dbm_assign(matrix, size, old_id, slice_ir_get(variant, 1), 0)
     if slice_ir_get(variant, 0) == 3:
         if not dbm_assign(matrix, size, old_id, slice_ir_get(variant, 1), 0):
             return False
@@ -737,6 +750,8 @@ def comp_variant_save(matrix: mut slice[i64], size: i64, variant: slice[i64], ol
 
 @pure
 def comp_variant_decreased(matrix: slice[i64], size: i64, variant: slice[i64], old_id: i64) -> bool:
+    if slice_ir_get(variant, 0) == 4:
+        return comp_variant_nonnegative(matrix, size, variant) and dbm_proves(matrix, size, slice_ir_get(variant, 1), 0, 5, old_id, 0)
     if slice_ir_get(variant, 0) == 3:
         if size < 3 or size > 64:
             return False
