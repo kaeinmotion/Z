@@ -1,0 +1,5 @@
+# A slice has an eight-byte header and eight-byte elements. The total
+# allocation must fit in an unsigned 64-bit size.
+@pure
+def z_native_allocation_valid(count: i64) -> bool:
+    return count >= 0 and count <= 2305843009213693950

@@ -115,9 +115,9 @@ def main() -> i64:
     if a < 0 or b < 0:
         ok = False
     if ok:
-        ok = native_arm64_emit(ir, 52, 1, a)
+        ok = native_arm64_emit(ir, 52, 1, a, 0)
     if ok:
-        ok = native_x64_emit(ir, 52, 1, b)
+        ok = native_x64_emit(ir, 52, 1, b, 0)
     file_close(a)
     file_close(b)
     free_slice(ir)

@@ -43,6 +43,21 @@ def native_x64_number(output: i64, value: i64) -> bool:
 def native_x64_label(output: i64, target: i64) -> bool:
     return file_write_str(output, ".Lz_") and native_x64_number(output, target)
 
+def native_x64_memory_runtime(output: i64, policy: i64) -> bool:
+    if policy < 0 or policy >= 262144:
+        return False
+    if not file_write_str(output, ".text\n.Lz_mem_alloc:\n pushq %rdi\n pushq %rdi\n call "):
+        return False
+    if not native_x64_label(output, policy):
+        return False
+    if not file_write_str(output, "\n addq $8,%rsp\n popq %rdi\n testq %rax,%rax\n jz .Lz_mem_abort\n pushq %rdi\n addq $1,%rdi\n movq $8,%rsi\n call calloc@PLT\n popq %rdx\n testq %rax,%rax\n jz .Lz_mem_abort\n movq %rdx,(%rax)\n ret\n"):
+        return False
+    if not file_write_str(output, ".Lz_mem_free:\n subq $8,%rsp\n call free@PLT\n addq $8,%rsp\n xorl %eax,%eax\n ret\n.Lz_mem_len:\n testq %rdi,%rdi\n jz .Lz_mem_abort\n movq (%rdi),%rax\n ret\n"):
+        return False
+    if not file_write_str(output, ".Lz_mem_get:\n testq %rdi,%rdi\n jz .Lz_mem_abort\n cmpq (%rdi),%rsi\n jae .Lz_mem_abort\n movq 8(%rdi,%rsi,8),%rax\n ret\n"):
+        return False
+    return file_write_str(output, ".Lz_mem_set:\n testq %rdi,%rdi\n jz .Lz_mem_abort\n cmpq (%rdi),%rsi\n jae .Lz_mem_abort\n movq %rdx,8(%rdi,%rsi,8)\n xorl %eax,%eax\n ret\n.Lz_mem_abort:\n jmp abort@PLT\n")
+
 @pure
 def native_x64_index(i: i64) -> i64:
     if i < 0 or i >= 262144:
@@ -141,6 +156,29 @@ def native_x64_bool_data(output: i64) -> bool:
 def native_x64_fast_operand(op: i64, arg: i64) -> bool:
     return (op == 1 and arg >= 0 and arg <= 65535) or (op == 2 and arg >= 0 and arg < 128)
 
+@pure
+def native_x64_scalar_binary(op: i64) -> bool:
+    return (op >= 4 and op <= 6) or (op >= 9 and op <= 14)
+
+# Match two independent scalar expressions followed by a scalar operation.
+def native_x64_pair_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262138:
+        return False
+    if pc + 6 >= count or count > len(ir) // 2 or count > len(targets):
+        return False
+    for i in range(1, 7):
+        if native_x64_word(targets, pc + i) != 0:
+            return False
+    if not native_x64_fast_operand(native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1)):
+        return False
+    if not native_x64_fast_operand(native_x64_word(ir, pc * 2 + 2), native_x64_word(ir, pc * 2 + 3)):
+        return False
+    if not native_x64_fast_operand(native_x64_word(ir, pc * 2 + 6), native_x64_word(ir, pc * 2 + 7)):
+        return False
+    if not native_x64_fast_operand(native_x64_word(ir, pc * 2 + 8), native_x64_word(ir, pc * 2 + 9)):
+        return False
+    return native_x64_scalar_binary(native_x64_word(ir, pc * 2 + 4)) and native_x64_scalar_binary(native_x64_word(ir, pc * 2 + 10)) and native_x64_scalar_binary(native_x64_word(ir, pc * 2 + 12))
+
 def native_x64_operand(output: i64, op: i64, arg: i64, second: bool) -> bool:
     reg: bool = second
     if not native_x64_fast_operand(op, arg):
@@ -229,6 +267,31 @@ def native_x64_fast_binary(output: i64, op: i64) -> bool:
     elif op == 14:
         valid = file_write_str(output, " setne %al\n")
     return valid and file_write_str(output, " movzbq %al,%rax\n")
+
+def native_x64_pair_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool:
+    if pc < 0 or pc >= 262138:
+        return False
+    if not native_x64_operand(output, native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1), False):
+        return False
+    if not native_x64_operand(output, native_x64_word(ir, pc * 2 + 2), native_x64_word(ir, pc * 2 + 3), True):
+        return False
+    if not native_x64_fast_binary(output, native_x64_word(ir, pc * 2 + 4)):
+        return False
+    if not file_write_str(output, " movq %rax,%r8\n"):
+        return False
+    if not native_x64_operand(output, native_x64_word(ir, pc * 2 + 6), native_x64_word(ir, pc * 2 + 7), False):
+        return False
+    if not native_x64_operand(output, native_x64_word(ir, pc * 2 + 8), native_x64_word(ir, pc * 2 + 9), True):
+        return False
+    if not native_x64_fast_binary(output, native_x64_word(ir, pc * 2 + 10)):
+        return False
+    if not file_write_str(output, " movq %rax,%rcx\n movq %r8,%rax\n"):
+        return False
+    if not native_x64_fast_binary(output, native_x64_word(ir, pc * 2 + 12)):
+        return False
+    if consume:
+        return native_x64_store(output, native_x64_word(ir, pc * 2 + 15))
+    return file_write_str(output, " pushq %rax\n")
 
 @pure
 def native_x64_power_two(n: i64) -> bool:
@@ -361,8 +424,8 @@ def native_x64_stack_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -
         return native_x64_store(output, native_x64_word(ir, pc * 2 + 5))
     return file_write_str(output, " pushq %rax\n")
 
-def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> bool:
-    if count < 1 or count > 262144 or count > len(ir) // 2 or locals < 0 or locals > 128 or output < 0:
+def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy: i64) -> bool:
+    if count < 1 or count > 262144 or count > len(ir) // 2 or locals < 0 or locals > 128 or output < 0 or policy < 0 or policy >= count:
         return False
     # Validate before writing assembly.
     for i in range(0, count):
@@ -410,7 +473,15 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> boo
         if valid and i >= skip and i >= 0 and i < 262144:
             op: i64 = native_x64_word(ir, i * 2)
             operand: i64 = native_x64_word(ir, i * 2 + 1)
-            if native_x64_fast_match(ir, targets, count, i):
+            if native_x64_pair_match(ir, targets, count, i):
+                pair_store: bool = False
+                if i + 7 < count:
+                    pair_store = native_x64_word(targets, i + 7) == 0 and native_x64_word(ir, i * 2 + 14) == 3
+                valid = native_x64_pair_emit(output, ir, i, pair_store)
+                skip = i + 7
+                if pair_store:
+                    skip = i + 8
+            elif native_x64_fast_match(ir, targets, count, i):
                 consume: bool = native_x64_fast_consume(ir, targets, count, i)
                 valid = native_x64_fast_emit(output, ir, i, consume)
                 skip = i + 3
@@ -503,7 +574,7 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> boo
     if valid:
         valid = file_write_str(output, " xorl %eax,%eax\n leave\n ret\n.size main,.-main\n")
     if valid:
-        valid = native_x64_memory_runtime(output)
+        valid = native_x64_memory_runtime(output, policy)
     if valid:
         valid = native_x64_file_helpers(output)
     if valid:

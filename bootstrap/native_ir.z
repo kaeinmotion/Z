@@ -2000,10 +2000,23 @@ def native_start(ir: mut slice[i64], state: mut slice[i64]) -> bool:
     slice_ir_set(state, 8, -1)
     return native_push(ir, state, 20, 0 - packed) and native_push(ir, state, 18, 0)
 
+def native_policy_target(state: slice[i64]) -> i64:
+    function_count: i64 = slice_ir_get(state, 4)
+    if function_count < 1 or function_count > 512:
+        return -1
+    policy_meta: i64 = native_function_base(function_count - 1)
+    if policy_meta < 5 or policy_meta > 2049:
+        return -1
+    policy_pc: i64 = slice_ir_get(state, policy_meta + 2)
+    instruction_count: i64 = slice_ir_get(state, 0)
+    if policy_pc < 0 or policy_pc >= instruction_count:
+        return -1
+    return policy_pc
+
 # Call only after the Z verifier has proved the source. Reject unsupported
 # syntax rather than silently falling back to another backend.
 def native_lower(source: slice[i64], tokens: slice[i64], count: i64, ir: mut slice[i64], info: mut slice[i64]) -> bool:
-    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or len(ir) < 524288 or len(info) < 4:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens) or len(ir) < 524288 or len(info) < 5:
         return False
     slice_ir_set(info, 2, 2)
     slice_ir_set(info, 3, 0)
@@ -2048,6 +2061,14 @@ def native_lower(source: slice[i64], tokens: slice[i64], count: i64, ir: mut sli
     if valid:
         slice_ir_set(info, 2, 4)
         valid = native_fix_calls(ir, state)
+    if valid:
+        # The driver appends the reserved allocation policy as the final function.
+        # Duplicate declarations are rejected during collection.
+        policy_pc: i64 = native_policy_target(state)
+        if policy_pc < 0:
+            valid = False
+        else:
+            slice_ir_set(info, 4, policy_pc)
     if valid:
         slice_ir_set(info, 0, slice_ir_get(state, 0))
         slots: i64 = slice_ir_get(state, 1)

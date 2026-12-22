@@ -7,6 +7,8 @@ def native_case(path: str) -> bool:
     return True
 
 def native_group_0() -> bool:
+    if not native_case("tests/native_runtime_policy.z"):
+        return False
     if not native_case("tests/native_backend/arithmetic.z"):
         return False
     if not native_case("tests/native_backend/booleans.z"):

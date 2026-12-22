@@ -78,6 +78,22 @@ def arm64_constant(output: i64, value: i64) -> bool:
 def arm64_label(output: i64, target: i64) -> bool:
     return file_write_str(output, "Lz_") and arm64_decimal(output, target)
 
+
+def native_arm64_memory_runtime(output: i64, policy: i64) -> bool:
+    if policy < 0 or policy >= 262144:
+        return False
+    if not file_write_str(output, ".section __TEXT,__text,regular,pure_instructions\n.p2align 2\nLz_mem_alloc:\n    stp x0, x30, [sp, #-16]!\n    str x0, [sp, #-16]!\n    bl "):
+        return False
+    if not arm64_label(output, policy):
+        return False
+    if not file_write_str(output, "\n    add sp, sp, #16\n    ldp x9, x30, [sp], #16\n    cbz x0, Lz_mem_abort\n    mov x0, x9\n    stp x0, x30, [sp, #-16]!\n    add x0, x0, #1\n    mov x1, #8\n    bl _calloc\n    ldp x9, x30, [sp], #16\n    cbz x0, Lz_mem_abort\n    str x9, [x0]\n    ret\n"):
+        return False
+    if not file_write_str(output, "Lz_mem_free:\n    stp x29, x30, [sp, #-16]!\n    bl _free\n    ldp x29, x30, [sp], #16\n    mov x0, #0\n    ret\nLz_mem_len:\n    cbz x0, Lz_mem_abort\n    ldr x0, [x0]\n    ret\n"):
+        return False
+    if not file_write_str(output, "Lz_mem_get:\n    cbz x0, Lz_mem_abort\n    ldr x9, [x0]\n    cmp x1, x9\n    b.hs Lz_mem_abort\n    add x0, x0, #8\n    ldr x0, [x0, x1, lsl #3]\n    ret\n"):
+        return False
+    return file_write_str(output, "Lz_mem_set:\n    cbz x0, Lz_mem_abort\n    ldr x9, [x0]\n    cmp x1, x9\n    b.hs Lz_mem_abort\n    add x0, x0, #8\n    str x2, [x0, x1, lsl #3]\n    mov x0, #0\n    ret\nLz_mem_abort:\n    b _abort\n")
+
 def arm64_local(output: i64, slot: i64) -> bool:
     if slot < 0 or slot >= 128:
         return False
@@ -324,6 +340,70 @@ def arm64_fast_consume(ir: slice[i64], targets: slice[i64], count: i64, pc: i64)
     op: i64 = arm64_get(ir, pc * 2 + 6)
     return op == 3 or (op == 17 and arm64_get(ir, pc * 2 + 4) >= 9)
 
+@pure
+def arm64_arithmetic(op: i64) -> bool:
+    return op >= 4 and op <= 6
+
+# Fuse two independent scalar expressions and their combining operation.
+# Every skipped instruction must be unreachable as a branch target.
+def arm64_pair_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262136 or count < 7 or count > 262144:
+        return False
+    if pc + 6 >= count or count > len(ir) // 2 or count > len(targets):
+        return False
+    for i in range(1, 7):
+        if arm64_get(targets, pc + i) != 0:
+            return False
+    if not arm64_fast_operand(arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1)):
+        return False
+    if not arm64_fast_operand(arm64_get(ir, pc * 2 + 2), arm64_get(ir, pc * 2 + 3)):
+        return False
+    if not arm64_arithmetic(arm64_get(ir, pc * 2 + 4)):
+        return False
+    if not arm64_fast_operand(arm64_get(ir, pc * 2 + 6), arm64_get(ir, pc * 2 + 7)):
+        return False
+    if not arm64_fast_operand(arm64_get(ir, pc * 2 + 8), arm64_get(ir, pc * 2 + 9)):
+        return False
+    return arm64_arithmetic(arm64_get(ir, pc * 2 + 10)) and arm64_arithmetic(arm64_get(ir, pc * 2 + 12))
+
+def arm64_pair_consume(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262135:
+        return False
+    if pc + 7 >= count:
+        return False
+    target: i64 = arm64_get(targets, pc + 7)
+    op: i64 = arm64_get(ir, pc * 2 + 14)
+    return target == 0 and op == 3
+
+def arm64_pair_part(output: i64, ir: slice[i64], pc: i64) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    if not arm64_operand(output, arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1), False):
+        return False
+    if not arm64_operand(output, arm64_get(ir, pc * 2 + 2), arm64_get(ir, pc * 2 + 3), True):
+        return False
+    return arm64_fast_binary(output, arm64_get(ir, pc * 2 + 4))
+
+def arm64_pair_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool:
+    if pc < 0 or pc >= 262136:
+        return False
+    if not arm64_pair_part(output, ir, pc) or not file_write_str(output, "    mov x12, x9\n"):
+        return False
+    if not arm64_pair_part(output, ir, pc + 3):
+        return False
+    if not file_write_str(output, "    mov x10, x9\n    mov x9, x12\n"):
+        return False
+    if not arm64_fast_binary(output, arm64_get(ir, pc * 2 + 12)):
+        return False
+    if not consume:
+        return file_write_str(output, "    str x9, [sp, #-16]!\n")
+    slot: i64 = arm64_get(ir, pc * 2 + 15)
+    if slot < 0 or slot >= 128:
+        return False
+    if slot < 32:
+        return file_write_str(output, "    stur x9, [x29, #-") and arm64_decimal(output, (slot + 1) * 8) and file_write_str(output, "]\n")
+    return arm64_local(output, slot) and file_write_str(output, "    str x9, [x11]\n")
+
 def arm64_fast_branch(output: i64, op: i64, target: i64) -> bool:
     if not file_write_str(output, "    cmp x9, x10\n"):
         return False
@@ -474,8 +554,8 @@ def arm64_stack_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> boo
         return file_write_str(output, "    stur x9, [x29, #-") and arm64_decimal(output, (slot + 1) * 8) and file_write_str(output, "]\n")
     return arm64_local(output, slot) and file_write_str(output, "    str x9, [x11]\n")
 
-def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> bool:
-    if count < 1 or count > 262144 or output < 0 or not arm64_valid_ir(ir, count, locals):
+def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy: i64) -> bool:
+    if count < 1 or count > 262144 or output < 0 or policy < 0 or policy >= count or not arm64_valid_ir(ir, count, locals):
         return False
     if not file_write_str(output, ".section __TEXT,__text,regular,pure_instructions\n.globl _main\n.p2align 2\n_main:\n    adrp x9, Lz_argc@PAGE\n    str x0, [x9, Lz_argc@PAGEOFF]\n    adrp x9, Lz_argv@PAGE\n    str x1, [x9, Lz_argv@PAGEOFF]\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    sub sp, sp, #1024\n"):
         return False
@@ -504,6 +584,12 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> b
                 if arm64_update_match(ir, targets, count, i):
                     valid = arm64_update_emit(output, ir, i)
                     skip = i + 4
+                elif arm64_pair_match(ir, targets, count, i):
+                    consume_pair: bool = arm64_pair_consume(ir, targets, count, i)
+                    valid = arm64_pair_emit(output, ir, i, consume_pair)
+                    skip = i + 7
+                    if consume_pair:
+                        skip = i + 8
                 elif arm64_slice_match(ir, targets, count, i):
                     consume_slice: bool = False
                     if i < 262139 and i + 3 < count:
@@ -528,7 +614,7 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> b
                     valid = arm64_instruction(output, op, arg, i)
     free_slice(targets)
     if valid:
-        valid = native_arm64_memory_runtime(output)
+        valid = native_arm64_memory_runtime(output, policy)
     if valid:
         valid = arm64_file_helpers(output)
     if valid:

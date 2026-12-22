@@ -1,0 +1,13 @@
+# Exercise the native allocator through the installed compiler.
+def main() -> i64:
+    empty: mut slice[i64] = alloc_i64(0)
+    valid: bool = len(empty) == 0
+    free_slice(empty)
+    values: mut slice[i64] = alloc_i64(2)
+    values[0] = 17
+    values[1] = -23
+    valid = valid and len(values) == 2 and values[0] == 17 and values[1] == -23
+    free_slice(values)
+    if not valid:
+        return 1
+    return 0

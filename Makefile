@@ -97,6 +97,7 @@ z-test-native: native-tools
 
 test: native-tools z-test-native
 	sh tests/verify_native_suite_manifest.sh
+	sh tests/verify_native_policy.sh
 	sh tests/verify_native_build.sh
 	sh tests/verify_native_install.sh
 	sh tests/verify_native_stdlib.sh

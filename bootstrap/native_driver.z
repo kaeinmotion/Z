@@ -42,8 +42,12 @@ def native_read_source(handle: i64, source: mut slice[i64]) -> i64:
         return -1
     return count
 
+# Keep this literal identical to runtime/native_policy.z for installed compilers.
+def native_append_policy(output: i64) -> bool:
+    return file_write_str(output, "\n# A slice has an eight-byte header and eight-byte elements. The total\n# allocation must fit in an unsigned 64-bit size.\n@pure\ndef z_native_allocation_valid(count: i64) -> bool:\n    return count >= 0 and count <= 2305843009213693950\n")
+
 def native_prepare(input: str, assembly_output: str, protected_output: str, ir: mut slice[i64], info: mut slice[i64]) -> bool:
-    if len(ir) < 524288 or len(info) < 4:
+    if len(ir) < 524288 or len(info) < 5:
         return False
     slice_ir_set(info, 2, 1)
     slice_ir_set(info, 3, 0)
@@ -55,6 +59,8 @@ def native_prepare(input: str, assembly_output: str, protected_output: str, ir: 
         file_close(protected)
         return False
     flattened: bool = flatten_modules_outputs(input, handle, protected, assembly)
+    if flattened:
+        flattened = native_append_policy(handle)
     file_close(assembly)
     file_close(protected)
     if not flattened or not file_rewind(handle):
