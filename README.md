@@ -1,4 +1,6 @@
-# z
+# z programming language
+
+## what is z
 
 z is a statically typed, native-compiled language with built-in contract verification.
 
