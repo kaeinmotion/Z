@@ -1,0 +1,18 @@
+def main() -> i64:
+    counts: mut slice[i64] = alloc_i64(251)
+    for i in range(0, 4096):
+        value: i64 = (3 * i * i + 17 * i + 11) % 251
+        n: i64 = counts[value]
+        if n < 4096:
+            counts[value] = n + 1
+    best: i64 = 0
+    frequency: i64 = 0
+    for i in range(0, 251):
+        n: i64 = counts[i]
+        if n > frequency:
+            best = i
+            frequency = n
+    print(best)
+    print(frequency)
+    free_slice(counts)
+    return 0

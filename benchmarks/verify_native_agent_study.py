@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def oracle(trial):
-    if trial in (6, 7):
+    if trial in (6, 7, 8):
         counts = [0] * 251
         for i in range(4096):
             counts[(3 * i * i + 17 * i + 11) % 251] += 1
@@ -31,7 +31,7 @@ def oracle(trial):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--trial", type=int, choices=(2, 3, 4, 5, 6, 7), default=2)
+    parser.add_argument("--trial", type=int, choices=(2, 3, 4, 5, 6, 7, 8), default=2)
     args = parser.parse_args()
     study = ROOT / f"benchmarks/agent-study/attempt-{args.trial}"
     rust = shutil.which("rustc") or str(Path.home() / ".cargo/bin/rustc")

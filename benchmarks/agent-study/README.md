@@ -174,3 +174,23 @@ authoring speed improvement for Z.
 ```sh
 python3 benchmarks/verify_native_agent_study.py --trial 7
 ```
+
+## Attempt 8
+
+The agents repeated the same task with access to the current Z library guidance.
+All three programs compiled and matched the independent oracle.
+
+| Language | Correct | Recorded seconds |
+| --- | ---: | ---: |
+| z native | 1/1 | 6 |
+| C | 1/1 | 6 |
+| Rust | 1/1 | 7.37 |
+
+These are agent-recorded implementation and verification times. The timing
+boundaries differ, and the Z timer excludes initial task and guidance reading.
+The agents ran concurrently. Token costs were not captured for this trial.
+These measurements cannot establish a general productivity advantage.
+
+```sh
+python3 benchmarks/verify_native_agent_study.py --trial 8
+```

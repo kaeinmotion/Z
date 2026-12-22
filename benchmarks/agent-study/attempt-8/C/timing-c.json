@@ -1,0 +1,11 @@
+{
+  "start_unix_seconds": 1797963765,
+  "end_unix_seconds": 1797963771,
+  "elapsed_seconds": 6,
+  "correct": true,
+  "output": [
+    11,
+    34
+  ],
+  "verification": "clang -std=c11 -O3 -Wall -Wextra -Werror; executed and checked against independent Python frequency oracle"
+}
