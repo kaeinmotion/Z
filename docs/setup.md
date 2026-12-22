@@ -15,3 +15,5 @@ From a source checkout, run `make` to bootstrap the native compiler.
 Run `make test hardening-check native-selfhost-check` to verify the build.
 
 See the [language guide](agent-quickstart.md) for compiling programs.
+See [editor support and GitHub discovery](github-discovery.md) for syntax
+highlighting and the Linguist registration process.
