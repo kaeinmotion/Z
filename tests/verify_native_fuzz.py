@@ -103,7 +103,7 @@ def main():
             try:
                 checked([compiler, source, "--verify-only", "--json"])
                 checked([compiler, source, ref_c, reference])
-                checked([driver, source, assembly, compiler])
+                checked([driver, source, assembly])
                 checked(["sh", ROOT / "tools/link_native.sh", assembly, native])
                 expected, actual = run([reference]), run([native])
                 if (expected.returncode, expected.stdout) != (actual.returncode, actual.stdout):

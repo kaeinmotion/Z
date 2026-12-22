@@ -1,0 +1,21 @@
+import "composed_driver.z"
+
+# Verify a flattened source snapshot using the Z proof checker. Restore the
+# lexer tokens afterwards because native lowering uses the unmarked stream.
+def native_verify_flat(source: slice[i64], tokens: mut slice[i64], count: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source):
+        return False
+    if len(tokens) < count or len(tokens) - count < 1025:
+        return False
+    marked: i64 = token_stream_lex_marks(source, count, tokens)
+    valid: bool = marked == count
+    if valid:
+        valid = cd_mask_inline(source, tokens, count)
+    if valid:
+        valid = mask_pure_decorators(source, tokens, count)
+    if valid:
+        valid = cd_index(source, tokens, count)
+    if valid:
+        valid = cd_compile(-1, source, tokens, count, False)
+    lex_bytes(source, count, tokens)
+    return valid

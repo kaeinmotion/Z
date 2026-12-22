@@ -1,0 +1,6 @@
+def main() -> i64:
+    x: f64 = 1.0
+    y: f64 = 2.0
+    z: f64 = x + y * x
+    print(z)
+    return 0

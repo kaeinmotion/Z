@@ -1,0 +1,122 @@
+{
+  "tests/native_backend/arithmetic.z": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "tests/native_backend/booleans.z": {
+    "exit": 0,
+    "stdout": "true\nfalse\ntrue\nfalse\ntrue\n123\n",
+    "stderr": ""
+  },
+  "tests/native_backend/branch.z": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "tests/native_backend/break.z": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "tests/native_backend/continue.z": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "tests/native_backend/elif.z": {
+    "exit": 0,
+    "stdout": "10\n11\n21\n12\n13\n23\n14\n",
+    "stderr": ""
+  },
+  "tests/native_backend/function_order.z": {
+    "exit": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  "tests/native_backend/functions.z": {
+    "exit": 0,
+    "stdout": "42\n42\n",
+    "stderr": ""
+  },
+  "tests/native_backend/large_literals.z": {
+    "exit": 0,
+    "stdout": "1000000000000\n9223372036854775807\n-1000000000000\n",
+    "stderr": ""
+  },
+  "tests/native_backend/logic.z": {
+    "exit": 0,
+    "stdout": "1\n1\n",
+    "stderr": ""
+  },
+  "tests/native_backend/logic_effects.z": {
+    "exit": 0,
+    "stdout": "1\n77\n2\n",
+    "stderr": ""
+  },
+  "tests/native_backend/loop.z": {
+    "exit": 0,
+    "stdout": "0\n1\n2\n3\n4\n",
+    "stderr": ""
+  },
+  "tests/native_backend/loop_exits.z": {
+    "exit": 0,
+    "stdout": "0\n1\n3\n0\n1\n2\n",
+    "stderr": ""
+  },
+  "tests/native_backend/nested.z": {
+    "exit": 0,
+    "stdout": "2\n",
+    "stderr": ""
+  },
+  "tests/native_backend/scopes.z": {
+    "exit": 0,
+    "stdout": "11\n33\n0\n1\n1\n2\n",
+    "stderr": ""
+  },
+  "tests/native_backend/signed.z": {
+    "exit": 0,
+    "stdout": "-2\n-1\n",
+    "stderr": ""
+  },
+  "tests/native_backend/while.z": {
+    "exit": 0,
+    "stdout": "5\n",
+    "stderr": ""
+  },
+  "tests/native_backend/slices/basic.z": {
+    "exit": 0,
+    "stdout": "4\n0\n0\n17\n-9\n0\n",
+    "stderr": ""
+  },
+  "tests/native_backend/slices/index_expression.z": {
+    "exit": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  "tests/native_backend/slices/mutate.z": {
+    "exit": 0,
+    "stdout": "81\n",
+    "stderr": ""
+  },
+  "tests/native_backend/slices/parameters.z": {
+    "exit": 0,
+    "stdout": "42\n",
+    "stderr": ""
+  },
+  "tests/native_backend/floats/arithmetic.z": {
+    "exit": 0,
+    "stdout": "9.5\n5.5\n15\n3.75\n-12\n",
+    "stderr": ""
+  },
+  "tests/native_backend/floats/comparisons.z": {
+    "exit": 0,
+    "stdout": "1\n2\n3\n4\n5\n6\n",
+    "stderr": ""
+  },
+  "tests/native_backend/floats/functions.z": {
+    "exit": 0,
+    "stdout": "7\n",
+    "stderr": ""
+  }
+}

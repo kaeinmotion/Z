@@ -1,0 +1,32 @@
+# Integer utilities for verified z programs.
+
+@pure
+def min_i64(a: i64, b: i64) -> i64:
+    if a < b:
+        return a
+    return b
+
+@pure
+def max_i64(a: i64, b: i64) -> i64:
+    if a > b:
+        return a
+    return b
+
+@pure
+def clamp_i64(value: i64, lower: i64, upper: i64) -> i64:
+    requires lower <= upper
+    ensures result >= lower and result <= upper
+    if value < lower:
+        return lower
+    if value > upper:
+        return upper
+    return value
+
+@pure
+def sign_i64(value: i64) -> i64:
+    ensures result >= -1 and result <= 1
+    if value < 0:
+        return -1
+    if value > 0:
+        return 1
+    return 0

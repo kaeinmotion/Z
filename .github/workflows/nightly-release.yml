@@ -4,11 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      bootstrap_from_seed:
-        description: Recover the first release using the C seed
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -26,34 +21,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Retrieve the previous Z compiler
-        if: ${{ !inputs.bootstrap_from_seed }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - name: Bootstrap the native compiler
+        run: make native-tools
+      - name: Verify and package the native compiler
         run: |
+          make native-selfhost-check
           platform=$(uname -s | tr '[:upper:]' '[:lower:]')
           arch=$(uname -m)
-          mkdir -p "$RUNNER_TEMP/stage0"
-          gh release download nightly --pattern "z-$platform-$arch.tar.gz" --dir "$RUNNER_TEMP/stage0"
-          tar -xzf "$RUNNER_TEMP/stage0/z-$platform-$arch.tar.gz" -C "$RUNNER_TEMP/stage0" zbootstrap
-      - name: Recover the bootstrap from the seed
-        if: ${{ inputs.bootstrap_from_seed }}
-        run: |
-          make seed-bootstrap
-          mkdir -p "$RUNNER_TEMP/stage0"
-          cp zbootstrap "$RUNNER_TEMP/stage0/zbootstrap"
-      - name: Build and package z
-        run: |
-          make rebuild Z_STAGE0="$RUNNER_TEMP/stage0/zbootstrap"
-          ./zexport bootstrap/composed_main.z "$RUNNER_TEMP/selfhost.z"
-          cmp bootstrap/selfhost.z "$RUNNER_TEMP/selfhost.z"
-          platform=$(uname -s | tr '[:upper:]' '[:lower:]')
-          arch=$(uname -m)
-          mkdir -p "$RUNNER_TEMP/z-package/runtime"
           sh tools/portable_release.sh "$RUNNER_TEMP/z-package"
-          cp runtime/z_host.c runtime/z_host.h runtime/z_rt.h runtime/path.z runtime/checks.z runtime/checks.inc "$RUNNER_TEMP/z-package/runtime/"
-          tar -czf "$RUNNER_TEMP/z-$platform-$arch.tar.gz" -C "$RUNNER_TEMP/z-package" zbootstrap zexport runtime
+          tar -czf "$RUNNER_TEMP/z-$platform-$arch.tar.gz" -C "$RUNNER_TEMP/z-package" .
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.os }}

@@ -1,0 +1,20 @@
+def main() -> i64:
+    for i in range(0, 5):
+        if i == 0:
+            print(10)
+        elif i == 1:
+            print(11)
+        elif i == 2:
+            if i == 2:
+                print(12)
+            else:
+                print(99)
+        elif i == 3:
+            print(13)
+        else:
+            print(14)
+        if i == 1:
+            print(21)
+        elif i == 3:
+            print(23)
+    return 0

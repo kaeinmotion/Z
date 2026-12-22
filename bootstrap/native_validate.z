@@ -102,7 +102,7 @@ def native_stack_depth(op: i64, depth: i64) -> i64:
     return -1
 
 def native_enqueue(depths: mut slice[i64], queue: mut slice[i64], count: i64, tail: i64, target: i64, depth: i64) -> i64:
-    if count < 1 or count > 4096 or target < 0 or target >= count or depth < 0 or depth > 256:
+    if count < 1 or count > 262144 or target < 0 or target >= count or depth < 0 or depth > 256:
         return -1
     old: i64 = native_vget(depths, target)
     if old >= 0:
@@ -122,7 +122,7 @@ def native_same_region(regions: slice[i64], count: i64, from: i64, target: i64) 
     return native_vget(regions, from) == native_vget(regions, target)
 
 def native_literal_layout(ir: slice[i64], count: i64) -> bool:
-    if count < 1 or count > 4096 or count > len(ir) // 2:
+    if count < 1 or count > 262144 or count > len(ir) // 2:
         return False
     literal_end: i64 = -1
     for i in range(0, count):
@@ -146,7 +146,7 @@ def native_literal_layout(ir: slice[i64], count: i64) -> bool:
     return True
 
 def native_validate(ir: slice[i64], count: i64, locals: i64) -> bool:
-    if count < 1 or count > 4096 or count > len(ir) // 2 or locals < 0 or locals > 128:
+    if count < 1 or count > 262144 or count > len(ir) // 2 or locals < 0 or locals > 128:
         return False
     if not native_literal_layout(ir, count):
         return False
@@ -174,14 +174,14 @@ def native_validate(ir: slice[i64], count: i64, locals: i64) -> bool:
                 after: i64 = native_stack_depth(op, depth)
                 if op == 21:
                     after = -1
-                    if depth == 0 and operand >= 0 and operand <= 8 and operand <= locals and pc > 0:
+                    if depth == 0 and operand >= 0 and operand <= 31 and operand <= locals and pc > 0:
                         after = 0
                 elif op == 20:
                     after = -1
-                    if operand >= 0 and operand < 65536:
-                        argc: i64 = operand % 16
-                        target: i64 = operand // 16
-                        if argc <= 8 and depth >= argc and depth <= 256 and target > 0 and target < count:
+                    if operand >= 0 and operand < 8388608:
+                        argc: i64 = operand % 32
+                        target: i64 = operand // 32
+                        if argc <= 31 and depth >= argc and depth <= 256 and target > 0 and target < count:
                             if native_vget(ir, target * 2) == 21 and native_vget(ir, target * 2 + 1) == argc:
                                 after = depth - argc + 1
                                 if after <= 256:
@@ -192,7 +192,7 @@ def native_validate(ir: slice[i64], count: i64, locals: i64) -> bool:
                                     after = -1
                 valid = after >= 0
                 if op == 34:
-                    if operand < 0 or operand >= 4095:
+                    if operand < 0 or operand >= 262143:
                         valid = False
                     else:
                         operand += 1
@@ -203,7 +203,7 @@ def native_validate(ir: slice[i64], count: i64, locals: i64) -> bool:
                     valid = operand >= 0 and operand < locals
                 if valid and (op == 16 or op == 17):
                     valid = native_same_region(regions, count, pc, operand)
-                    if valid and operand >= 0 and operand < 4096:
+                    if valid and operand >= 0 and operand < 262144:
                         valid = native_vget(ir, operand * 2) != 21
                     else:
                         valid = False

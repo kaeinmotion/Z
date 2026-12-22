@@ -5,7 +5,7 @@ def native_literal_emit(ir: mut slice[i64], state: mut slice[i64], op: i64, oper
     if len(state) < 1:
         return False
     pc: i64 = slice_ir_get(state, 0)
-    if pc < 0 or pc >= 4096 or pc >= len(ir) // 2:
+    if pc < 0 or pc >= 262144 or pc >= len(ir) // 2:
         return False
     base: i64 = pc * 2
     if base < 0 or base + 1 >= len(ir):
@@ -16,12 +16,12 @@ def native_literal_emit(ir: mut slice[i64], state: mut slice[i64], op: i64, oper
     return True
 
 def native_literal_ir(source: slice[i64], count: i64, start: i64, ir: mut slice[i64], state: mut slice[i64]) -> bool:
-    if count < 1 or count > 65536 or count > len(source) or start < 0 or start >= count:
+    if count < 1 or count > 1000000 or count > len(source) or start < 0 or start >= count:
         return False
     if source[start] != 34 or len(state) < 1:
         return False
     first: i64 = slice_ir_get(state, 0)
-    if first < 0 or first >= 4096 or not native_literal_emit(ir, state, 34, 0):
+    if first < 0 or first >= 262144 or not native_literal_emit(ir, state, 34, 0):
         return False
     cursor: i64 = start + 1
     escaped: bool = False
@@ -54,7 +54,7 @@ def native_literal_ir(source: slice[i64], count: i64, start: i64, ir: mut slice[
     if not closed or escaped:
         return False
     end: i64 = slice_ir_get(state, 0)
-    if end <= first or end >= 4096 or not native_literal_emit(ir, state, 36, 0):
+    if end <= first or end >= 262144 or not native_literal_emit(ir, state, 36, 0):
         return False
     base: i64 = first * 2
     if base < 0 or base + 1 >= len(ir):

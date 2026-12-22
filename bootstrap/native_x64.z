@@ -45,7 +45,7 @@ def native_x64_label(output: i64, target: i64) -> bool:
 
 @pure
 def native_x64_index(i: i64) -> i64:
-    if i < 0 or i >= 100000:
+    if i < 0 or i >= 262144:
         return -1
     return i * 2 + 1
 
@@ -63,10 +63,10 @@ def native_x64_word(ir: slice[i64], index: i64) -> i64:
 
 @pure
 def native_x64_argument_bytes(operand: i64) -> i64:
-    if operand < 0 or operand >= 65536:
+    if operand < 0 or operand >= 8388608:
         return -1
-    argc: i64 = operand % 16
-    if argc > 8:
+    argc: i64 = operand % 32
+    if argc > 31:
         return -1
     return argc * 8
 
@@ -76,9 +76,9 @@ def native_x64_frame(output: i64, locals: i64) -> bool:
     return file_write_str(output, " pushq %rbp\n movq %rsp,%rbp\n subq $") and native_x64_number(output, (locals + 1) * 8) and file_write_str(output, ",%rsp\n")
 
 def native_x64_entry(output: i64, locals: i64, argc: i64) -> bool:
-    if argc < 0 or argc > 8 or argc > locals or not native_x64_frame(output, locals):
+    if argc < 0 or argc > 31 or argc > locals or not native_x64_frame(output, locals):
         return False
-    for slot in range(0, 8):
+    for slot in range(0, 31):
         if slot < argc:
             if not file_write_str(output, " movq ") or not native_x64_number(output, 16 + (argc - slot - 1) * 8):
                 return False
@@ -120,7 +120,7 @@ def native_x64_file_helpers(output: i64) -> bool:
     return file_write_str(output, ".Lz_file_write:\n cmpq $255,%rdi\n ja .Lz_write_bad\n cmpq $255,%rsi\n ja .Lz_write_bad\n movq %rsi,%rdx\n leaq .Lz_files(%rip),%rax\n movq (%rax,%rdi,8),%rsi\n testq %rsi,%rsi\n je .Lz_write_bad\n movl %edx,%edi\n pushq %rbp\n movq %rsp,%rbp\n # byte is supplied separately\n call fputc@PLT\n cmpl $-1,%eax\n setne %al\n movzbq %al,%rax\n leave\n ret\n.Lz_write_bad:\n xorl %eax,%eax\n ret\n.Lz_io_abort:\n call abort@PLT\n")
 
 def native_x64_literal(output: i64, op: i64, operand: i64, pc: i64) -> bool:
-    if operand < 0 or operand >= 4096 or pc < 0 or pc >= 4096:
+    if operand < 0 or operand >= 262144 or pc < 0 or pc >= 262144:
         return False
     if op == 34:
         return file_write_str(output, " leaq ") and native_x64_label(output, pc + 1) and file_write_str(output, "(%rip),%rax\n pushq %rax\n jmp ") and native_x64_label(output, operand + 1) and file_write_str(output, "\n")
@@ -137,11 +137,11 @@ def native_x64_bool_data(output: i64) -> bool:
     return file_write_str(output, ".section .rodata\n.Lz_true: .asciz \"true\"\n.Lz_false: .asciz \"false\"\n.text\n")
 
 def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> bool:
-    if count < 1 or count > 4096 or count > len(ir) // 2 or locals < 0 or locals > 128 or output < 0:
+    if count < 1 or count > 262144 or count > len(ir) // 2 or locals < 0 or locals > 128 or output < 0:
         return False
     # Validate before writing assembly.
     for i in range(0, count):
-        if i < 0 or i >= 100000 or i >= len(ir) // 2:
+        if i < 0 or i >= 262144 or i >= len(ir) // 2:
             return False
         op: i64 = native_x64_word(ir, i * 2)
         operand: i64 = native_x64_word(ir, i * 2 + 1)
@@ -151,14 +151,14 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> boo
             return False
         if (op == 16 or op == 17) and (operand < 0 or operand >= count):
             return False
-        if op == 21 and (operand < 0 or operand > 8 or operand > locals or i == 0):
+        if op == 21 and (operand < 0 or operand > 31 or operand > locals or i == 0):
             return False
         if op == 20:
-            if operand < 0 or operand >= count * 16:
+            if operand < 0 or operand >= count * 32:
                 return False
-            target: i64 = operand // 16
-            argc: i64 = operand % 16
-            if argc > 8 or target < 0 or target >= count or target >= len(ir) // 2:
+            target: i64 = operand // 32
+            argc: i64 = operand % 32
+            if argc > 31 or target < 0 or target >= count or target >= len(ir) // 2:
                 return False
             if native_x64_word(ir, target * 2) != 21 or native_x64_word(ir, target * 2 + 1) != argc:
                 return False
@@ -167,11 +167,11 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> boo
         valid = native_x64_frame(output, locals)
     for i in range(0, count):
         if valid:
-            if i < 0 or i >= 100000 or i >= len(ir) // 2:
+            if i < 0 or i >= 262144 or i >= len(ir) // 2:
                 return False
             valid = native_x64_label(output, i) and file_write_str(output, ":\n")
         if valid:
-            if i < 0 or i >= 100000:
+            if i < 0 or i >= 262144:
                 return False
             op: i64 = native_x64_word(ir, i * 2)
             operand: i64 = native_x64_word(ir, i * 2 + 1)
@@ -240,7 +240,7 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> boo
             elif op == 19:
                 valid = file_write_str(output, " popq %rsi\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n leaq .Lz_fmt(%rip),%rdi\n xorl %eax,%eax\n call printf@PLT\n movq -8(%rbp),%rsp\n")
             elif op == 20:
-                valid = file_write_str(output, " call ") and native_x64_label(output, operand // 16) and file_write_str(output, "\n addq $")
+                valid = file_write_str(output, " call ") and native_x64_label(output, operand // 32) and file_write_str(output, "\n addq $")
                 valid = valid and native_x64_number(output, native_x64_argument_bytes(operand)) and file_write_str(output, ",%rsp\n pushq %rax\n")
             elif op == 21:
                 valid = native_x64_entry(output, locals, operand)

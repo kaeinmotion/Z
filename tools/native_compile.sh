@@ -20,15 +20,14 @@ case "$(uname -s):$(uname -m)" in
     *) echo "native compiler: unsupported platform" >&2; exit 1 ;;
 esac
 driver="$root/.z-native/driver-$arch"
-if [ ! -x "$root/zbootstrap" ] || [ ! -x "$driver" ]; then
+if [ ! -x "$driver" ]; then
     echo "native compiler: run make native-tools first" >&2
     exit 1
 fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/z-native.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
-cp "$1" "$work/input.z"
-if ! "$driver" "$work/input.z" "$work/program.s" "$root/zbootstrap"; then
+if ! "$driver" "$1" "$work/program.s" "$2" >&2; then
     echo "native compiler: verification failed or source uses an unsupported feature" >&2
     exit 1
 fi

@@ -1,0 +1,51 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+root=$PWD
+work=$(mktemp -d "${TMPDIR:-/tmp}/z-native-install.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+case "$(uname -s):$(uname -m)" in
+    Darwin:arm64) platform=darwin ;;
+    Linux:x86_64) platform=linux ;;
+    *) echo "Unsupported native target" >&2; exit 1 ;;
+esac
+arch=$(uname -m)
+mkdir -p "$work/package" "$work/assets"
+sh tools/portable_release.sh "$work/package"
+tar -czf "$work/assets/z-$platform-$arch.tar.gz" -C "$work/package" .
+Z_RELEASE_BASE_URL="file://$work/assets" Z_INSTALL_PREFIX="$work/install" \
+    Z_BIN_DIR="$work/bin" sh tools/install.sh >/dev/null
+cat > "$work/example.z" <<'EOF'
+def main() -> i64:
+    print(42)
+    return 0
+EOF
+"$work/bin/z" "$work/example.z" -o "$work/example" --json > "$work/proof.json"
+grep -q '"status":"proven"' "$work/proof.json"
+test "$("$work/example")" = 42
+printf 'def main() -> i64:\n    return 1 // 0\n' > "$work/invalid.z"
+if "$work/bin/z" "$work/invalid.z" -o "$work/invalid" --json > "$work/rejection.json"; then
+    echo "Installed compiler accepted invalid input" >&2
+    exit 1
+fi
+grep -q '"status":"rejected"' "$work/rejection.json"
+test ! -e "$work/invalid"
+cat > "$work/library.z" <<EOF
+import "$work/install/stdlib/integers.z"
+
+def main() -> i64:
+    print(clamp_i64(9, 0, 4))
+    return 0
+EOF
+"$work/bin/z" "$work/library.z" -o "$work/library"
+test "$("$work/library")" = 4
+if [ "${Z_TEST_NATIVE_SOURCE_INSTALL:-0}" = 1 ]; then
+    mkdir "$work/source"
+    cp -R "$root/bootstrap" "$root/runtime" "$root/tools" "$root/stdlib" "$work/source/"
+    tar -czf "$work/source.tar.gz" -C "$work" source
+    Z_RELEASE_BASE_URL="file://$work/missing" Z_SOURCE_ARCHIVE="$work/source.tar.gz" \
+        Z_INSTALL_PREFIX="$work/from-source" Z_BIN_DIR="$work/source-bin" sh tools/install.sh >/dev/null
+    "$work/source-bin/z" "$work/example.z" -o "$work/source-example"
+    test "$("$work/source-example")" = 42
+fi
+echo "Native installation passed"

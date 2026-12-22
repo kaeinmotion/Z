@@ -53,3 +53,17 @@ show the results. No performance or correctness advantage is assumed in advance.
 
 Each work stage must pass its relevant tests before the next stage begins. The
 goal remains active until every completion check above is met.
+
+## Current status
+
+The default build and installer bootstrap the native compiler from generated
+assembly and z sources. The native compiler can compile itself, and
+`make native-selfhost-check` checks successive stages. The system assembler,
+linker and operating-system interfaces remain platform dependencies. See
+[native bootstrap](native-backend.md) for supported targets and limits.
+
+The legacy C compiler and C runtime remain in the repository for differential
+testing and recovery. Native language coverage and diagnostics still need
+work before they match the legacy implementation. Independent agent-authoring
+measurements and cross-platform benchmark results remain open goals. Native
+runtime benchmarks can be reproduced with `make bench-native`.

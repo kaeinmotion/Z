@@ -9,7 +9,7 @@ Z_BUILD_INPUTS = Makefile $(filter-out bootstrap/native_%.z,$(Z_MODULES)) \
 	$(filter-out tools/native_%.z,$(wildcard tools/*.z)) tools/rebuild.sh \
 	runtime/z_rt.h runtime/z_host.c runtime/z_host.h runtime/checks.inc
 
-all: zbootstrap zexport
+all: native-tools
 
 # One checked rebuild supplies both tools, even for parallel make goals.
 zbootstrap zexport: .z-build-stamp
@@ -33,7 +33,7 @@ seed-bootstrap: $(TARGET)
 	./$(TARGET) tools/export_selfhost.z -o zexport --json
 	rm -f .z-build-stamp
 
-bootstrap-compiler: zbootstrap
+bootstrap-compiler: native-tools
 
 # Explicit rebuilds must never fall back to compiling the C frontend.
 rebuild:
@@ -84,12 +84,18 @@ $(TARGET): $(OBJS)
 %.o: %.c src/common.h src/lexer.h src/ast.h src/types.h src/prover.h src/codegen.h src/smt2.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-test: runtime-check z-test zexport
+legacy-test: runtime-check z-test zexport
 	python3 tests/verify_bootstrap_arithmetic.py
 	sh tests/test_installer.sh
 	sh tests/test_installer_incomplete_stage.sh
 	sh tests/test_exporter.sh
 	sh tests/test_bootstrap_cli.sh ./zbootstrap
+
+test: native-tools
+	python3 tests/verify_native_standalone.py
+	python3 tests/verify_native_rejections.py
+	sh tests/verify_native_install.sh
+	sh tests/verify_native_stdlib.sh
 
 # Additional differential tests against the optional C seed.
 seed-test: $(TARGET) test
@@ -101,16 +107,27 @@ seed-test: $(TARGET) test
 verify-san: $(TARGET)
 	./tests/verify_sanitizers.sh
 
-hardening-check: zbootstrap
+legacy-hardening-check: zbootstrap
 	python3 tests/verify_bootstrap_arithmetic.py
 	sh tests/verify_z_sanitizers.sh
 
-native-tools: zbootstrap zexport
-	sh tools/build_native_driver.sh
+hardening-check: native-tools
+	python3 tests/verify_native_rejections.py
 
-native-check: native-tools
+native-tools: .z-native/bootstrap.stamp
+
+.z-native/bootstrap.stamp: $(wildcard bootstrap/*.z runtime/*.z tools/native_*.z) tools/export_selfhost.z tools/bootstrap_native.sh tools/link_native.sh bootstrap/seeds/arm64.s.gz bootstrap/seeds/x64.s.gz
+	sh tools/bootstrap_native.sh
+	touch $@
+
+native-check: native-tools zbootstrap zexport
 	sh tests/verify_native_backend.sh
 	python3 tests/verify_native_fuzz.py --count 8
+	python3 tests/verify_native_capacity.py --require-native
+	python3 tests/verify_native_rejections.py --reference
+
+native-selfhost-check: native-tools
+	sh tests/verify_native_selfhost.sh
 
 seed-hardening-check: $(TARGET)
 	python3 tests/verify_hardening.py
@@ -119,10 +136,15 @@ seed-hardening-check: $(TARGET)
 verify-smt: $(TARGET)
 	./tests/verify_smt.sh
 
-bench: $(TARGET) zbootstrap
+legacy-bench: $(TARGET) zbootstrap
 	./benchmarks/run_bench.sh
 	python3 benchmarks/apps/verify_cases.py --include-seed
 	python3 benchmarks/apps/compare.py --runs 7 --include-seed
+
+bench: bench-native
+
+bench-native: native-tools
+	python3 benchmarks/apps/compare_native.py --runs 7
 
 bench-z: zbootstrap
 	python3 benchmarks/apps/verify_cases.py
@@ -135,4 +157,4 @@ clean:
 clean-bootstrap: clean
 	rm -f zbootstrap zexport .z-build-stamp
 
-.PHONY: force-z-build seed-bootstrap seed-test seed-hardening-check export-runtime runtime-check z-test all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check native-tools native-check verify-smt bench bench-z clean clean-bootstrap export-selfhost
+.PHONY: bench legacy-bench bench-native legacy-test legacy-hardening-check force-z-build seed-bootstrap seed-test seed-hardening-check export-runtime runtime-check z-test all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check native-tools native-check native-selfhost-check verify-smt bench bench-z clean clean-bootstrap export-selfhost

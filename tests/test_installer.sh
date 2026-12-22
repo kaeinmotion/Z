@@ -5,6 +5,7 @@ repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/z-installer-test.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 export Z_RELEASE_BASE_URL="file://$tmp/no-release"
+export Z_LEGACY_INSTALL=1
 mkdir -p "$tmp/bin"
 
 cat > "$tmp/bin/git" <<'EOF'

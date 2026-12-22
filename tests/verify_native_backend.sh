@@ -12,6 +12,9 @@ trap 'rm -rf "$work"' EXIT
 ./zbootstrap tests/native_backend/drivers/validate_ir.z "$work/validate.c" "$work/validate"
 "$work/validate"
 echo "PASS native IR validation"
+./zexport tests/native_backend/drivers/validate_capacity.z "$work/capacity.z"
+./zbootstrap "$work/capacity.z" "$work/capacity.c" "$work/capacity"
+"$work/capacity"
 mkdir "$work/platform-tools"
 for tool in sh dirname uname mktemp rm cp mv; do
     ln -s "$(command -v "$tool")" "$work/platform-tools/$tool"
@@ -109,6 +112,19 @@ if sh tools/native_compile.sh "$work/input.z" "$work/alias.z"; then
     exit 1
 fi
 cmp tests/native_backend/arithmetic.z "$work/input.z"
+mkdir -p "$work/modules/nested"
+cp tests/modules/root.z "$work/modules/root.z"
+cp tests/modules/nested/*.z "$work/modules/nested/"
+sh tools/native_compile.sh "$work/modules/root.z" "$work/module-native"
+module_status=0
+"$work/module-native" || module_status=$?
+test "$module_status" -eq 2
+cp "$work/modules/nested/leaf.z" "$work/leaf-original.z"
+if sh tools/native_compile.sh "$work/modules/root.z" "$work/modules/nested/leaf.z"; then
+    echo "Native compiler overwrote an imported input" >&2
+    exit 1
+fi
+cmp "$work/leaf-original.z" "$work/modules/nested/leaf.z"
 printf 'def main() -> i64:\n    return 1 // 0\n' > "$work/invalid.z"
 printf 'preserved\n' > "$work/output"
 if sh tools/native_compile.sh "$work/invalid.z" "$work/output"; then
@@ -116,6 +132,14 @@ if sh tools/native_compile.sh "$work/invalid.z" "$work/output"; then
     exit 1
 fi
 test "$(cat "$work/output")" = preserved
+
+# The native driver verifies input without invoking a separate compiler.
+env -i PATH=/nonexistent ".z-native/driver-$target" tests/native_backend/arithmetic.z "$work/standalone.s"
+if env -i PATH=/nonexistent ".z-native/driver-$target" "$work/invalid.z" "$work/invalid.s" > "$work/rejection"; then
+    echo "Standalone native driver accepted invalid input" >&2
+    exit 1
+fi
+test ! -e "$work/invalid.s"
 for source in tests/native_backend/unsupported/*.z; do
     ./zbootstrap "$source" --verify-only --json > "$work/proof.json"
     if sh tools/native_compile.sh "$source" "$work/output"; then
@@ -124,6 +148,15 @@ for source in tests/native_backend/unsupported/*.z; do
     fi
     test "$(cat "$work/output")" = preserved
 done
+
+# Lowering errors identify the original source line without altering the output.
+if sh tools/native_compile.sh tests/native_backend/unsupported/float_expression.z "$work/output" 2> "$work/diagnostic"; then
+    echo "Native compiler accepted an unsupported float expression" >&2
+    exit 1
+fi
+test "$(sed -n '2p' "$work/diagnostic")" = 3
+test "$(sed -n '4p' "$work/diagnostic")" = 4
+test "$(cat "$work/output")" = preserved
 
 for source in tests/native_backend/floats/*.z; do
     ./zbootstrap "$source" --verify-only --json > "$work/proof.json"

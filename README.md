@@ -1,20 +1,8 @@
 # z
 
-## what is z?
+z is a statically typed, compiled language with Python-like syntax and contract verification. Its native compiler is written in z.
 
-z is a statically typed, compiled language with built-in contract verification.
-
-## install z
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/kaeinmotion/Z/main/tools/install.sh | sh
-```
-
-note: building executables requires clang.
-
-## write z
-
-```
+```z
 def main() -> i64:
     answer: i64 = 6 * 7
     assert answer == 42
@@ -22,23 +10,24 @@ def main() -> i64:
     return 0
 ```
 
-```sh
-z main.z -o main --json && ./main
-```
-
-## architecture
-
 ```mermaid
 flowchart LR
-    source([z source]) --> parse[Parser] --> types[Type checker] --> proof{Prover}
-    proof -->|Proven| c[C11] -->|Clang| binary([Native binary])
-    proof -->|Rejected| errors[Diagnostics]
+    source([z source]) --> compiler[z compiler and verifier]
+    compiler --> assembly[Native assembly] --> linker[Platform assembler and linker] --> binary([Executable])
+    compiler -->|Rejected| errors[Diagnostics]
 ```
 
-## benchmarks
+## Install
 
-| ms | z (zc) | Z | C | Rust |
-| --- | ---: | ---: | ---: | ---: |
-| Prime count | 228.22 | 242.02 | 224.01 | 183.14 |
-| Histogram | 13.98 | 16.10 | 15.91 | 15.27 |
-| Grid path | 39.04 | 37.42 | 47.00 | 39.38 |
+```sh
+curl -fsSL https://raw.githubusercontent.com/kaeinmotion/Z/main/tools/install.sh | sh
+```
+
+Supported targets are macOS ARM64 and Linux x86-64. Install Xcode Command Line Tools on macOS, or GNU binutils and glibc on Linux. The installer uses a release package when available and otherwise bootstraps from the source archive. Open a new shell if the installer updates your PATH.
+
+```sh
+z main.z -o main --json
+./main
+```
+
+For a source checkout, run `make` to bootstrap the native compiler. Run `make test hardening-check native-selfhost-check` to check it.

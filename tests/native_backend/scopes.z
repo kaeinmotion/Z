@@ -1,0 +1,16 @@
+def main() -> i64:
+    flag: bool = True
+    if flag:
+        index: i64 = 11
+        print(index)
+    else:
+        index: i64 = 22
+        print(index)
+    if flag:
+        index: i64 = 33
+        print(index)
+    for i in range(0, 2):
+        print(i)
+    for i in range(0, 2):
+        print(i + 1)
+    return 0

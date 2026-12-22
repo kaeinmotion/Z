@@ -3,6 +3,7 @@ set -eu
 
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/z-installer-incomplete.XXXXXX")
+export Z_LEGACY_INSTALL=1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 mkdir -p "$tmp/bin" "$tmp/install/runtime"
 printf 'existing compiler\n' > "$tmp/install/zc"

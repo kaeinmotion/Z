@@ -92,3 +92,25 @@ agent versions, token usage and acceptance logs alongside the records.
 Summarize with `python3 benchmarks/agent_results.py attempts.jsonl`.
 The summary reports coverage of time and cost measurements so missing
 values cannot be mistaken for zero.
+
+## Native compiler
+
+Run `make bench-native` or
+`python3 benchmarks/apps/compare_native.py --runs 7 --output /tmp/z-native-results.json`
+after `make`. This comparison uses the native assembly backend, checks every
+output against the Python reference and records build time, samples, compiler
+versions and flags. Earlier tables above describe the legacy C-emitting backend.
+
+The [native run](results-native-macos-arm64.json) on macOS ARM64 recorded
+these medians in milliseconds across seven runs. All outputs matched the
+independent references.
+
+| Application | z native | C | Rust |
+| --- | ---: | ---: | ---: |
+| Prime count | 871.32 | 78.72 | 78.76 |
+| Histogram | 51.17 | 5.67 | 5.42 |
+| Grid path | 359.16 | 13.29 | 13.62 |
+
+The native backend currently generates stack-based code and is substantially
+slower on these workloads. The report records the dirty working tree revision
+and tool versions used for the run.

@@ -2,11 +2,15 @@ import "../bootstrap/native_driver.z"
 import "../bootstrap/native_x64.z"
 
 def main() -> i64:
-    if arg_count() != 4:
+    if arg_count() != 3 and arg_count() != 4:
         return 2
-    ir: mut slice[i64] = alloc_i64(8192)
-    info: mut slice[i64] = alloc_i64(2)
-    valid: bool = native_prepare(arg_at(1), arg_at(3), ir, info)
+    ir: mut slice[i64] = alloc_i64(524288)
+    info: mut slice[i64] = alloc_i64(4)
+    valid: bool = False
+    if arg_count() == 4:
+        valid = native_prepare(arg_at(1), arg_at(2), arg_at(3), ir, info)
+    else:
+        valid = native_prepare(arg_at(1), arg_at(2), arg_at(2), ir, info)
     if valid:
         output: i64 = native_output(arg_at(1), arg_at(2))
         if output < 0:
@@ -14,6 +18,8 @@ def main() -> i64:
         else:
             valid = native_x64_emit(ir, info[0], info[1], output)
             file_close(output)
+    if not valid:
+        native_report(info)
     free_slice(info)
     free_slice(ir)
     if not valid:

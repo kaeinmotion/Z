@@ -1,0 +1,20 @@
+import "../../../bootstrap/native_validate.z"
+
+def main() -> i64:
+    ir: mut slice[i64] = alloc_i64(140006)
+    for i in range(0, 70003):
+        native_vset(ir, i * 2, 1)
+    ir[0] = 20
+    ir[1] = 2240000
+    ir[2] = 18
+    ir[140000] = 21
+    ir[140002] = 1
+    ir[140003] = 42
+    ir[140004] = 18
+    valid: bool = native_validate(ir, 70003, 0)
+    ir[1] = 2240032
+    invalid: bool = native_validate(ir, 70003, 0)
+    free_slice(ir)
+    if not valid or invalid:
+        return 1
+    return 0

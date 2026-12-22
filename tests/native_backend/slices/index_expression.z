@@ -1,0 +1,8 @@
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(4)
+    i: i64 = 1
+    values[i + 1] = 42
+    if values[i + 1] == 42:
+        print(values[i + 1])
+    free_slice(values)
+    return 0

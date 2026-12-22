@@ -1,35 +1,84 @@
 import "lexer.z"
 import "native_ir.z"
 import "native_validate.z"
+import "native_verify.z"
+
+def native_source_line(source: slice[i64], offset: i64) -> i64:
+    if len(source) < 1000000 or offset < 0 or offset >= 1000000:
+        return 0
+    line: i64 = 1
+    for i in range(0, 1000000):
+        if i < offset and source[i] == 10:
+            if line < 1 or line >= 1000001:
+                return 0
+            line += 1
+    return line
+
+def native_report(info: slice[i64]) -> void:
+    if len(info) < 4:
+        return
+    if info[2] > 0:
+        print("native compiler: phase")
+        print(info[2])
+        print("native compiler: source line (0 if unavailable)")
+        print(info[3])
 
 # Verify the exact source file before lowering it. The caller should provide
 # an immutable snapshot when the original file can change concurrently.
-def native_prepare(input: str, verifier: str, ir: mut slice[i64], info: mut slice[i64]) -> bool:
-    if len(ir) < 8192 or len(info) < 2:
-        return False
-    if not host_run_2(verifier, input, "--verify-only"):
-        return False
-    handle: i64 = file_open(input)
-    if handle < 0:
-        return False
-    source: mut slice[i64] = alloc_i64(65536)
-    tokens: mut slice[i64] = alloc_i64(65536)
+def native_read_source(handle: i64, source: mut slice[i64]) -> i64:
+    if len(source) < 1000000:
+        return -1
     count: i64 = 0
-    complete: bool = False
-    for i in range(0, 65536):
+    while count < 1000000:
+        invariant count >= 0 and count <= 1000000
+        decreases 1000000 - count
         byte: i64 = file_read_byte(handle)
         if byte < 0:
-            complete = True
-            break
-        source[i] = byte
-        count = i + 1
+            return count
+        source[count] = byte
+        count += 1
+    extra: i64 = file_read_byte(handle)
+    if extra >= 0:
+        return -1
+    return count
+
+def native_prepare(input: str, assembly_output: str, protected_output: str, ir: mut slice[i64], info: mut slice[i64]) -> bool:
+    if len(ir) < 524288 or len(info) < 4:
+        return False
+    slice_ir_set(info, 2, 1)
+    slice_ir_set(info, 3, 0)
+    protected: i64 = file_open(protected_output)
+    assembly: i64 = file_open(assembly_output)
+    handle: i64 = file_temp()
+    if handle < 0:
+        file_close(assembly)
+        file_close(protected)
+        return False
+    flattened: bool = flatten_modules_outputs(input, handle, protected, assembly)
+    file_close(assembly)
+    file_close(protected)
+    if not flattened or not file_rewind(handle):
+        file_close(handle)
+        return False
+    source: mut slice[i64] = alloc_i64(1000000)
+    tokens: mut slice[i64] = alloc_i64(1001025)
+    count: i64 = native_read_source(handle, source)
     file_close(handle)
     valid: bool = False
-    if complete and count >= 0 and count <= len(source) and count <= len(tokens):
-        lex_bytes(source, count, tokens)
-        valid = native_lower(source, tokens, count, ir, info)
+    if count >= 0 and count <= len(source) and count <= len(tokens):
+        valid = native_verify_flat(source, tokens, count)
+        if valid:
+            valid = native_lower(source, tokens, count, ir, info)
+            if not valid:
+                offset: i64 = slice_ir_get(info, 3)
+                line: i64 = native_source_line(source, offset)
+                slice_ir_set(info, 3, line)
     if valid:
+        slice_ir_set(info, 2, 5)
+        slice_ir_set(info, 3, 0)
         valid = native_validate(ir, info[0], info[1])
+    if valid:
+        slice_ir_set(info, 2, 0)
     free_slice(tokens)
     free_slice(source)
     return valid

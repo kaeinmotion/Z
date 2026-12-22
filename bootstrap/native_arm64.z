@@ -84,29 +84,29 @@ def arm64_local(output: i64, slot: i64) -> bool:
     return file_write_str(output, "    mov x11, #") and arm64_decimal(output, (slot + 1) * 8) and file_write_str(output, "\n    sub x11, x29, x11\n")
 
 def arm64_call(output: i64, packed: i64) -> bool:
-    if packed < 0 or packed > 1600008:
+    if packed < 0 or packed > 8388607:
         return False
-    argc: i64 = packed % 16
-    if argc < 0 or argc > 8:
+    argc: i64 = packed % 32
+    if argc < 0 or argc > 31:
         return False
-    return file_write_str(output, "    bl ") and arm64_label(output, packed // 16) and file_write_str(output, "\n    add sp, sp, #") and arm64_decimal(output, argc * 16) and file_write_str(output, "\n    str x0, [sp, #-16]!\n")
+    return file_write_str(output, "    bl ") and arm64_label(output, packed // 32) and file_write_str(output, "\n    add sp, sp, #") and arm64_decimal(output, argc * 16) and file_write_str(output, "\n    str x0, [sp, #-16]!\n")
 
 def arm64_entry(output: i64, argc: i64) -> bool:
-    if argc < 0 or argc > 8:
+    if argc < 0 or argc > 31:
         return False
     if not file_write_str(output, "    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    sub sp, sp, #1024\n"):
         return False
     valid: bool = True
-    for slot in range(0, 8):
+    for slot in range(0, 31):
         if valid and slot < argc:
             offset: i64 = argc - slot
-            if offset < 1 or offset > 8:
+            if offset < 1 or offset > 31:
                 return False
             valid = file_write_str(output, "    ldr x9, [x29, #") and arm64_decimal(output, offset * 16) and file_write_str(output, "]\n") and arm64_local(output, slot) and file_write_str(output, "    str x9, [x11]\n")
     return valid
 
 def arm64_valid_ir(ir: slice[i64], count: i64, locals: i64) -> bool:
-    if count < 1 or count > 100000 or count > len(ir) // 2 or locals < 0 or locals > 128:
+    if count < 1 or count > 262144 or count > len(ir) // 2 or locals < 0 or locals > 128:
         return False
     # Validate operand ranges before writing assembly.
     for i in range(0, count):
@@ -115,13 +115,13 @@ def arm64_valid_ir(ir: slice[i64], count: i64, locals: i64) -> bool:
         if op < 1 or op > 57:
             return False
         if op == 20:
-            if arg < 0 or arg > 1600008:
+            if arg < 0 or arg > 8388607:
                 return False
-            target: i64 = arg // 16
-            argc: i64 = arg % 16
-            if target < 0 or target > 100000 or target >= count or argc > 8 or arm64_get(ir, target * 2) != 21 or arm64_get(ir, target * 2 + 1) != argc:
+            target: i64 = arg // 32
+            argc: i64 = arg % 32
+            if target < 0 or target >= 262144 or target >= count or argc > 31 or arm64_get(ir, target * 2) != 21 or arm64_get(ir, target * 2 + 1) != argc:
                 return False
-        if op == 21 and (arg < 0 or arg > 8 or arg > locals):
+        if op == 21 and (arg < 0 or arg > 31 or arg > locals):
             return False
         if (op == 2 or op == 3) and (arg < 0 or arg >= locals):
             return False
@@ -161,7 +161,7 @@ def arm64_file_helpers(output: i64) -> bool:
     return file_write_str(output, "Lz_file_write:\n    cmp x0, #255\n    b.hi Lz_write_bad\n    cmp x1, #255\n    b.hi Lz_write_bad\n    adrp x9, Lz_files@PAGE\n    add x9, x9, Lz_files@PAGEOFF\n    ldr x10, [x9, x0, lsl #3]\n    cbz x10, Lz_write_bad\n    mov x0, x1\n    mov x1, x10\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    bl _fputc\n    cmp w0, #-1\n    cset x0, ne\n    ldp x29, x30, [sp], #16\n    ret\nLz_write_bad:\n    mov x0, #0\n    ret\nLz_io_abort:\n    b _abort\n.section __TEXT,__cstring,cstring_literals\nLz_mode_r: .asciz \"rb\"\nLz_mode_w: .asciz \"wb\"\nLz_empty: .byte 0\n")
 
 def arm64_literal(output: i64, op: i64, arg: i64, pc: i64) -> bool:
-    if pc < 0 or pc >= 4096 or arg < 0 or arg >= 4096:
+    if pc < 0 or pc >= 262144 or arg < 0 or arg >= 262144:
         return False
     if op == 34:
         return file_write_str(output, "    adr x9, ") and arm64_label(output, pc + 1) and file_write_str(output, "\n    str x9, [sp, #-16]!\n    b ") and arm64_label(output, arg + 1) and file_write_str(output, "\n")
@@ -238,7 +238,7 @@ def arm64_instruction(output: i64, op: i64, arg: i64, pc: i64) -> bool:
     elif valid and op == 16:
         valid = file_write_str(output, "    b ") and arm64_label(output, arg) and file_write_str(output, "\n")
     elif valid and op == 17:
-        valid = file_write_str(output, "    ldr x9, [sp], #16\n    cbz x9, ") and arm64_label(output, arg) and file_write_str(output, "\n")
+        valid = file_write_str(output, "    ldr x9, [sp], #16\n    cbnz x9, 1f\n    b ") and arm64_label(output, arg) and file_write_str(output, "\n1:\n")
     elif valid and op == 18:
         valid = file_write_str(output, "    ldr x0, [sp], #16\n    mov sp, x29\n    ldp x29, x30, [sp], #16\n    ret\n")
     elif valid and op == 19:
@@ -259,7 +259,7 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> b
     valid: bool = True
     for i in range(0, count):
         if valid:
-            if i < 0 or i >= 100000 or i >= len(ir) // 2:
+            if i < 0 or i >= 262144 or i >= len(ir) // 2:
                 return False
             op: i64 = arm64_get(ir, i * 2)
             arg: i64 = arm64_get(ir, i * 2 + 1)

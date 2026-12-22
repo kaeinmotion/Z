@@ -1,45 +1,50 @@
-# Native backend experiment
+# Native bootstrap
 
-The native backend emits assembly directly for a restricted language subset on
-macOS ARM64 and Linux x86-64. It is currently a development tool. The default
-compiler still emits C and uses Clang.
-
-Build the Z compiler and run the differential checks.
+The default compiler emits native assembly on macOS ARM64 and Linux x86-64.
+The compiler frontend, verifier, intermediate representation and backends are
+written in z. The bootstrap starts with compressed assembly generated from
+those sources. It builds the exporter, exports the compiler source, recompiles
+it, and compares the resulting assembly byte for byte.
 
 ```sh
-make native-tools
-make native-check
-sh tools/native_compile.sh tests/native_backend/arithmetic.z /tmp/example
-/tmp/example
+make
+make test hardening-check native-selfhost-check
+z program.z -o program --json
 ```
 
-The wrapper snapshots the input, runs the Z verifier, lowers the supported
-source to stack instructions, validates control flow and stack depth, and emits
-assembly. The platform assembler and linker produce the executable and link the system
-C library for printing, allocation and file I/O. The generated program contains
-no compiled C source or Z C runtime. Building the backend tool itself still
-uses the existing Z compiler and its C code generation path. macOS requires
-Xcode Command Line Tools and its SDK. Linux requires GNU binutils and glibc
-on x86-64. The macOS system assembler currently delegates to Xcode's Clang
-integrated assembler. The native output path does not invoke the C frontend.
+The source-checkout CLI is `sh tools/z_native.sh` with
+`Z_NATIVE_HOME="$PWD/.z-native"`. The installer creates the `z` command.
+The native compiler uses platform allocation and I/O interfaces. macOS
+requires Xcode Command Line Tools and the SDK. Linux requires GNU binutils and
+glibc. The macOS system assembler uses the platform toolchain. No C frontend
+compiles the compiler or user programs in the native path.
 
-The frontend supports functions with up to eight arguments, integer and
-floating-point arithmetic, comparisons, strings, printing, conditional branches,
-verified loops, integer slices and byte-oriented file and process operations.
-Floating-point expressions and decimal literals have limited support. Calls
-must occupy an entire expression. Unsupported constructs are rejected.
-The differential tests compare output and exit status with the existing
-compiler. The verifier remains mandatory because native arithmetic does not
-insert overflow or division checks.
+## Updating the compiler
 
-The stack IR validator checks instruction operands, stack depth at control-flow
-joins, function entry and call arity, and branches across function boundaries.
-Source-level calls are resolved before emission. The differential suite covers
-function ordering, arguments, and return values. The randomized differential
-check can be run with `python3 tests/verify_native_fuzz.py`.
+The checked-in seeds are generated artifacts. After changing compiler sources,
+use the previous working native compiler to regenerate the host seed.
 
-This backend does not yet compile the Z compiler or replace the default
-bootstrap path. It currently limits source size to 65,535 bytes, instructions
-to 4,096 and locals to 128. Full independence requires expanding language
-coverage and capacity, integrating verification and native emission into the
-bootstrap, and comparing successive native compiler stages.
+```sh
+sh tools/refresh_native_seed.sh
+make native-selfhost-check
+```
+
+Refresh both target seeds when a change affects shared compiler output. Each
+target can be refreshed on its supported host. Review the generated changes and
+run the target's tests before committing.
+
+## Checks and limits
+
+`make native-selfhost-check` compares successive compiler stages and runs
+programs compiled by the resulting compiler. `make test` checks standalone
+programs, rejection cases and installation. Set
+`Z_TEST_NATIVE_SOURCE_INSTALL=1` when running
+`sh tests/verify_native_install.sh` to exercise source fallback too.
+
+The native frontend currently limits source size to 1,000,000 bytes,
+instructions to 262,144, functions to 512 and locals to 128. Some language
+constructs remain unsupported, including general floating-point expressions.
+Native CLI rejections expose the verifier phase and flattened source location when available. Some failures still use a general diagnostic. The optional
+`make native-check` compares against the legacy compiler and requires the
+legacy C seed toolchain. The legacy sources remain available for reference
+and recovery.

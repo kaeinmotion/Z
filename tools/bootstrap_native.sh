@@ -1,0 +1,28 @@
+#!/bin/sh
+# Bootstrap the Z compiler using only generated assembly and platform tools.
+set -eu
+root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+cd "$root"
+case "$(uname -s):$(uname -m)" in
+    Darwin:arm64) arch=arm64 ;;
+    Linux:x86_64) arch=x64 ;;
+    *) echo "Native bootstrap supports macOS ARM64 and Linux x86-64" >&2; exit 1 ;;
+esac
+mkdir -p .z-native
+work=$(mktemp -d "$root/.z-native/bootstrap.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+gzip -dc "bootstrap/seeds/$arch.s.gz" > "$work/seed.s"
+sh tools/link_native.sh "$work/seed.s" "$work/stage0"
+"$work/stage0" tools/export_selfhost.z "$work/exporter.s"
+sh tools/link_native.sh "$work/exporter.s" "$work/exporter"
+"$work/exporter" "tools/native_$arch.z" "$work/compiler.z"
+"$work/stage0" "$work/compiler.z" "$work/stage1.s"
+if ! cmp -s "$work/seed.s" "$work/stage1.s"; then
+    echo "Native seed differs from compiler sources. Refresh the seed with the previous compiler." >&2
+    exit 1
+fi
+sh tools/link_native.sh "$work/stage1.s" "$work/stage1"
+mv "$work/stage1" ".z-native/driver-$arch"
+mv "$work/exporter" .z-native/zexport
+echo "Native $arch compiler and exporter bootstrapped from Z-generated assembly"

@@ -168,10 +168,10 @@ def comp_open_condition(source: slice[i64], tokens: slice[i64], count: i64, posi
     return valid
 
 def comp_local(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, function_start: i64, depth: i64, symbols: mut slice[i64], types: mut slice[i64], ids: mut slice[i64], next_id: mut slice[i64], matrix: mut slice[i64], size: i64, owners: mut slice[i64]) -> bool:
-    if width < 5 or width > 64 or not scalar_range_punct(source, count, positions, 1, 58):
+    if width < 5 or width > 128 or not scalar_range_punct(source, count, positions, 1, 58):
         return False
     eq: i64 = -1
-    for p in range(3, 64):
+    for p in range(3, 128):
         if p < width and eq < 0 and scalar_range_punct(source, count, positions, p, 61):
             eq = p
     if eq < 3 or eq >= width - 1:
@@ -253,10 +253,10 @@ def comp_local(output: i64, source: slice[i64], tokens: slice[i64], count: i64, 
     return valid
 
 def comp_assignment(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, function_start: i64, body: i64, depth: i64, frames: slice[i64], symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], size: i64) -> bool:
-    if width < 3 or width > 64:
+    if width < 3 or width > 128:
         return False
     eq: i64 = -1
-    for p in range(1, 64):
+    for p in range(1, 128):
         if p < width and eq < 0 and scalar_range_punct(source, count, positions, p, 61):
             eq = p
     if eq < 1 or eq >= width - 1:

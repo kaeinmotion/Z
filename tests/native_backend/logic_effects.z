@@ -1,0 +1,13 @@
+def side() -> bool:
+    print(77)
+    return True
+
+def main() -> i64:
+    x: bool = False
+    if x and side():
+        print(0)
+    if not x or side():
+        print(1)
+    if x or side():
+        print(2)
+    return 0
