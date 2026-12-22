@@ -23,6 +23,13 @@ class UsageTests(unittest.TestCase):
     def test_unknown_cost(self):
         self.assertIsNone(summarize([self.record()])["estimated_cost_usd"])
 
+    def test_long_context_is_priced_per_response(self):
+        rates = {"uncached_input": 2, "cached_input": 1, "cache_write": 3, "output": 4,
+                 "long_context_threshold": 100, "long_context_input_multiplier": 2,
+                 "long_context_output_multiplier": "1.5"}
+        result = summarize([self.record("a"), self.record("b", input_tokens=101)], rates)
+        self.assertEqual(result["estimated_cost_usd"], "0.000714")
+
     def test_invalid_usage(self):
         with self.assertRaises(ValueError):
             summarize([self.record(cached_input_tokens=101)])

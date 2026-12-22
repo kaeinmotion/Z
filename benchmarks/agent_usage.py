@@ -30,21 +30,39 @@ def summarize(lines, rates=None):
             if type(value) is not int or value < 0:
                 raise ValueError("Invalid token count")
             totals[key] += value
-    uncached = (totals["input_tokens"] - totals["cached_input_tokens"]
-                - totals["cache_write_input_tokens"])
-    if uncached < 0 or totals["reasoning_output_tokens"] > totals["output_tokens"]:
-        raise ValueError("Inconsistent token counts")
+    def token_counts(usage):
+        cached = usage.get("cached_input_tokens", 0)
+        writes = usage.get("cache_write_input_tokens", 0)
+        uncached = usage.get("input_tokens", 0) - cached - writes
+        output = usage.get("output_tokens", 0)
+        if uncached < 0 or usage.get("reasoning_output_tokens", 0) > output:
+            raise ValueError("Inconsistent token counts")
+        return {"uncached_input": uncached, "cached_input": cached,
+                "cache_write": writes, "output": output}
+
+    requests = [(usage, token_counts(usage)) for _, usage in responses.values()]
     cost = None
     if rates is not None:
         if len(models) != 1:
             raise ValueError("Pricing requires one model per log")
-        counts = {"uncached_input": uncached, "cached_input": totals["cached_input_tokens"],
-                  "cache_write": totals["cache_write_input_tokens"],
-                  "output": totals["output_tokens"]}
-        prices = {key: Decimal(str(rates[key])) for key in counts}
+        if rates.get("model", models[0]) != models[0]:
+            raise ValueError("Pricing model does not match the session")
+        prices = {key: Decimal(str(rates[key])) for key in requests[0][1]}
         if any(not price.is_finite() or price < 0 for price in prices.values()):
             raise ValueError("Rates must be finite and nonnegative")
-        cost = str(sum(Decimal(counts[k]) * prices[k] for k in counts) / 1000000)
+        threshold = rates.get("long_context_threshold")
+        input_multiplier = Decimal(str(rates.get("long_context_input_multiplier", 1)))
+        output_multiplier = Decimal(str(rates.get("long_context_output_multiplier", 1)))
+        if (threshold is not None and (type(threshold) is not int or threshold < 0)
+                or any(not x.is_finite() or x < 0 for x in (input_multiplier, output_multiplier))):
+            raise ValueError("Invalid long-context pricing")
+        total = Decimal(0)
+        for usage, counts in requests:
+            long_context = threshold is not None and usage.get("input_tokens", 0) > threshold
+            for key, count in counts.items():
+                multiplier = (output_multiplier if key == "output" else input_multiplier) if long_context else 1
+                total += Decimal(count) * prices[key] * multiplier
+        cost = str(total / 1000000)
     return {"models": models, "responses": len(responses), **totals,
             "estimated_cost_usd": cost}
 
