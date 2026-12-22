@@ -1,0 +1,27 @@
+import "../stdlib/sequence.z"
+
+@pure
+def linear_lower_bound(values: slice[i64], needle: i64) -> i64:
+    for i in range(0, len(values)):
+        if values[i] >= needle:
+            return i
+    return len(values)
+
+def main() -> i64:
+    empty: mut slice[i64] = alloc_i64(0)
+    valid: bool = lower_bound_i64(empty, 0) == 0
+    free_slice(empty)
+    values: mut slice[i64] = alloc_i64(1024)
+    for i in range(0, 1024):
+        values[i] = i // 3 - 100
+    for needle in range(-105, 246):
+        valid = valid and lower_bound_i64(values, needle) == linear_lower_bound(values, needle)
+    free_slice(values)
+    large: mut slice[i64] = alloc_i64(1000000)
+    valid = valid and lower_bound_i64(large, -1) == 0
+    valid = valid and lower_bound_i64(large, 0) == 0
+    valid = valid and lower_bound_i64(large, 1) == 1000000
+    free_slice(large)
+    if not valid:
+        return 1
+    return 0

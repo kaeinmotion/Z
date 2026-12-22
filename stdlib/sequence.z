@@ -40,3 +40,31 @@ def reverse_i64(values: mut slice[i64]) -> void:
             temp: i64 = values[i]
             values[i] = values[j]
             values[j] = temp
+
+# Return the first index whose value is at least the needle, or the
+# length if none exists. The input must be sorted in ascending order.
+@pure
+def lower_bound_i64(values: slice[i64], needle: i64) -> i64:
+    requires len(values) <= 1000000
+    ensures result >= 0 and result <= len(values)
+    n: i64 = len(values)
+    low: i64 = 0
+    high: i64 = n
+    # Twenty halvings suffice for at most 1,000,000 elements.
+    steps: i64 = 0
+    while low < high and steps < 21:
+        invariant 0 <= low and low <= high
+        invariant high <= n
+        invariant 0 <= steps and steps <= 21
+        decreases 21 - steps
+        if low < 0 or high > 1000000 or low >= high:
+            return n
+        mid: i64 = low + (high - low) // 2
+        if mid < low or mid >= high or mid >= n:
+            return n
+        if values[mid] < needle:
+            low = mid + 1
+        else:
+            high = mid
+        steps = steps + 1
+    return low
