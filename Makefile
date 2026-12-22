@@ -34,6 +34,7 @@ native-selfhost-check: native-tools
 native-check: test hardening-check native-selfhost-check
 	sh tests/verify_native_backend.sh
 	sh tests/verify_native_fuzz.sh
+	sh tests/verify_native_zero_loops.sh
 	sh tests/verify_native_capacity.sh
 	sh tests/verify_native_relations.sh
 
@@ -46,6 +47,7 @@ native-reference-hardening-check: native-tools
 	python3 tests/verify_native_capacity.py --require-native
 	python3 tests/verify_native_rejections.py
 	python3 tests/verify_native_zero_loops.py
+	python3 tests/verify_native_zero_loops.py --check-fixture
 	sh tests/verify_native_relations.sh
 
 # Compatibility names use the native toolchain.

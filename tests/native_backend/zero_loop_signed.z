@@ -1,0 +1,387 @@
+# Signed remainder and bounded scalar loop regression cases.
+def case_0() -> i64:
+    value: i64 = 7
+    for i in range(-6, -5):
+        if i % 2 == -1:
+            value = 0
+    return value
+
+def case_1() -> i64:
+    value: i64 = 7
+    for i in range(-5, -3):
+        if i % 3 == 0:
+            value = 0
+    return value
+
+def case_2() -> i64:
+    value: i64 = 7
+    for i in range(-4, -1):
+        if i % 4 == 1:
+            value = 0
+    return value
+
+def case_3() -> i64:
+    value: i64 = 7
+    for i in range(-3, 1):
+        if i % 5 == -1:
+            value = 0
+    return value
+
+def case_4() -> i64:
+    value: i64 = 7
+    for i in range(-2, 3):
+        if i % 6 == 0:
+            value = 0
+    return value
+
+def case_5() -> i64:
+    value: i64 = 7
+    for i in range(-1, 5):
+        if i % 7 == 1:
+            value = 0
+    return value
+
+def case_6() -> i64:
+    value: i64 = 7
+    for i in range(0, 7):
+        if i % 8 == -1:
+            value = 0
+    return value
+
+def case_7() -> i64:
+    value: i64 = 7
+    for i in range(1, 9):
+        if i % 9 == 0:
+            value = 0
+    return value
+
+def case_8() -> i64:
+    value: i64 = 7
+    for i in range(2, 11):
+        if i % 10 == 1:
+            value = 0
+    return value
+
+def case_9() -> i64:
+    value: i64 = 7
+    for i in range(3, 13):
+        if i % 11 == -1:
+            value = 0
+    return value
+
+def case_10() -> i64:
+    value: i64 = 7
+    for i in range(4, 15):
+        if i % 12 == 0:
+            value = 0
+    return value
+
+def case_11() -> i64:
+    value: i64 = 7
+    for i in range(5, 17):
+        if i % 2 == 1:
+            value = 0
+    return value
+
+def case_12() -> i64:
+    value: i64 = 7
+    for i in range(6, 19):
+        if i % 3 == -1:
+            value = 0
+    return value
+
+def case_13() -> i64:
+    value: i64 = 7
+    for i in range(-6, 8):
+        if i % 4 == 0:
+            value = 0
+    return value
+
+def case_14() -> i64:
+    value: i64 = 7
+    for i in range(-5, 10):
+        if i % 5 == 1:
+            value = 0
+    return value
+
+def case_15() -> i64:
+    value: i64 = 7
+    for i in range(-4, 12):
+        if i % 6 == -1:
+            value = 0
+    return value
+
+def case_16() -> i64:
+    value: i64 = 7
+    for i in range(-3, 14):
+        if i % 7 == 0:
+            value = 0
+    return value
+
+def case_17() -> i64:
+    value: i64 = 7
+    for i in range(-2, 16):
+        if i % 8 == 1:
+            value = 0
+    return value
+
+def case_18() -> i64:
+    value: i64 = 7
+    for i in range(-1, 18):
+        if i % 9 == -1:
+            value = 0
+    return value
+
+def case_19() -> i64:
+    value: i64 = 7
+    for i in range(0, 20):
+        if i % 10 == 0:
+            value = 0
+    return value
+
+def case_20() -> i64:
+    value: i64 = 7
+    for i in range(1, 22):
+        if i % 11 == 1:
+            value = 0
+    return value
+
+def case_21() -> i64:
+    value: i64 = 7
+    for i in range(2, 24):
+        if i % 12 == -1:
+            value = 0
+    return value
+
+def case_22() -> i64:
+    value: i64 = 7
+    for i in range(3, 26):
+        if i % 2 == 0:
+            value = 0
+    return value
+
+def case_23() -> i64:
+    value: i64 = 7
+    for i in range(4, 5):
+        if i % 3 == 1:
+            value = 0
+    return value
+
+def case_24() -> i64:
+    value: i64 = 7
+    for i in range(5, 7):
+        if i % 4 == -1:
+            value = 0
+    return value
+
+def case_25() -> i64:
+    value: i64 = 7
+    for i in range(6, 9):
+        if i % 5 == 0:
+            value = 0
+    return value
+
+def case_26() -> i64:
+    value: i64 = 7
+    for i in range(-6, -2):
+        if i % 6 == 1:
+            value = 0
+    return value
+
+def case_27() -> i64:
+    value: i64 = 7
+    for i in range(-5, 0):
+        if i % 7 == -1:
+            value = 0
+    return value
+
+def case_28() -> i64:
+    value: i64 = 7
+    for i in range(-4, 2):
+        if i % 8 == 0:
+            value = 0
+    return value
+
+def case_29() -> i64:
+    value: i64 = 7
+    for i in range(-3, 4):
+        if i % 9 == 1:
+            value = 0
+    return value
+
+def case_30() -> i64:
+    value: i64 = 7
+    for i in range(-2, 6):
+        if i % 10 == -1:
+            value = 0
+    return value
+
+def case_31() -> i64:
+    value: i64 = 7
+    for i in range(-1, 8):
+        if i % 11 == 0:
+            value = 0
+    return value
+
+def case_32() -> i64:
+    value: i64 = 7
+    for i in range(0, 10):
+        if i % 12 == 1:
+            value = 0
+    return value
+
+def case_33() -> i64:
+    value: i64 = 7
+    for i in range(1, 12):
+        if i % 2 == -1:
+            value = 0
+    return value
+
+def case_34() -> i64:
+    value: i64 = 7
+    for i in range(2, 14):
+        if i % 3 == 0:
+            value = 0
+    return value
+
+def case_35() -> i64:
+    value: i64 = 7
+    for i in range(3, 16):
+        if i % 4 == 1:
+            value = 0
+    return value
+
+def case_36() -> i64:
+    value: i64 = 7
+    for i in range(4, 18):
+        if i % 5 == -1:
+            value = 0
+    return value
+
+def case_37() -> i64:
+    value: i64 = 7
+    for i in range(5, 20):
+        if i % 6 == 0:
+            value = 0
+    return value
+
+def case_38() -> i64:
+    value: i64 = 7
+    for i in range(6, 22):
+        if i % 7 == 1:
+            value = 0
+    return value
+
+def case_39() -> i64:
+    value: i64 = 7
+    for i in range(-6, 11):
+        if i % 8 == -1:
+            value = 0
+    return value
+
+def case_40() -> i64:
+    value: i64 = 7
+    for i in range(-5, 13):
+        if i % 9 == 0:
+            value = 0
+    return value
+
+def case_41() -> i64:
+    value: i64 = 7
+    for i in range(-4, 15):
+        if i % 10 == 1:
+            value = 0
+    return value
+
+def case_42() -> i64:
+    value: i64 = 7
+    for i in range(-3, 17):
+        if i % 11 == -1:
+            value = 0
+    return value
+
+def case_43() -> i64:
+    value: i64 = 7
+    for i in range(-2, 19):
+        if i % 12 == 0:
+            value = 0
+    return value
+
+def case_44() -> i64:
+    value: i64 = 7
+    for i in range(-1, 21):
+        if i % 2 == 1:
+            value = 0
+    return value
+
+def case_45() -> i64:
+    value: i64 = 7
+    for i in range(0, 23):
+        if i % 3 == -1:
+            value = 0
+    return value
+
+def case_46() -> i64:
+    value: i64 = 7
+    for i in range(1, 2):
+        if i % 4 == 0:
+            value = 0
+    return value
+
+def case_47() -> i64:
+    value: i64 = 7
+    for i in range(2, 4):
+        if i % 5 == 1:
+            value = 0
+    return value
+
+def main() -> i64:
+    print(case_0())
+    print(case_1())
+    print(case_2())
+    print(case_3())
+    print(case_4())
+    print(case_5())
+    print(case_6())
+    print(case_7())
+    print(case_8())
+    print(case_9())
+    print(case_10())
+    print(case_11())
+    print(case_12())
+    print(case_13())
+    print(case_14())
+    print(case_15())
+    print(case_16())
+    print(case_17())
+    print(case_18())
+    print(case_19())
+    print(case_20())
+    print(case_21())
+    print(case_22())
+    print(case_23())
+    print(case_24())
+    print(case_25())
+    print(case_26())
+    print(case_27())
+    print(case_28())
+    print(case_29())
+    print(case_30())
+    print(case_31())
+    print(case_32())
+    print(case_33())
+    print(case_34())
+    print(case_35())
+    print(case_36())
+    print(case_37())
+    print(case_38())
+    print(case_39())
+    print(case_40())
+    print(case_41())
+    print(case_42())
+    print(case_43())
+    print(case_44())
+    print(case_45())
+    print(case_46())
+    print(case_47())
+    return 0
