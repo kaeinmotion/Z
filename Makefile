@@ -3,7 +3,7 @@ all: native-tools
 
 native-tools: .z-native/bootstrap.stamp
 
-.z-native/bootstrap.stamp: $(wildcard bootstrap/*.z runtime/*.z) tools/native_arm64.z tools/native_x64.z tools/native_build.z tools/native_diagnostic.z tools/export_selfhost.z tools/bootstrap_native.sh tools/link_native.sh bootstrap/seeds/arm64.s.gz bootstrap/seeds/x64.s.gz
+.z-native/bootstrap.stamp: $(wildcard bootstrap/*.z runtime/*.z) tools/native_arm64.z tools/native_x64.z tools/native_build.z tools/native_diagnostic.z tools/native_compare.z tools/export_selfhost.z tools/bootstrap_native.sh tools/link_native.sh bootstrap/seeds/arm64.s.gz bootstrap/seeds/x64.s.gz
 	sh tools/bootstrap_native.sh
 	touch $@
 
@@ -22,6 +22,7 @@ hardening-check: z-test-native
 	sh tests/verify_native_post_witness.sh
 	sh tests/verify_native_lex_diagnostics.sh
 	sh tests/verify_native_diagnostic.sh
+	sh tests/verify_native_compare.sh
 	@echo "Native hardening fixtures passed"
 
 native-selfhost-check: native-tools

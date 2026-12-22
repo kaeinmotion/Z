@@ -22,16 +22,15 @@ case "$source" in
             exit 1
         }
         "$work/program" > "$work/stdout" 2> "$work/stderr"
-        if [ -s "$work/stderr" ]; then
+        if ! .z-native/zcompare /dev/null "$work/stderr"; then
             cat "$work/stderr" >&2
             exit 1
         fi
+        expected=/dev/null
         if [ -f "$source.out" ]; then
-            if ! cmp -s "$source.out" "$work/stdout"; then
-                echo "Unexpected output for $source" >&2
-                exit 1
-            fi
-        elif [ -s "$work/stdout" ]; then
+            expected=$source.out
+        fi
+        if ! .z-native/zcompare "$expected" "$work/stdout"; then
             echo "Unexpected output for $source" >&2
             exit 1
         fi

@@ -1,0 +1,27 @@
+# Compare two files byte for byte for the native test runner.
+def files_equal(first: i64, second: i64) -> bool:
+    for i in range(0, 9223372036854775807):
+        a: i64 = file_read_byte(first)
+        b: i64 = file_read_byte(second)
+        if a != b:
+            return False
+        if a < 0:
+            return True
+    return False
+
+def main() -> i64:
+    if arg_count() != 3:
+        return 2
+    first: i64 = file_open(arg_at(1))
+    if first < 0:
+        return 2
+    second: i64 = file_open(arg_at(2))
+    if second < 0:
+        file_close(first)
+        return 2
+    equal: bool = files_equal(first, second)
+    file_close(first)
+    file_close(second)
+    if equal:
+        return 0
+    return 1
