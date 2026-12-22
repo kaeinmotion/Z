@@ -39,6 +39,7 @@ native-check: test hardening-check native-selfhost-check
 	sh tests/verify_native_relations.sh
 
 native-reference-hardening-check: native-tools
+	python3 tests/test_z_grammar.py
 	python3 tests/verify_native_suite_manifest.py
 	python3 tests/verify_native_fuzz.py --count 8
 	python3 tests/verify_native_float.py

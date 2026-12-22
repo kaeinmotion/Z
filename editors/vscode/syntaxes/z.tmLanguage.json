@@ -1,0 +1,64 @@
+{
+  "name": "z Verified",
+  "scopeName": "source.z-verified",
+  "fileTypes": ["z"],
+  "patterns": [
+    {"include": "#comment"},
+    {"include": "#string"},
+    {"include": "#function"},
+    {"include": "#decorator"},
+    {"include": "#keyword"},
+    {"include": "#type"},
+    {"include": "#constant"},
+    {"include": "#number"},
+    {"include": "#builtin"},
+    {"include": "#operator"}
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.number-sign.z-verified",
+      "match": "#.*$"
+    },
+    "string": {
+      "name": "string.quoted.double.z-verified",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [{"name": "constant.character.escape.z-verified", "match": "\\\\."}]
+    },
+    "function": {
+      "match": "\\b(def)\\s+([A-Za-z_][A-Za-z_0-9]*)",
+      "captures": {
+        "1": {"name": "keyword.declaration.function.z-verified"},
+        "2": {"name": "entity.name.function.z-verified"}
+      }
+    },
+    "decorator": {
+      "name": "storage.modifier.annotation.z-verified",
+      "match": "@[A-Za-z_][A-Za-z_0-9]*"
+    },
+    "keyword": {
+      "name": "keyword.control.z-verified",
+      "match": "\\b(?:def|return|if|elif|else|while|for|in|break|continue|and|or|not|import|struct|requires|ensures|invariant|decreases|assert|mut)\\b"
+    },
+    "type": {
+      "name": "storage.type.z-verified",
+      "match": "\\b(?:i64|u64|f64|bool|void|slice|str)\\b"
+    },
+    "constant": {
+      "name": "constant.language.z-verified",
+      "match": "\\b(?:True|False)\\b"
+    },
+    "number": {
+      "name": "constant.numeric.z-verified",
+      "match": "\\b[0-9]+(?:\\.[0-9]+)?\\b"
+    },
+    "builtin": {
+      "name": "support.function.z-verified",
+      "match": "\\b(?:print|range|len|alloc_i64|alloc_f64|free_slice|to_f64|file_open|file_read_byte|file_close|file_create|file_write_byte|file_write_str|arg_count|arg_at)\\b"
+    },
+    "operator": {
+      "name": "keyword.operator.z-verified",
+      "match": "//|->|==|!=|<=|>=|[+*/%<>=-]"
+    }
+  }
+}
