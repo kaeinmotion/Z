@@ -12,3 +12,4 @@ benchmarks/bin/
 /zexport
 /runtime/*.o
 /.z-rebuild.*/
+__pycache__/

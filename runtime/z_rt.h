@@ -85,30 +85,6 @@ static inline int64_t z_file_path(int64_t handle, int64_t *output, int64_t capac
     return (int64_t)length;
 }
 
-static inline int64_t z_file_open_import(const char *base, const int64_t *source,
-                                         int64_t length, int64_t start, int64_t end) {
-    char path[4096];
-    if (!base || !source || start < 0 || end <= start || end > length) return -1;
-    const char *slash = strrchr(base, '/');
-    size_t prefix = slash ? (size_t)(slash - base + 1) : 0;
-    if (source[start] == '/') prefix = 0;
-    if (prefix >= sizeof(path) || (uint64_t)(end - start) >= sizeof(path) - prefix) return -1;
-    memcpy(path, base, prefix);
-    for (int64_t i = start; i < end; i++) {
-        if (source[i] <= 0 || source[i] > 255) return -1;
-        path[prefix++] = (char)source[i];
-    }
-    path[prefix] = '\0';
-    return z_file_open(path);
-}
-
-static inline int64_t z_file_open_child(int64_t handle, const int64_t *source,
-                                       int64_t length, int64_t start, int64_t end) {
-    if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle] ||
-        !z_file_paths[handle][0]) return -1;
-    return z_file_open_import(z_file_paths[handle], source, length, start, end);
-}
-
 static inline bool z_file_rewind(int64_t handle) {
     return handle >= 0 && handle < Z_FILE_SLOTS && z_file_slots[handle] &&
            fseek(z_file_slots[handle], 0, SEEK_SET) == 0;

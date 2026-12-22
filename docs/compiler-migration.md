@@ -29,6 +29,10 @@ parent path with `file_path`, validates and joins the child bytes in
 `path_resolve`, then calls `file_open_bytes`.
 Absolute paths replace the whole parent path. The native boundary still
 handles file opening, handle lifetime, rewind and file identity.
+The obsolete seed builtins `file_open_import` and `file_open_child` have
+been removed. Import resolution now lives in `runtime/path.z`. Programs
+that used these internal builtins can import that module and call
+`runtime_open_child` with a path buffer.
 
 `make rebuild-check` exercises the modular Z compiler and exporter without
 the C frontend in the build directory. The previous Z executable, Clang and
