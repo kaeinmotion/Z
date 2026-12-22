@@ -13,6 +13,9 @@ def remainder_32768(value: i64) -> i64:
 def remainder_97(value: i64) -> i64:
     return value % 97
 
+def remainder_65535(value: i64) -> i64:
+    return value % 65535
+
 def main() -> i64:
     print(remainder_256(-9223372036854775807))
     print(remainder_256(-257))
@@ -29,4 +32,8 @@ def main() -> i64:
     print(remainder_32768(-32769))
     print(remainder_32768(32769))
     print(remainder_97(-257))
+    print(remainder_97(-9223372036854775807))
+    print(remainder_97(9223372036854775807))
+    print(remainder_65535(-9223372036854775807))
+    print(remainder_65535(9223372036854775807))
     return 0

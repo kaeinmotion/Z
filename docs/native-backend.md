@@ -56,7 +56,10 @@ proof cases. Set
 The native frontend currently limits source size to 1,000,000 bytes,
 instructions to 262,144, functions to 512 and locals to 128. Some language
 constructs remain unsupported, including general floating-point expressions.
-Native CLI rejections expose the verifier phase and flattened source location when available. Some failures still use a general diagnostic. The optional
+Native CLI rejections expose the verifier phase and flattened source location
+when available. A single literal postcondition on an unconditional, zero-argument
+function can report its concrete return-value counterexample. Other failures
+can still use a general diagnostic with a null counterexample. The optional
 `make native-check` compares against the legacy compiler and requires the
 legacy C seed toolchain. The legacy sources remain available for reference
 and recovery.

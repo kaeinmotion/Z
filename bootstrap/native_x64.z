@@ -251,6 +251,26 @@ def native_x64_remainder_power_two(output: i64, divisor: i64) -> bool:
     # ((x + (x >> 63 & mask)) & mask) - (x >> 63 & mask)
     return file_write_str(output, " movq %rax,%rdx\n sarq $63,%rdx\n andq $") and native_x64_number(output, divisor - 1) and file_write_str(output, ",%rdx\n addq %rdx,%rax\n andq $") and native_x64_number(output, divisor - 1) and file_write_str(output, ",%rax\n subq %rdx,%rax\n")
 
+def native_x64_remainder_reciprocal(output: i64, divisor: i64) -> bool:
+    if divisor < 3 or divisor > 65535:
+        return False
+    # Assemble floor(2^64 / divisor) without an unsigned 64-bit Z literal.
+    if not file_write_str(output, " movq %rax,%r9\n sarq $63,%r9\n xorq %r9,%rax\n subq %r9,%rax\n movq %rax,%r8\n movabsq $((0x7fffffffffffffff / "):
+        return False
+    if not native_x64_number(output, divisor) or not file_write_str(output, ") * 2 + (((0x7fffffffffffffff % "):
+        return False
+    if not native_x64_number(output, divisor) or not file_write_str(output, ") * 2 + 2) / "):
+        return False
+    if not native_x64_number(output, divisor) or not file_write_str(output, ")),%rcx\n mulq %rcx\n imulq $"):
+        return False
+    if not native_x64_number(output, divisor) or not file_write_str(output, ",%rdx,%rdx\n subq %rdx,%r8\n leaq -"):
+        return False
+    if not native_x64_number(output, divisor) or not file_write_str(output, "(%r8),%rax\n cmpq $"):
+        return False
+    if not native_x64_number(output, divisor) or not file_write_str(output, ",%r8\n cmovaeq %rax,%r8\n movq %r8,%rax\n xorq %r9,%rax\n subq %r9,%rax\n"):
+        return False
+    return True
+
 def native_x64_fast_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool:
     if pc < 0 or pc >= 262140:
         return False
@@ -264,6 +284,13 @@ def native_x64_fast_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) ->
         if consume:
             return native_x64_store(output, native_x64_word(ir, pc * 2 + 7))
         return file_write_str(output, " pushq %rax\n")
+    if op == 8 and native_x64_word(ir, pc * 2 + 2) == 1:
+        if divisor >= 3 and divisor <= 65535 and not native_x64_power_two(divisor):
+            if not native_x64_remainder_reciprocal(output, divisor):
+                return False
+            if consume:
+                return native_x64_store(output, native_x64_word(ir, pc * 2 + 7))
+            return file_write_str(output, " pushq %rax\n")
     if native_x64_word(ir, pc * 2 + 2) == 1 and op >= 4 and op <= 6:
         if op == 4:
             if not file_write_str(output, " addq $"):

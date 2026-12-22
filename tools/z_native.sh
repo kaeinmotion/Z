@@ -60,9 +60,23 @@ if ! "$home/driver-$arch" "$input" "$work/program.s" "$protected" > "$work/diagn
         column=0
         phase=0
         native_line=0
+        witness=
         {
             IFS= read -r first || :
             case "$first" in
+                E_PROOF_POSTCOND)
+                    code=$first
+                    IFS= read -r line || :
+                    IFS= read -r column || :
+                    IFS= read -r witness || :
+                    case "$line" in ''|*[!0-9]*) line=0 ;; esac
+                    case "$column" in ''|*[!0-9]*) column=0 ;; esac
+                    case "$witness" in
+                        -*) magnitude=${witness#-} ;;
+                        *) magnitude=$witness ;;
+                    esac
+                    case "$magnitude" in ''|*[!0-9]*|0[0-9]*) witness= ;; esac
+                    ;;
                 E_COMPOSED_FUNCTION|E_COMPOSED_DECLARATION|E_COMPOSED_SOURCE)
                     code=$first
                     IFS= read -r line || :
@@ -91,6 +105,14 @@ if ! "$home/driver-$arch" "$input" "$work/program.s" "$protected" > "$work/diagn
             5) code=E_NATIVE_IR; line=$native_line; column=0 ;;
         esac
         case "$code" in
+            E_PROOF_POSTCOND)
+                if [ -n "$witness" ]; then
+                    printf '{"status":"rejected","diagnostics":[{"code":"E_PROOF_POSTCOND","phase":%s,"line":%s,"col":%s,"message":"Constant return violates postcondition","hint":"Correct the return value or postcondition.","counterexample":{"result":%s}}]}\n' "$phase" "$line" "$column" "$witness"
+                    exit 1
+                fi
+                code=E_COMPOSED_FUNCTION
+                hint='Check the function types, contracts, loop invariants and supported expressions.'
+                ;;
             E_COMPOSED_FUNCTION) hint='Check the function types, contracts, loop invariants and supported expressions.' ;;
             E_COMPOSED_DECLARATION) hint='Check declaration syntax and explicit type annotations.' ;;
             E_COMPOSED_SOURCE) hint='Check source syntax and imports.' ;;

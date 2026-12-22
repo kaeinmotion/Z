@@ -109,6 +109,214 @@ def cd_scan(output: i64, source: slice[i64], tokens: slice[i64], count: i64) -> 
     free_slice(header)
     return valid
 
+# Match a fixed ASCII prefix without accepting partial or out-of-range input.
+def cd_witness_ens(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 19 or count > 1000000 or count > len(source):
+        return False
+    if pos < 0 or pos > count - 19:
+        return False
+    if source[pos + 0] != 32:
+        return False
+    if source[pos + 1] != 32:
+        return False
+    if source[pos + 2] != 32:
+        return False
+    if source[pos + 3] != 32:
+        return False
+    if source[pos + 4] != 101:
+        return False
+    if source[pos + 5] != 110:
+        return False
+    if source[pos + 6] != 115:
+        return False
+    if source[pos + 7] != 117:
+        return False
+    if source[pos + 8] != 114:
+        return False
+    if source[pos + 9] != 101:
+        return False
+    if source[pos + 10] != 115:
+        return False
+    if source[pos + 11] != 32:
+        return False
+    if source[pos + 12] != 114:
+        return False
+    if source[pos + 13] != 101:
+        return False
+    if source[pos + 14] != 115:
+        return False
+    if source[pos + 15] != 117:
+        return False
+    if source[pos + 16] != 108:
+        return False
+    if source[pos + 17] != 116:
+        return False
+    if source[pos + 18] != 32:
+        return False
+    return True
+
+def cd_witness_ret(source: slice[i64], count: i64, pos: i64) -> bool:
+    if count < 11 or count > 1000000 or count > len(source):
+        return False
+    if pos < 0 or pos > count - 11:
+        return False
+    if source[pos + 0] != 32:
+        return False
+    if source[pos + 1] != 32:
+        return False
+    if source[pos + 2] != 32:
+        return False
+    if source[pos + 3] != 32:
+        return False
+    if source[pos + 4] != 114:
+        return False
+    if source[pos + 5] != 101:
+        return False
+    if source[pos + 6] != 116:
+        return False
+    if source[pos + 7] != 117:
+        return False
+    if source[pos + 8] != 114:
+        return False
+    if source[pos + 9] != 110:
+        return False
+    if source[pos + 10] != 32:
+        return False
+    return True
+
+# Read canonical signed decimal literals with a conservative nine-digit limit.
+def cd_witness_number(source: slice[i64], count: i64, pos: i64, out: mut slice[i64]) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or pos < 0 or pos >= count or len(out) < 2:
+        return False
+    p: i64 = pos
+    negative: bool = scan_byte(source, count, p) == 45
+    if negative:
+        p = te_small_add(p, 1)
+    if p >= count:
+        return False
+    first: i64 = scan_byte(source, count, p)
+    if first < 48 or first > 57 or (negative and first == 48):
+        return False
+    value: i64 = 0
+    digits: i64 = 0
+    for i in range(0, 9):
+        if p >= 0 and p < count and scan_byte(source, count, p) >= 48 and scan_byte(source, count, p) <= 57:
+            value = te_small_add(te_small_mul(value, 10), te_small_add(scan_byte(source, count, p), -48))
+            p = te_small_add(p, 1)
+            digits = te_small_add(digits, 1)
+    if digits < 1 or (first == 48 and digits != 1) or p >= count:
+        return False
+    if scan_byte(source, count, p) >= 48 and scan_byte(source, count, p) <= 57:
+        return False
+    if negative:
+        value = te_small_neg(value)
+    out[0] = value
+    out[1] = p
+    return True
+
+# Only report a witness for a complete unconditional zero-argument function.
+# All other failures retain the usual composed-function diagnostic.
+def cd_constant_witness(source: slice[i64], tokens: slice[i64], count: i64, start: i64, end: i64) -> bool:
+    if count < 1 or count > 1000000 or count > len(source) or count > len(tokens):
+        return False
+    if start < 0 or end > count or start >= end:
+        return False
+    if end - start > 256:
+        return False
+    header: mut slice[i64] = alloc_i64(517)
+    nums: mut slice[i64] = alloc_i64(2)
+    valid: bool = parse_signature(source, tokens, count, start, header)
+    if valid:
+        valid = header[2] == 0 and signature_word(source, count, header[3]) == 1
+    p: i64 = start
+    for i in range(0, 128):
+        if p < end and scan_byte(source, count, p) != 10:
+            p = te_small_add(p, 1)
+    if p >= end or scan_byte(source, count, p) != 10:
+        valid = False
+    if valid:
+        p = te_small_add(p, 1)
+        valid = cd_witness_ens(source, end, p)
+    if valid:
+        p = te_small_add(p, 19)
+    # Operator codes follow the source spelling, independent of the parser.
+    op: i64 = 0
+    if valid and p < end:
+        if scan_byte(source, count, p) == 61 or scan_byte(source, count, p) == 33:
+            if te_small_add(p, 1) < end and scan_byte(source, count, te_small_add(p, 1)) == 61:
+                op = 2
+                if scan_byte(source, count, p) == 61:
+                    op = 1
+                p = te_small_add(p, 2)
+            else:
+                valid = False
+        elif scan_byte(source, count, p) == 60 or scan_byte(source, count, p) == 62:
+            op = 4
+            if scan_byte(source, count, p) == 60:
+                op = 3
+            p = te_small_add(p, 1)
+            if p < end and scan_byte(source, count, p) == 61:
+                op = te_small_add(op, 2)
+                p = te_small_add(p, 1)
+        else:
+            valid = False
+    else:
+        valid = False
+    if valid:
+        valid = p < end and scan_byte(source, count, p) == 32
+    if valid:
+        valid = cd_witness_number(source, end, te_small_add(p, 1), nums)
+    bound: i64 = 0
+    if valid:
+        bound = nums[0]
+        p = nums[1]
+        valid = p < end and scan_byte(source, count, p) == 10
+    if valid:
+        p = te_small_add(p, 1)
+        valid = cd_witness_ret(source, end, p)
+    if valid:
+        valid = cd_witness_number(source, end, te_small_add(p, 11), nums)
+    value: i64 = 0
+    if valid:
+        value = nums[0]
+        p = nums[1]
+        if scan_byte(source, count, p) != 10:
+            valid = False
+        else:
+            p = te_small_add(p, 1)
+            for i in range(0, 256):
+                if p < end:
+                    if scan_byte(source, count, p) != 10:
+                        valid = False
+                    p = te_small_add(p, 1)
+            valid = valid and p == end
+    holds: bool = False
+    if op == 1:
+        holds = value == bound
+    elif op == 2:
+        holds = value != bound
+    elif op == 3:
+        holds = value < bound
+    elif op == 4:
+        holds = value > bound
+    elif op == 5:
+        holds = value <= bound
+    elif op == 6:
+        holds = value >= bound
+    free_slice(nums)
+    free_slice(header)
+    if valid and not holds:
+        print("E_PROOF_POSTCOND")
+        line: i64 = 1
+        for i in range(0, count):
+            if i < start and source[i] == 10:
+                line = te_small_add(line, 1)
+        print(line)
+        print(1)
+        print(value)
+        return True
+    return False
+
 def cd_report_rejection(source: slice[i64], count: i64, byte: i64, json: bool) -> void:
     if count < 0 or count > 1000000 or count > len(source) or byte < 0 or byte >= count:
         print("E_COMPOSED_FUNCTION")
@@ -148,6 +356,8 @@ def cd_compile(output: i64, source: slice[i64], tokens: slice[i64], count: i64, 
             if (i == 0 or scan_byte(source, count, i - 1) == 10) and tokens[i] == 1 and typed_def(source, count, i):
                 until: i64 = cd_next(source, tokens, count, i)
                 if not process_composed(output, source, tokens, count, i, until):
+                    if not json and cd_constant_witness(source, tokens, count, i, until):
+                        return False
                     cd_report_rejection(source, count, i, json)
                     return False
     if output >= 0:

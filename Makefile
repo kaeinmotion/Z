@@ -116,6 +116,7 @@ legacy-hardening-check: zbootstrap
 	sh tests/verify_z_sanitizers.sh
 
 hardening-check: z-test-native
+	sh tests/verify_native_post_witness.sh
 	@echo "Native hardening fixtures passed"
 
 # Optional Python-driven checks against generated proof cases.
