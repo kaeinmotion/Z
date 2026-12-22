@@ -74,6 +74,6 @@ absolute value to inputs within 100,000,000 of zero for verification.
 
 [Runtime benchmarks](../benchmarks/apps/README.md) and
 [agent studies](../benchmarks/agent-study/README.md) publish correctness and
-timing results. Native Z remains slower than Rust on the published runtime
-workloads, and the latest agent trial is too small to establish a general
-productivity ranking. Performance leadership remains an open target.
+timing results. Native Z performance varies by workload, and the latest agent
+trial is too small to establish a general productivity ranking. Performance
+leadership remains an open target.

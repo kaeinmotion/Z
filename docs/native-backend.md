@@ -85,3 +85,8 @@ The native optimizer can exit a bounded range loop after it writes zero to a
 scalar when the loop has no other effects and its index is unobserved afterward.
 It excludes calls, memory operations, and control flow that could bypass the
 zero assignment. The transformed IR is validated before assembly emission.
+
+The native compiler assigns frequently referenced local variables to
+register-backed slots before validating the IR. Function parameters retain
+their original positions for the calling convention. The assignment is
+deterministic and uses the same slot mapping on both targets.

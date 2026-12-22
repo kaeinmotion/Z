@@ -1,0 +1,70 @@
+# Assign frequently referenced locals to the register-backed slots.
+# Parameters retain their ABI positions.
+def native_register_region(ir: mut slice[i64], first: i64, end: i64, argc: i64, locals: i64, counts: mut slice[i64], order: mut slice[i64], mapping: mut slice[i64]) -> bool:
+    if first < 0 or end > 262144 or first >= end or argc < 0 or argc >= 8 or locals < argc or locals > 128:
+        return False
+    if len(ir) < 524288 or len(counts) < 128 or len(order) < 128 or len(mapping) < 128:
+        return False
+    for slot in range(0, locals):
+        slice_ir_set(counts, slot, 0)
+        slice_ir_set(order, slot, slot)
+    for pc in range(first, end):
+        if pc >= 0 and pc < 262144:
+            op: i64 = slice_ir_get(ir, pc * 2)
+            slot: i64 = slice_ir_get(ir, pc * 2 + 1)
+            if op == 2 or op == 3:
+                if slot < 0 or slot >= locals:
+                    return False
+                frequency: i64 = slice_ir_get(counts, slot)
+                if frequency < 0 or frequency >= 262144:
+                    return False
+                slice_ir_set(counts, slot, frequency + 1)
+    for position in range(0, 8):
+        if position >= argc and position < locals:
+            best: i64 = position
+            for candidate in range(0, 128):
+                if candidate > position and candidate < locals:
+                    a: i64 = slice_ir_get(order, candidate)
+                    b: i64 = slice_ir_get(order, best)
+                    if a >= 0 and a < locals and b >= 0 and b < locals:
+                        if slice_ir_get(counts, a) > slice_ir_get(counts, b):
+                            best = candidate
+            saved: i64 = slice_ir_get(order, position)
+            slice_ir_set(order, position, slice_ir_get(order, best))
+            slice_ir_set(order, best, saved)
+    for position in range(0, locals):
+        original: i64 = slice_ir_get(order, position)
+        if original < 0 or original >= locals:
+            return False
+        slice_ir_set(mapping, original, position)
+    for pc in range(first, end):
+        if pc >= 0 and pc < 262144:
+            op: i64 = slice_ir_get(ir, pc * 2)
+            slot: i64 = slice_ir_get(ir, pc * 2 + 1)
+            if op == 2 or op == 3:
+                if slot < 0 or slot >= locals:
+                    return False
+                slice_ir_set(ir, pc * 2 + 1, slice_ir_get(mapping, slot))
+    return True
+
+def native_registers(ir: mut slice[i64], count: i64, locals: i64) -> bool:
+    if count < 1 or count > 262144 or locals < 0 or locals > 128 or len(ir) < 524288:
+        return False
+    counts: mut slice[i64] = alloc_i64(128)
+    order: mut slice[i64] = alloc_i64(128)
+    mapping: mut slice[i64] = alloc_i64(128)
+    first: i64 = -1
+    argc: i64 = 0
+    valid: bool = True
+    for pc in range(0, count):
+        if pc >= 0 and pc < 262144 and slice_ir_get(ir, pc * 2) == 21:
+            if first >= 0 and argc < 8:
+                valid = valid and native_register_region(ir, first, pc, argc, locals, counts, order, mapping)
+            first = pc + 1
+            argc = slice_ir_get(ir, pc * 2 + 1)
+    if first >= 0 and first < count and argc < 8:
+        valid = valid and native_register_region(ir, first, count, argc, locals, counts, order, mapping)
+    free_slice(mapping)
+    free_slice(order)
+    free_slice(counts)
+    return valid

@@ -1,0 +1,45 @@
+def choose(a: i64, b: i64, c: i64) -> i64:
+    first: i64 = a
+    second: i64 = b
+    third: i64 = c
+    fourth: i64 = 4
+    fifth: i64 = 5
+    sixth: i64 = 6
+    seventh: i64 = 7
+    eighth: i64 = 8
+    ninth: i64 = 9
+    tenth: i64 = 10
+    if first == fourth:
+        return tenth
+    if second == fifth:
+        return ninth
+    if third == sixth:
+        return eighth
+    if seventh == 7:
+        return first
+    return second
+
+def main() -> i64:
+    a: i64 = 4
+    b: i64 = 0
+    c: i64 = 0
+    result: i64 = choose(a, b, c)
+    if result != 10:
+        return 1
+    a = 0
+    b = 5
+    result = choose(a, b, c)
+    if result != 9:
+        return 2
+    b = 0
+    c = 6
+    result = choose(a, b, c)
+    if result != 8:
+        return 3
+    a = 11
+    b = 12
+    c = 13
+    result = choose(a, b, c)
+    if result != 11:
+        return 4
+    return 0

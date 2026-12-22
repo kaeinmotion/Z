@@ -15,6 +15,8 @@ compile() {
         return 1
     }
 }
+compile tests/native_registers.z "$work/registers"
+"$work/registers"
 for driver in validate_ir validate_capacity; do
     compile "tests/native_backend/drivers/$driver.z" "$work/$driver"
     "$work/$driver"
