@@ -2,7 +2,6 @@
 """Check that the standalone native driver rejects invalid programs."""
 
 import json
-import argparse
 from pathlib import Path
 import platform
 import subprocess
@@ -52,9 +51,6 @@ def main() -> i64:
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--reference", action="store_true")
-    args = parser.parse_args()
     target = {("Darwin", "arm64"): "arm64", ("Linux", "x86_64"): "x64"}.get(
         (platform.system(), platform.machine())
     )
@@ -66,15 +62,9 @@ def main():
         for name, source in CASES.items():
             path, assembly = work / f"{name}.z", work / f"{name}.s"
             path.write_text(source)
-            if args.reference:
-                reference = subprocess.run(
-                    [ROOT / "zbootstrap", path, "--verify-only", "--json"],
-                    capture_output=True, text=True,
-                )
-                if json.loads(reference.stdout)["status"] != "rejected":
-                    raise SystemExit(f"Reference unexpectedly accepted {name}")
             native = subprocess.run([driver, path, assembly], capture_output=True, text=True)
-            if native.returncode == 0 or assembly.exists() or "E_COMPOSED_" not in native.stdout:
+            expected = "E_PROOF_POSTCOND" if name == "postcondition" else "E_COMPOSED_"
+            if native.returncode == 0 or assembly.exists() or expected not in native.stdout:
                 raise SystemExit(f"Native driver unexpectedly accepted {name}")
     fixtures = sorted((ROOT / "tests").glob("fail_*.z"))
     if not fixtures:

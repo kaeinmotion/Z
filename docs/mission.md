@@ -62,8 +62,8 @@ assembly and z sources. The native compiler can compile itself, and
 linker and operating-system interfaces remain platform dependencies. See
 [native bootstrap](native-backend.md) for supported targets and limits.
 
-The legacy C compiler and C runtime remain in the repository for differential
-testing and recovery. The default native build uses a z coordinator and the
+The legacy C compiler and C runtime have been removed from the supported
+build and repository. C remains a benchmark baseline. The default native build uses a z coordinator and the
 default test suite runs without Python. Native language coverage and diagnostics
 still need work before they match the legacy implementation. Cross-platform
 runtime results are published in [the benchmark reports](../benchmarks/apps/README.md).

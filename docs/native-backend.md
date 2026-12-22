@@ -54,18 +54,11 @@ programs, rejection cases and installation. The acceptance suite is written
 in z. A shell wrapper handles process execution and compares output with
 checked-in `.z.out` fixtures. An absent output fixture means empty output.
 The default tests and hardening checks do not require Python. The optional
-`make native-reference-hardening-check` runs additional Python-generated
-proof cases. Set
-`Z_TEST_NATIVE_SOURCE_INSTALL=1` when running
-`sh tests/verify_native_install.sh` to exercise source fallback too.
+`make native-check` runs extended native-only checks with Python.
+The former C compiler and runtime are no longer part of the build.
 
-The native frontend currently limits source size to 1,000,000 bytes,
-instructions to 262,144, functions to 512 and locals to 128. Some language
+The frontend limits source size to 1,000,000 bytes, instructions to 262,144,
+functions to 516 including two runtime policies, and locals to 128. Some
 constructs remain unsupported, including general floating-point expressions.
-Native CLI rejections expose the verifier phase and flattened source location
-when available. A single literal postcondition on an unconditional, zero-argument
-function can report its concrete return-value counterexample. Other failures
-can still use a general diagnostic with a null counterexample. The optional
-`make native-check` compares against the legacy compiler and requires the
-legacy C seed toolchain. The legacy sources remain available for reference
-and recovery.
+Diagnostics can include a verifier phase and source location. Concrete
+counterexamples are available for a restricted constant postcondition case.

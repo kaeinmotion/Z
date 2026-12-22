@@ -9,8 +9,7 @@ class RunMetadataTests(unittest.TestCase):
         metadata = compare.run_metadata(7, "rustc")
 
         self.assertEqual(metadata["runs"], 7)
-        self.assertEqual(metadata["implementations"], ["z-selfhost", "C", "Rust"])
-        self.assertIn("z", compare.run_metadata(7, "rustc", include_seed=True)["implementations"])
+        self.assertEqual(metadata["implementations"], ["z-native", "C", "Rust"])
         self.assertEqual(set(metadata["platform"]), {"system", "release", "machine", "python"})
         self.assertEqual(set(metadata["tools"]), {"clang", "rustc", "z_revision"})
         self.assertIn("version", metadata["tools"]["clang"])
@@ -18,8 +17,7 @@ class RunMetadataTests(unittest.TestCase):
         self.assertEqual(metadata["commands"]["clang_flags"], list(compare.CLANG_FLAGS))
         self.assertEqual(metadata["commands"]["rust_flags"], list(compare.RUST_FLAGS))
         templates = metadata["commands"]["templates"]
-        self.assertEqual(templates["z_seed"][0], "./zc")
-        self.assertEqual(templates["z_selfhost"][0], "./zbootstrap")
+        self.assertEqual(templates["z_native"][1], "tools/z_native.sh")
         self.assertEqual(templates["C"][0], "clang")
         self.assertEqual(templates["Rust"][0], "rustc")
         self.assertIn("<source.c>", templates["C"])

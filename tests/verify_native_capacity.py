@@ -92,7 +92,7 @@ def main():
     )
     if target is None:
         parser.error("native capacity testing requires a supported platform")
-    for executable in (ROOT / "zbootstrap", ROOT / ".z-native" / f"driver-{target}"):
+    for executable in (ROOT / ".z-native" / f"driver-{target}",):
         if not os.access(executable, os.X_OK):
             parser.error(f"missing {executable}; run make native-tools first")
     cases = {
@@ -105,8 +105,9 @@ def main():
         "arity_31": wide_arity_source(31),
         "functions_256": function_count_source(256),
         "functions_512": function_count_source(512),
+        "functions_514": function_count_source(514),
     }
-    required = {"arity_29", "arity_31", "functions_65", "functions_256", "functions_512"}
+    required = {"arity_29", "arity_31", "functions_65", "functions_256", "functions_512", "functions_514"}
     results = {}
     failed = False
     with tempfile.TemporaryDirectory(prefix="z-native-capacity-") as directory:
@@ -114,40 +115,41 @@ def main():
         for name, source in cases.items():
             path = work / f"{name}.z"
             path.write_text(source, encoding="utf-8")
-            reference = work / f"{name}-reference"
             native = work / f"{name}-native"
             record = {"source_bytes": path.stat().st_size}
-            proof, _ = run(["./zbootstrap", path, "--verify-only", "--json"], args.timeout)
+            proof, _ = run(["sh", "tools/z_native.sh", path, "--verify-only", "--json"], args.timeout)
             record["proof"] = proof
             if proof["status"] != "ok":
-                failed = True
+                failed |= args.require_native or name in required or proof["status"] == "timeout"
                 results[name] = record
                 continue
-            build, _ = run(["./zbootstrap", path, work / f"{name}.c", reference], args.timeout)
-            record["reference_build"] = build
-            if build["status"] != "ok":
-                failed = True
-                results[name] = record
-                continue
-            ref_run, ref_result = run([reference], args.timeout)
-            record["reference_run"] = ref_run
             native_build, _ = run(["sh", "tools/native_compile.sh", path, native], args.timeout)
             record["native_build"] = native_build
             if native_build["status"] == "ok":
-                native_run, native_result = run([native], args.timeout)
+                native_run, output = run([native], args.timeout)
                 record["native_run"] = native_run
-                matches = (
-                    ref_result is not None and native_result is not None
-                    and ref_result.returncode == native_result.returncode
-                    and ref_result.stdout == native_result.stdout
-                    and ref_result.stderr == native_result.stderr
-                )
+                if name.startswith("source_"):
+                    expected = b"42\n"
+                elif name == "instructions_over_4096":
+                    expected = b"2240\n"
+                elif name.startswith("arity_"):
+                    arity = int(name.split("_")[1])
+                    expected = f"0\n{arity - 2}\n".encode()
+                else:
+                    count = int(name.split("_")[1])
+                    expected = f"0\n{count - 2}\n".encode()
+                matches = (output is not None and output.returncode == 0
+                           and output.stdout == expected and output.stderr == b"")
                 record["matches"] = matches
                 failed |= not matches
             else:
                 failed |= args.require_native or name in required or native_build["status"] == "timeout"
-            failed |= ref_run["status"] != "ok"
             results[name] = record
+        overflow = work / "functions_515.z"
+        overflow.write_text(function_count_source(515), encoding="utf-8")
+        rejected, _ = run(["sh", "tools/z_native.sh", overflow, "--verify-only", "--json"], args.timeout)
+        results["functions_515"] = rejected
+        failed |= rejected["status"] != "rejected"
     print(json.dumps(results, indent=2))
     return int(failed)
 

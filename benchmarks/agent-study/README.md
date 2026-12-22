@@ -32,7 +32,7 @@ The source files are unedited agent outputs. The per-task records are in
 independent verification results in `attempt-1/verification.json`.
 
 ```sh
-python3 -m benchmarks.verify_agent_study --seed
+python3 -m benchmarks.verify_agent_study
 python3 benchmarks/agent_results.py benchmarks/agent-study/attempt-1/attempts.jsonl
 ```
 

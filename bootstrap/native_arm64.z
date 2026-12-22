@@ -57,19 +57,17 @@ def arm64_constant(output: i64, value: i64) -> bool:
             if part < -65535:
                 return False
             part = 0 - part
-        if valid:
+        if valid and (i == 0 or part != 0):
             if i == 0:
                 valid = file_write_str(output, "    movz x9, #")
             else:
                 valid = file_write_str(output, "    movk x9, #")
-        if valid:
-            valid = arm64_decimal(output, part)
-        if valid and i > 0:
-            valid = file_write_str(output, ", lsl #")
             if valid:
-                valid = arm64_decimal(output, i * 16)
-        if valid:
-            valid = file_write_str(output, "\n")
+                valid = arm64_decimal(output, part)
+            if valid and i > 0:
+                valid = file_write_str(output, ", lsl #") and arm64_decimal(output, i * 16)
+            if valid:
+                valid = file_write_str(output, "\n")
         n = quotient
     if valid and value < 0:
         return file_write_str(output, "    neg x9, x9\n")
@@ -218,9 +216,16 @@ def arm64_instruction(output: i64, op: i64, arg: i64, pc: i64) -> bool:
         if valid:
             valid = file_write_str(output, "    str x9, [sp, #-16]!\n")
     elif valid and op == 2:
-        valid = arm64_local(output, arg) and file_write_str(output, "    ldr x9, [x11]\n    str x9, [sp, #-16]!\n")
+        if arg >= 0 and arg < 32:
+            valid = file_write_str(output, "    ldur x9, [x29, #-") and arm64_decimal(output, (arg + 1) * 8) and file_write_str(output, "]\n    str x9, [sp, #-16]!\n")
+        else:
+            valid = arm64_local(output, arg) and file_write_str(output, "    ldr x9, [x11]\n    str x9, [sp, #-16]!\n")
     elif valid and op == 3:
-        valid = file_write_str(output, "    ldr x9, [sp], #16\n") and arm64_local(output, arg) and file_write_str(output, "    str x9, [x11]\n")
+        valid = file_write_str(output, "    ldr x9, [sp], #16\n")
+        if valid and arg >= 0 and arg < 32:
+            valid = file_write_str(output, "    stur x9, [x29, #-") and arm64_decimal(output, (arg + 1) * 8) and file_write_str(output, "]\n")
+        elif valid:
+            valid = arm64_local(output, arg) and file_write_str(output, "    str x9, [x11]\n")
     elif valid and op >= 4 and op <= 14:
         valid = file_write_str(output, "    ldr x10, [sp], #16\n    ldr x9, [sp], #16\n")
         if valid and op == 4:

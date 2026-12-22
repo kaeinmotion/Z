@@ -1,15 +1,10 @@
 #!/usr/bin/env python3
 """Build equivalent applications and check every run against independent oracles."""
-import argparse
-import json
 import platform
 from pathlib import Path
-import random
 import shutil
-import statistics
 import subprocess
 import sys
-import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -80,101 +75,23 @@ def repository_revision():
         return {"revision": None, "dirty": None}
 
 
-def run_metadata(runs, rustc, include_seed=False):
+def run_metadata(runs, rustc):
     clang = shutil.which("clang") or "clang"
     return {
-        "platform": {
-            "system": platform.system(),
-            "release": platform.release(),
-            "machine": platform.machine(),
-            "python": sys.version.split()[0],
-        },
-        "tools": {
-            "clang": {"path": clang, "version": first_version_line(clang)},
-            "rustc": {"path": rustc, "version": first_version_line(rustc)},
-            "z_revision": repository_revision(),
-        },
-        "commands": {
-            "templates": {
-                "z_seed": ["./zc", "<source.z>", "--emit-c", "<generated.c>", "--json"],
-                "z_selfhost": ["./zbootstrap", "<source.z>", "<generated.c>"],
-                "z_native_compile": ["clang", *CLANG_FLAGS, "<generated.c>", "-o", "<binary>"],
-                "C": ["clang", *CLANG_FLAGS, "<source.c>", "-o", "<binary>"],
-                "Rust": [rustc, *RUST_FLAGS, "<source.rs>", "-o", "<binary>"],
-            },
-            "clang_flags": list(CLANG_FLAGS),
-            "rust_flags": list(RUST_FLAGS),
-            "timing": "one correctness run, then the requested timed runs per implementation; timed order is seeded and shuffled",
-        },
-        "runs": runs,
-        "implementations": ["z-selfhost", "C", "Rust"] + (["z"] if include_seed else []),
+        "platform": {"system": platform.system(), "release": platform.release(),
+                     "machine": platform.machine(), "python": sys.version.split()[0]},
+        "tools": {"clang": {"path": clang, "version": first_version_line(clang)},
+                  "rustc": {"path": rustc, "version": first_version_line(rustc)},
+                  "z_revision": repository_revision()},
+        "commands": {"templates": {
+            "z_native": ["sh", "tools/z_native.sh", "<source.z>", "-o", "<binary>", "--json"],
+            "C": ["clang", *CLANG_FLAGS, "<source.c>", "-o", "<binary>"],
+            "Rust": [rustc, *RUST_FLAGS, "<source.rs>", "-o", "<binary>"]},
+            "clang_flags": list(CLANG_FLAGS), "rust_flags": list(RUST_FLAGS)},
+        "runs": runs, "implementations": ["z-native", "C", "Rust"],
     }
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--runs", type=int, default=7)
-    parser.add_argument("--output", type=Path)
-    parser.add_argument("--include-seed", action="store_true", help="also benchmark the C seed compiler")
-    args = parser.parse_args()
-    if args.runs < 1:
-        parser.error("--runs must be positive")
-    rustc = shutil.which("rustc") or str(Path.home() / ".cargo/bin/rustc")
-    if not (ROOT / "zbootstrap").exists() or (args.include_seed and not (ROOT / "zc").exists()):
-        raise SystemExit("Build zbootstrap first. Use make zc for the optional seed comparison.")
-    clang = ["clang", *CLANG_FLAGS]
-    results = {}
-    rng = random.Random(42)
-    with tempfile.TemporaryDirectory(prefix="z-app-comparison-") as directory:
-        work = Path(directory)
-        for name in NAMES:
-            expected = reference(name)
-            binaries = {}
-            build_times = {}
-            languages = ["z-selfhost", "C", "Rust"] + (["z"] if args.include_seed else [])
-            for language in languages:
-                binary = work / f"{name}-{language}"
-                start = time.perf_counter()
-                if language in ("z", "z-selfhost"):
-                    generated = work / f"{name}-{language}.c"
-                    if language == "z":
-                        report, _ = run(["./zc", APPS / f"{name}.z", "--emit-c", generated, "--json"])
-                        if json.loads(report)["status"] != "proven":
-                            raise RuntimeError(f"{name}: seed proof failed")
-                    else:
-                        run(["./zbootstrap", APPS / f"{name}.z", generated])
-                    run([*clang, generated, "-o", binary])
-                elif language == "C":
-                    run([*clang, APPS / f"{name}.c", "-o", binary])
-                else:
-                    run([rustc, *RUST_FLAGS, APPS / f"{name}.rs", "-o", binary])
-                build_times[language] = time.perf_counter() - start
-                binaries[language] = binary
-                output, _ = run([binary])
-                if output != expected:
-                    raise RuntimeError(f"{name} {language}: output differs from oracle")
-            samples = {language: [] for language in binaries}
-            for _ in range(args.runs):
-                order = list(binaries)
-                rng.shuffle(order)
-                for language in order:
-                    output, elapsed = run([binaries[language]])
-                    if output != expected:
-                        raise RuntimeError(f"{name} {language}: inconsistent output")
-                    samples[language].append(elapsed)
-            results[name] = {
-                "correct": True,
-                "output_lines": len(expected.splitlines()),
-                "build_seconds": build_times,
-                "median_run_seconds": {k: statistics.median(v) for k, v in samples.items()},
-                "samples_seconds": samples,
-            }
-    report = {"metadata": run_metadata(args.runs, rustc, args.include_seed), "applications": results}
-    encoded = json.dumps(report, indent=2)
-    if args.output:
-        args.output.write_text(encoded + "\n")
-    print(encoded)
-
-
 if __name__ == "__main__":
+    from compare_native import main
     main()

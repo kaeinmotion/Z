@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Compare deterministic scalar programs against the C-emitting Z backend."""
+"""Compare deterministic native programs against a Python arithmetic oracle."""
 
 import argparse
+import operator
 import platform
 import random
 import subprocess
@@ -32,8 +33,11 @@ def programs(seed, count):
         divisor = rng.randint(1, 9)
         op = rng.choice(("+", "-", "*"))
         comparison = rng.choice(("<", "<=", ">", ">=", "==", "!="))
+        compare = {"<": operator.lt, "<=": operator.le, ">": operator.gt,
+                   ">=": operator.ge, "==": operator.eq, "!=": operator.ne}[comparison]
+        arithmetic = {"+": operator.add, "-": operator.sub, "*": operator.mul}[op]
         if index % 3 == 1:
-            yield f"""def choose(a: i64, b: i64) -> i64:
+            source = f"""def choose(a: i64, b: i64) -> i64:
     if a {comparison} b:
         return a
     else:
@@ -48,9 +52,11 @@ def main() -> i64:
         print(i)
     return 0
 """
+            chosen = a if compare(a, b) else b
+            yield source, [chosen, *range(c, c + divisor)]
             continue
         if index % 3 == 2:
-            yield f"""def main() -> i64:
+            source = f"""def main() -> i64:
     x: i64 = {a}
     y: i64 = {b}
     z: i64 = {c}
@@ -61,8 +67,9 @@ def main() -> i64:
     print(x + y * z)
     return 0
 """
+            yield source, [arithmetic(a, b + c), -a + b * c, a - b - c, a + b * c]
             continue
-        yield f"""def main() -> i64:
+        source = f"""def main() -> i64:
     x: i64 = {a}
     y: i64 = {b}
     z: i64 = {c}
@@ -79,6 +86,11 @@ def main() -> i64:
     return 0
 """
 
+        value = arithmetic(a, b) + c
+        quotient = (abs(value) // divisor) * (-1 if value < 0 else 1)
+        remainder = value - quotient * divisor
+        yield source, [value, quotient, remainder, -value if compare(value, c) else value]
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -90,24 +102,22 @@ def main():
     )
     if not target:
         raise SystemExit("Native backend is unsupported on this platform")
-    compiler = ROOT / "zbootstrap"
     with tempfile.TemporaryDirectory(prefix="z-native-fuzz-") as directory:
         work = Path(directory)
         driver = ROOT / ".z-native" / f"driver-{target}"
         if not driver.is_file():
             raise SystemExit("Run make native-tools first")
         source, assembly, native = (work / name for name in ("input.z", "program.s", "native"))
-        ref_c, reference = work / "reference.c", work / "reference"
-        for index, program in enumerate(programs(args.seed, args.count)):
+        for index, (program, values) in enumerate(programs(args.seed, args.count)):
             source.write_text(program)
             try:
-                checked([compiler, source, "--verify-only", "--json"])
-                checked([compiler, source, ref_c, reference])
+                checked(["sh", ROOT / "tools/z_native.sh", source, "--verify-only", "--json"])
                 checked([driver, source, assembly])
                 checked(["sh", ROOT / "tools/link_native.sh", assembly, native])
-                expected, actual = run([reference]), run([native])
-                if (expected.returncode, expected.stdout) != (actual.returncode, actual.stdout):
-                    raise RuntimeError(f"reference {expected.returncode} {expected.stdout!r}, native {actual.returncode} {actual.stdout!r}")
+                actual = run([native])
+                expected = "".join(f"{value}\n" for value in values).encode()
+                if actual.returncode != 0 or actual.stdout != expected or actual.stderr:
+                    raise RuntimeError(f"expected {expected!r}, native {actual.returncode} {actual.stdout!r} {actual.stderr!r}")
             except RuntimeError as error:
                 raise SystemExit(f"Case {index}, seed {args.seed}: {error}\n{program}") from error
     print(f"Matched {args.count} native programs (seed {args.seed}, {target})")

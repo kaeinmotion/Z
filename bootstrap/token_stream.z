@@ -1,4 +1,4 @@
-# Token IDs mirror TokenKind in src/lexer.h. This table is the first stage of
+# Token IDs are shared by the lexer and parser. This table is the first stage of
 # the Z token-stream port; bootstrap/lexer.z remains the byte-oriented scanner.
 @pure
 def token_stream_match3(source: slice[i64], count: i64, start: i64, end: i64, a: i64, b: i64, c: i64) -> bool:

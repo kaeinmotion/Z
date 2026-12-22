@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 """Check all implementations on smaller and boundary-sized workloads."""
-import argparse
-import json
 import math
 from pathlib import Path
 import re
@@ -61,9 +59,6 @@ def scenario(name, value):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--include-seed", action="store_true")
-    args = parser.parse_args()
     rustc = shutil.which("rustc") or str(Path.home() / ".cargo/bin/rustc")
     cases = {"prime_count": (2, 10000), "histogram": (1, 12345),
              "grid_path": ((1, 1), (37, 3))}
@@ -77,19 +72,11 @@ def main():
                     source = (APPS / f"{name}.{extension}").read_text()
                     source = pattern.sub(lambda m: replacements[m.group()], source)
                     (work / f"input.{extension}").write_text(source)
-                compilers = ["z-selfhost", "C", "Rust"] + (["z"] if args.include_seed else [])
+                compilers = ["z-native", "C", "Rust"]
                 for compiler in compilers:
                     binary = work / "program"
-                    generated = work / "generated.c"
-                    if compiler in ("z", "z-selfhost"):
-                        if compiler == "z":
-                            report, _ = run(["./zc", work / "input.z", "--emit-c", generated, "--json"])
-                            if json.loads(report)["status"] != "proven":
-                                raise RuntimeError("Seed proof failed")
-                        else:
-                            run(["./zbootstrap", work / "input.z", generated])
-                        run(["clang", "-std=c11", "-D_DEFAULT_SOURCE", "-O2", "-Iruntime",
-                             "-Wno-parentheses-equality", generated, "-o", binary])
+                    if compiler == "z-native":
+                        run(["sh", ROOT / "tools/z_native.sh", work / "input.z", "-o", binary, "--json"])
                     elif compiler == "C":
                         run(["clang", "-std=c11", "-O2", work / "input.c", "-o", binary])
                     else:

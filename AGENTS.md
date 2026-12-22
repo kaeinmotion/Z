@@ -62,17 +62,16 @@ Fix the reported obligation and re-run until `"status": "proven"`.
 ## Build & Verify Commands
 
 ```bash
-make              # Rebuild Z tools using a previous zbootstrap
-make zc           # Build the C seed for compatibility checks
-make z-test       # Run Z compiler acceptance and execution checks
-make test         # Run all positive & negative proof tests
-make verify-san   # Differential ASan/UBSan + determinism + SMT-LIB2 export check
-make bench        # Run z vs C vs Rust benchmarks
+make                         # Bootstrap native z tools
+make test hardening-check    # Run native acceptance and rejection checks
+make native-selfhost-check   # Compare successive compiler stages
+make native-check            # Run extended checks, requires Python
+make bench                   # Compare z, C and Rust
 ```
 
 ## Bootstrap lessons
 
-- Check generated C with clang and execute it. Proving the z implementation
+- Assemble and execute generated native code. Proving the z implementation
   alone does not validate its emitted code.
 - Keep module inputs protected from output truncation, including imported files
   and alternate paths to the same file.
@@ -96,9 +95,7 @@ make bench        # Run z vs C vs Rust benchmarks
 - Regenerate `bootstrap/selfhost.z` with `make export-selfhost` after changing
   the modular compiler. `make selfhost-check` verifies byte-for-byte exporter
   parity before checking successive compiler stages.
-- Check `make rebuild-check Z_STAGE0=/path/to/previous/zbootstrap` after
-  exporter or import changes. The exporter must compile with the previous
-  Z compiler and run without the checked-in standalone source.
+- Run `make native-selfhost-check` after exporter or import changes.
 - Size lexer parity buffers for the full generated self-host source; its size
   can grow beyond the original 200 KB fixture allocation.
 - Exercise both prebuilt and source-fallback installs. The prebuilt path must
@@ -115,7 +112,7 @@ make bench        # Run z vs C vs Rust benchmarks
   tests must protect input files from output aliases.
 - Check both generated C and native output paths against every loaded module.
   Run the same CLI tests with the modular, stage 3 and clean rebuilt compilers.
-- Use `make Z_STAGE0=/path/to/zbootstrap` for a rebuild from modular sources.
-  Keep the previous compiler capable of reading all changed Z source.
+- Rebuild modular sources with `make native-tools`. Keep the previous native
+  compiler capable of reading all changed z source.
 - Include Z runtime modules in exporter dependencies and clean rebuilds.
   Test path resolution at the 4095-byte limit and reject embedded NUL bytes.
