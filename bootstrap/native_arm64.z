@@ -523,24 +523,29 @@ def arm64_slice_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> boo
         return False
     return arm64_store_slot(output, slot)
 
-# Fuse a checked slice store whose value is a simple binary expression.
-def arm64_slice_store_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+# Fuse a checked slice store whose value is a simple or binary expression.
+def arm64_slice_store_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64, binary: bool) -> bool:
     if pc < 0 or pc >= 262136 or count > len(ir) // 2 or count > len(targets):
         return False
-    if pc + 6 >= count:
+    end: i64 = 4
+    if binary:
+        end = 6
+    if pc + end >= count:
         return False
-    if arm64_get(ir, pc * 2 + 10) != 33 or arm64_get(ir, pc * 2 + 12) != 3:
+    if arm64_get(ir, (pc + end - 1) * 2) != 33 or arm64_get(ir, (pc + end) * 2) != 3:
         return False
     for i in range(1, 7):
-        if arm64_get(targets, pc + i) != 0:
+        if i <= end and arm64_get(targets, pc + i) != 0:
             return False
     for i in range(0, 4):
-        if not arm64_fast_operand(arm64_get(ir, (pc + i) * 2), arm64_get(ir, (pc + i) * 2 + 1)):
+        if (i < end - 2 or not binary and i == 2) and not arm64_fast_operand(arm64_get(ir, (pc + i) * 2), arm64_get(ir, (pc + i) * 2 + 1)):
             return False
-    op: i64 = arm64_get(ir, pc * 2 + 8)
-    return op >= 4 and op <= 6
+    if binary:
+        op: i64 = arm64_get(ir, pc * 2 + 8)
+        return op >= 4 and op <= 6
+    return True
 
-def arm64_slice_store_emit(output: i64, ir: slice[i64], pc: i64) -> bool:
+def arm64_slice_store_emit(output: i64, ir: slice[i64], pc: i64, binary: bool) -> bool:
     if pc < 0 or pc >= 262136:
         return False
     if not arm64_operand(output, arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1), False):
@@ -549,11 +554,19 @@ def arm64_slice_store_emit(output: i64, ir: slice[i64], pc: i64) -> bool:
         return False
     if not arm64_operand(output, arm64_get(ir, pc * 2 + 2), arm64_get(ir, pc * 2 + 3), False):
         return False
-    if not file_write_str(output, "    mov x13, x9\n") or not arm64_pair_part(output, ir, pc + 2):
+    if not file_write_str(output, "    mov x13, x9\n"):
+        return False
+    if binary:
+        if not arm64_pair_part(output, ir, pc + 2):
+            return False
+    elif not arm64_operand(output, arm64_get(ir, pc * 2 + 4), arm64_get(ir, pc * 2 + 5), False):
         return False
     if not file_write_str(output, "    cbz x12, Lz_mem_abort\n    ldr x11, [x12]\n    cmp x13, x11\n    b.hs Lz_mem_abort\n    add x12, x12, #8\n    str x9, [x12, x13, lsl #3]\n    mov x9, #0\n"):
         return False
-    return arm64_store_slot(output, arm64_get(ir, pc * 2 + 13))
+    slot_offset: i64 = 9
+    if binary:
+        slot_offset = 13
+    return arm64_store_slot(output, arm64_get(ir, pc * 2 + slot_offset))
 
 # Update a local directly when no branch enters the middle of the sequence.
 def arm64_update_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
@@ -705,9 +718,12 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, poli
                 elif arm64_update_match(ir, targets, count, i):
                     valid = arm64_update_emit(output, ir, i)
                     skip = i + 4
-                elif arm64_slice_store_match(ir, targets, count, i):
-                    valid = arm64_slice_store_emit(output, ir, i)
+                elif arm64_slice_store_match(ir, targets, count, i, True):
+                    valid = arm64_slice_store_emit(output, ir, i, True)
                     skip = i + 7
+                elif arm64_slice_store_match(ir, targets, count, i, False):
+                    valid = arm64_slice_store_emit(output, ir, i, False)
+                    skip = i + 5
                 elif arm64_pair_match(ir, targets, count, i):
                     consume_pair: bool = arm64_pair_consume(ir, targets, count, i)
                     valid = arm64_pair_emit(output, ir, i, consume_pair)
