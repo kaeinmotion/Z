@@ -58,6 +58,8 @@ if ! "$home/driver-$arch" "$input" "$work/program.s" "$protected" > "$work/diagn
         code=E_NATIVE_COMPILE
         line=0
         column=0
+        phase=0
+        native_line=0
         {
             IFS= read -r first || :
             case "$first" in
@@ -69,14 +71,36 @@ if ! "$home/driver-$arch" "$input" "$work/program.s" "$protected" > "$work/diagn
                     case "$column" in ''|*[!0-9]*) column=0 ;; esac
                     ;;
             esac
+            while IFS= read -r entry; do
+                case "$entry" in
+                    'native compiler: phase')
+                        IFS= read -r phase || :
+                        case "$phase" in ''|*[!0-9]*) phase=0 ;; esac
+                        ;;
+                    'native compiler: source line (0 if unavailable)')
+                        IFS= read -r native_line || :
+                        case "$native_line" in ''|*[!0-9]*) native_line=0 ;; esac
+                        ;;
+                esac
+            done
         } < "$work/diagnostic"
+        case "$phase" in
+            2) code=E_NATIVE_SCAN; line=$native_line; column=0 ;;
+            3) code=E_NATIVE_LOWER; line=$native_line; column=0 ;;
+            4) code=E_NATIVE_CALL; line=$native_line; column=0 ;;
+            5) code=E_NATIVE_IR; line=$native_line; column=0 ;;
+        esac
         case "$code" in
             E_COMPOSED_FUNCTION) hint='Check the function types, contracts, loop invariants and supported expressions.' ;;
             E_COMPOSED_DECLARATION) hint='Check declaration syntax and explicit type annotations.' ;;
             E_COMPOSED_SOURCE) hint='Check source syntax and imports.' ;;
+            E_NATIVE_SCAN) hint='Check statement structure and native source limits.' ;;
+            E_NATIVE_LOWER) hint='Check the indicated statement for unsupported native syntax.' ;;
+            E_NATIVE_CALL) hint='Check function calls and native function limits.' ;;
+            E_NATIVE_IR) hint='Native code validation failed. Reduce the program to isolate the unsupported construct.' ;;
             *) hint='Check that the input and output paths are accessible and the source is supported.' ;;
         esac
-        printf '{"status":"rejected","diagnostics":[{"code":"%s","line":%s,"col":%s,"message":"Verification failed or source is unsupported","hint":"%s","counterexample":null}]}\n' "$code" "$line" "$column" "$hint"
+        printf '{"status":"rejected","diagnostics":[{"code":"%s","phase":%s,"line":%s,"col":%s,"message":"Verification failed or source is unsupported","hint":"%s","counterexample":null}]}\n' "$code" "$phase" "$line" "$column" "$hint"
     else
         cat "$work/diagnostic" >&2
     fi

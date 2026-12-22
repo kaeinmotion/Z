@@ -72,5 +72,5 @@ The native compiler now includes scalar and slice instruction fusion and
 relational bounds for differences of affine values. Regression tests cover
 both a newly accepted loop and an invalid invariant. The published native
 benchmarks still show a performance gap to Rust. Independent agent trials
-include correctness and proof outcomes, with missing authoring times and costs
-explicitly recorded.
+include correctness and proof outcomes. The fourth trial records elapsed
+authoring time, with unavailable costs explicitly recorded.
