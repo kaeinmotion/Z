@@ -409,9 +409,7 @@ def arm64_pair_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool
         return file_write_str(output, "    stur x9, [x29, #-") and arm64_decimal(output, (slot + 1) * 8) and file_write_str(output, "]\n")
     return arm64_local(output, slot) and file_write_str(output, "    str x9, [x11]\n")
 
-def arm64_fast_branch(output: i64, op: i64, target: i64) -> bool:
-    if not file_write_str(output, "    cmp x9, x10\n"):
-        return False
+def arm64_branch_condition(output: i64, op: i64, target: i64) -> bool:
     valid: bool = False
     if op == 9:
         valid = file_write_str(output, "    b.ge ")
@@ -426,6 +424,23 @@ def arm64_fast_branch(output: i64, op: i64, target: i64) -> bool:
     elif op == 14:
         valid = file_write_str(output, "    b.eq ")
     return valid and arm64_label(output, target) and file_write_str(output, "\n")
+
+def arm64_fast_branch(output: i64, op: i64, target: i64) -> bool:
+    return file_write_str(output, "    cmp x9, x10\n") and arm64_branch_condition(output, op, target)
+
+# Compare a small constant directly when the branch consumes the result.
+def arm64_compare_branch(output: i64, ir: slice[i64], pc: i64, target: i64) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    if not arm64_operand(output, arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1), False):
+        return False
+    op: i64 = arm64_get(ir, pc * 2 + 4)
+    rhs: i64 = arm64_get(ir, pc * 2 + 3)
+    if arm64_get(ir, pc * 2 + 2) == 1 and rhs >= 0 and rhs <= 4095:
+        return file_write_str(output, "    cmp x9, #") and arm64_decimal(output, rhs) and file_write_str(output, "\n") and arm64_branch_condition(output, op, target)
+    if not arm64_operand(output, arm64_get(ir, pc * 2 + 2), rhs, True):
+        return False
+    return arm64_fast_branch(output, op, target)
 
 @pure
 def arm64_power_two(value: i64) -> bool:
@@ -442,13 +457,13 @@ def arm64_fast_result(output: i64, op: i64, rhs_op: i64, rhs: i64) -> bool:
 def arm64_fast_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool:
     if pc < 0 or pc >= 262140:
         return False
+    op: i64 = arm64_get(ir, pc * 2 + 4)
+    if consume and op >= 9 and op <= 14 and arm64_get(ir, pc * 2 + 6) == 17:
+        return arm64_compare_branch(output, ir, pc, arm64_get(ir, pc * 2 + 7))
     if not arm64_operand(output, arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1), False):
         return False
     if not arm64_operand(output, arm64_get(ir, pc * 2 + 2), arm64_get(ir, pc * 2 + 3), True):
         return False
-    op: i64 = arm64_get(ir, pc * 2 + 4)
-    if consume and arm64_get(ir, pc * 2 + 6) == 17:
-        return arm64_fast_branch(output, op, arm64_get(ir, pc * 2 + 7))
     if not arm64_fast_result(output, op, arm64_get(ir, pc * 2 + 2), arm64_get(ir, pc * 2 + 3)):
         return False
     if not consume:
@@ -584,11 +599,7 @@ def arm64_short_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) 
 def arm64_short_emit(output: i64, ir: slice[i64], pc: i64, direct: bool) -> bool:
     if pc < 0 or pc >= 262137:
         return False
-    if not arm64_operand(output, arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1), False):
-        return False
-    if not arm64_operand(output, arm64_get(ir, pc * 2 + 2), arm64_get(ir, pc * 2 + 3), True):
-        return False
-    if not arm64_fast_branch(output, arm64_get(ir, pc * 2 + 4), arm64_get(ir, pc * 2 + 11)):
+    if not arm64_compare_branch(output, ir, pc, arm64_get(ir, pc * 2 + 11)):
         return False
     if direct:
         return True

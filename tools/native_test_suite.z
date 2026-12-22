@@ -70,6 +70,8 @@ def native_group_3() -> bool:
         return False
     if not native_case("tests/native_stdlib.z"):
         return False
+    if not native_case("tests/native_sequence.z"):
+        return False
     if not native_case("runtime/checks.z"):
         return False
     return True

@@ -55,81 +55,12 @@ else
 fi
 if ! "$home/driver-$arch" "$input" "$work/program.s" "$protected" > "$work/diagnostic" 2>&1; then
     if [ "$json" -eq 1 ]; then
-        code=E_NATIVE_COMPILE
-        line=0
-        column=0
-        phase=0
-        native_line=0
-        witness=
-        {
-            IFS= read -r first || :
-            case "$first" in
-                E_PROOF_POSTCOND)
-                    code=$first
-                    IFS= read -r line || :
-                    IFS= read -r column || :
-                    IFS= read -r witness || :
-                    case "$line" in ''|*[!0-9]*) line=0 ;; esac
-                    case "$column" in ''|*[!0-9]*) column=0 ;; esac
-                    case "$witness" in
-                        -*) magnitude=${witness#-} ;;
-                        *) magnitude=$witness ;;
-                    esac
-                    case "$magnitude" in ''|*[!0-9]*|0[0-9]*) witness= ;; esac
-                    ;;
-                E_COMPOSED_FUNCTION|E_COMPOSED_DECLARATION|E_COMPOSED_SOURCE|E_LEX_TAB|E_LEX_INDENT|E_LEX_LIMIT|E_LEX_STRING|E_LEX_NUMBER|E_LEX_DELIMITER|E_LEX_TOKEN)
-                    code=$first
-                    IFS= read -r line || :
-                    IFS= read -r column || :
-                    case "$line" in ''|*[!0-9]*) line=0 ;; esac
-                    case "$column" in ''|*[!0-9]*) column=0 ;; esac
-                    ;;
-            esac
-            while IFS= read -r entry; do
-                case "$entry" in
-                    'native compiler: phase')
-                        IFS= read -r phase || :
-                        case "$phase" in ''|*[!0-9]*) phase=0 ;; esac
-                        ;;
-                    'native compiler: source line (0 if unavailable)')
-                        IFS= read -r native_line || :
-                        case "$native_line" in ''|*[!0-9]*) native_line=0 ;; esac
-                        ;;
-                esac
-            done
-        } < "$work/diagnostic"
-        case "$phase" in
-            2) code=E_NATIVE_SCAN; line=$native_line; column=0 ;;
-            3) code=E_NATIVE_LOWER; line=$native_line; column=0 ;;
-            4) code=E_NATIVE_CALL; line=$native_line; column=0 ;;
-            5) code=E_NATIVE_IR; line=$native_line; column=0 ;;
-        esac
-        case "$code" in
-            E_PROOF_POSTCOND)
-                if [ -n "$witness" ]; then
-                    printf '{"status":"rejected","diagnostics":[{"code":"E_PROOF_POSTCOND","phase":%s,"line":%s,"col":%s,"message":"Constant return violates postcondition","hint":"Correct the return value or postcondition.","counterexample":{"result":%s}}]}\n' "$phase" "$line" "$column" "$witness"
-                    exit 1
-                fi
-                code=E_COMPOSED_FUNCTION
-                hint='Check the function types, contracts, loop invariants and supported expressions.'
-                ;;
-            E_COMPOSED_FUNCTION) hint='Check the function types, contracts, loop invariants and supported expressions.' ;;
-            E_COMPOSED_DECLARATION) hint='Check declaration syntax and explicit type annotations.' ;;
-            E_COMPOSED_SOURCE) hint='Check source syntax and imports.' ;;
-            E_LEX_TAB) hint='Replace indentation tabs with spaces.' ;;
-            E_LEX_INDENT) hint='Align indentation with an enclosing block and check nesting depth.' ;;
-            E_LEX_LIMIT) hint='Reduce expression size or nesting depth.' ;;
-            E_LEX_STRING) hint='Check the string literal and its escape sequences.' ;;
-            E_LEX_NUMBER) hint='Use a valid numeric literal within the supported range.' ;;
-            E_LEX_DELIMITER) hint='Match each opening delimiter with its closing delimiter.' ;;
-            E_LEX_TOKEN) hint='Replace the unexpected character with a valid token.' ;;
-            E_NATIVE_SCAN) hint='Check statement structure and native source limits.' ;;
-            E_NATIVE_LOWER) hint='Check the indicated statement for unsupported native syntax.' ;;
-            E_NATIVE_CALL) hint='Check function calls and native function limits.' ;;
-            E_NATIVE_IR) hint='Native code validation failed. Reduce the program to isolate the unsupported construct.' ;;
-            *) hint='Check that the input and output paths are accessible and the source is supported.' ;;
-        esac
-        printf '{"status":"rejected","diagnostics":[{"code":"%s","phase":%s,"line":%s,"col":%s,"message":"Verification failed or source is unsupported","hint":"%s","counterexample":null}]}\n' "$code" "$phase" "$line" "$column" "$hint"
+        if ! "$home/zdiagnostic" "$work/diagnostic" > "$work/report"; then
+            echo "z: could not format compiler diagnostics" >&2
+            exit 1
+        fi
+        tr -d '\n' < "$work/report"
+        printf '\n'
     else
         cat "$work/diagnostic" >&2
     fi

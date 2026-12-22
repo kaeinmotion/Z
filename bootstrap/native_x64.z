@@ -220,9 +220,7 @@ def native_x64_fast_consume(ir: slice[i64], targets: slice[i64], count: i64, pc:
     op: i64 = native_x64_word(ir, pc * 2 + 6)
     return op == 3 or (op == 17 and native_x64_word(ir, pc * 2 + 4) >= 9 and native_x64_word(ir, pc * 2 + 4) <= 14)
 
-def native_x64_fast_branch(output: i64, op: i64, target: i64) -> bool:
-    if not file_write_str(output, " cmpq %rcx,%rax\n"):
-        return False
+def native_x64_branch_condition(output: i64, op: i64, target: i64) -> bool:
     valid: bool = False
     if op == 9:
         valid = file_write_str(output, " jge ")
@@ -237,6 +235,22 @@ def native_x64_fast_branch(output: i64, op: i64, target: i64) -> bool:
     elif op == 14:
         valid = file_write_str(output, " je ")
     return valid and native_x64_label(output, target) and file_write_str(output, "\n")
+
+def native_x64_fast_branch(output: i64, op: i64, target: i64) -> bool:
+    return file_write_str(output, " cmpq %rcx,%rax\n") and native_x64_branch_condition(output, op, target)
+
+def native_x64_compare_branch(output: i64, ir: slice[i64], pc: i64, target: i64) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    if not native_x64_operand(output, native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1), False):
+        return False
+    op: i64 = native_x64_word(ir, pc * 2 + 4)
+    rhs: i64 = native_x64_word(ir, pc * 2 + 3)
+    if native_x64_word(ir, pc * 2 + 2) == 1 and rhs >= 0 and rhs <= 65535:
+        return file_write_str(output, " cmpq $") and native_x64_number(output, rhs) and file_write_str(output, ",%rax\n") and native_x64_branch_condition(output, op, target)
+    if not native_x64_operand(output, native_x64_word(ir, pc * 2 + 2), rhs, True):
+        return False
+    return native_x64_fast_branch(output, op, target)
 
 def native_x64_fast_binary(output: i64, op: i64) -> bool:
     if op == 4:
@@ -337,9 +351,11 @@ def native_x64_remainder_reciprocal(output: i64, divisor: i64) -> bool:
 def native_x64_fast_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool:
     if pc < 0 or pc >= 262140:
         return False
+    op: i64 = native_x64_word(ir, pc * 2 + 4)
+    if consume and op >= 9 and op <= 14 and native_x64_word(ir, pc * 2 + 6) == 17:
+        return native_x64_compare_branch(output, ir, pc, native_x64_word(ir, pc * 2 + 7))
     if not native_x64_operand(output, native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1), False):
         return False
-    op: i64 = native_x64_word(ir, pc * 2 + 4)
     divisor: i64 = native_x64_word(ir, pc * 2 + 3)
     if op == 8 and native_x64_word(ir, pc * 2 + 2) == 1 and native_x64_power_two(divisor):
         if not native_x64_remainder_power_two(output, divisor):
@@ -376,8 +392,6 @@ def native_x64_fast_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) ->
         return file_write_str(output, " pushq %rax\n")
     if not native_x64_operand(output, native_x64_word(ir, pc * 2 + 2), native_x64_word(ir, pc * 2 + 3), True):
         return False
-    if consume and native_x64_word(ir, pc * 2 + 6) == 17:
-        return native_x64_fast_branch(output, op, native_x64_word(ir, pc * 2 + 7))
     if op == 32:
         if not file_write_str(output, " testq %rax,%rax\n jz .Lz_mem_abort\n cmpq (%rax),%rcx\n jae .Lz_mem_abort\n movq 8(%rax,%rcx,8),%rax\n"):
             return False
@@ -449,11 +463,7 @@ def native_x64_short_match(ir: slice[i64], targets: slice[i64], count: i64, pc: 
 def native_x64_short_emit(output: i64, ir: slice[i64], pc: i64, direct: bool) -> bool:
     if pc < 0 or pc >= 262137:
         return False
-    if not native_x64_operand(output, native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1), False):
-        return False
-    if not native_x64_operand(output, native_x64_word(ir, pc * 2 + 2), native_x64_word(ir, pc * 2 + 3), True):
-        return False
-    if not native_x64_fast_branch(output, native_x64_word(ir, pc * 2 + 4), native_x64_word(ir, pc * 2 + 11)):
+    if not native_x64_compare_branch(output, ir, pc, native_x64_word(ir, pc * 2 + 11)):
         return False
     if direct:
         return True

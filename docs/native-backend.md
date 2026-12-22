@@ -29,6 +29,13 @@ The initial shell bootstrap expands the assembly seed and links the exporter
 and z build coordinator. `tools/native_build.z` then runs the compiler,
 checks its generated assembly against the seed and invokes the platform
 linker interface. Subsequent compiler development uses this native path.
+The bootstrap also builds the JSON diagnostic formatter from
+`tools/native_diagnostic.z`. The installed CLI uses that formatter to report
+compiler errors. The shell wrapper handles temporary files and invokes the
+platform linker.
+
+The standard library includes integer utilities and verified slice operations
+in `stdlib/integers.z`, `stdlib/slices.z` and `stdlib/sequence.z`.
 
 ## Updating the compiler
 

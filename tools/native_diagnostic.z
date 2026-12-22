@@ -1,0 +1,240 @@
+# Format the native driver diagnostic stream as JSON.
+# Usage: native_diagnostic diagnostic-file
+# JSON whitespace may include newlines between tokens.
+def read_line(handle: i64, line: mut slice[i64]) -> i64:
+    if len(line) < 256:
+        return -1
+    for i in range(0, 256):
+        byte: i64 = file_read_byte(handle)
+        if byte < 0 or byte == 10:
+            return i
+        line[i] = byte
+    return -1
+
+@pure
+def line_hash_step(value: i64, byte: i64) -> i64:
+    if value < 0 or value > 1000002 or byte < 0 or byte > 255:
+        return 0
+    return (value * 31 + byte) % 1000003
+
+def line_id(line: slice[i64], n: i64) -> i64:
+    if n < 1 or n > 256 or n > len(line):
+        return 0
+    hash: i64 = 0
+    for i in range(0, n):
+        hash = line_hash_step(hash, line[i])
+    if n == 16 and hash == 667300:
+        return 1
+    if n == 19 and hash == 127412:
+        return 2
+    if n == 22 and hash == 22226:
+        return 3
+    if n == 17 and hash == 223492:
+        return 4
+    if n == 9 and hash == 200432:
+        return 5
+    if n == 12 and hash == 266213:
+        return 6
+    if n == 11 and hash == 477675:
+        return 7
+    if n == 12 and hash == 518878:
+        return 8
+    if n == 12 and hash == 141120:
+        return 9
+    if n == 15 and hash == 905790:
+        return 10
+    if n == 11 and hash == 42513:
+        return 11
+    if n == 22 and hash == 127733:
+        return 12
+    if n == 47 and hash == 528147:
+        return 13
+    return 0
+
+@pure
+def bounded_add(a: i64, b: i64) -> i64:
+    if a < -999999999 or a > 999999999 or b < -999999999 or b > 999999999:
+        return 0
+    return a + b
+
+@pure
+def bounded_mul(a: i64, b: i64) -> i64:
+    if a < -999999999 or a > 999999999 or b < -999999999 or b > 999999999:
+        return 0
+    return a * b
+
+@pure
+def decimal_step(value: i64, digit: i64) -> i64:
+    if value < 0 or value > 99999999 or digit < 48 or digit > 57:
+        return 0
+    return bounded_add(bounded_mul(value, 10), bounded_add(digit, -48))
+
+@pure
+def decimal_negate(value: i64) -> i64:
+    if value < 0 or value > 999999999:
+        return 0
+    return 0 - value
+
+# Only accept decimal numbers with a bounded magnitude and no leading zeroes.
+def number(line: slice[i64], n: i64, signed: bool) -> i64:
+    if n < 1 or n > 10 or len(line) < 10:
+        return 0
+    negative: bool = signed and line[0] == 45
+    if negative and n < 2:
+        return 0
+    if not negative and n > 1 and line[0] == 48:
+        return 0
+    if negative and n > 2 and line[1] == 48:
+        return 0
+    value: i64 = 0
+    for i in range(0, 10):
+        if i < n and (not negative or i > 0):
+            if line[i] < 48 or line[i] > 57:
+                return 0
+            value = decimal_step(value, line[i])
+    if negative:
+        return decimal_negate(value)
+    return value
+
+def valid_number(line: slice[i64], n: i64) -> bool:
+    if n < 1 or n > 10 or len(line) < 10:
+        return False
+    start: i64 = 0
+    if line[0] == 45:
+        start = 1
+    if start >= n or (line[start] == 48 and (start == 1 or n > 1)):
+        return False
+    if n - start > 9:
+        return False
+    for i in range(0, 10):
+        if i >= start and i < n:
+            if line[i] < 48 or line[i] > 57:
+                return False
+    return True
+
+def main() -> i64:
+    if arg_count() != 2:
+        return 1
+    handle: i64 = file_open(arg_at(1))
+    if handle < 0:
+        return 1
+    line: mut slice[i64] = alloc_i64(256)
+    size: i64 = read_line(handle, line)
+    code: i64 = line_id(line, size)
+    phase: i64 = 0
+    row: i64 = 0
+    column: i64 = 0
+    native_line: i64 = 0
+    witness: i64 = 0
+    has_witness: bool = False
+    if code == 12:
+        size = read_line(handle, line)
+        phase = number(line, size, False)
+        code = 0
+    elif code == 13:
+        size = read_line(handle, line)
+        native_line = number(line, size, False)
+        code = 0
+    if code >= 1 and code <= 11:
+        size = read_line(handle, line)
+        row = number(line, size, False)
+        size = read_line(handle, line)
+        column = number(line, size, False)
+        if code == 1:
+            size = read_line(handle, line)
+            if size >= 1 and size <= 10:
+                has_witness = valid_number(line, size)
+                witness = number(line, size, True)
+    for i in range(0, 256):
+        size = read_line(handle, line)
+        if size < 0:
+            break
+        ident: i64 = line_id(line, size)
+        if ident == 12:
+            size = read_line(handle, line)
+            phase = number(line, size, False)
+        elif ident == 13:
+            size = read_line(handle, line)
+            if size >= 0:
+                native_line = number(line, size, False)
+    free_slice(line)
+    file_close(handle)
+    if phase >= 2 and phase <= 5:
+        code = phase + 10
+        row = native_line
+        column = 0
+    if code == 1 and not has_witness:
+        code = 2
+    if code == 1:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_PROOF_POSTCOND\",\"phase\":")
+    elif code == 2:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_COMPOSED_FUNCTION\",\"phase\":")
+    elif code == 3:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_COMPOSED_DECLARATION\",\"phase\":")
+    elif code == 4:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_COMPOSED_SOURCE\",\"phase\":")
+    elif code == 5:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_LEX_TAB\",\"phase\":")
+    elif code == 6:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_LEX_INDENT\",\"phase\":")
+    elif code == 7:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_LEX_LIMIT\",\"phase\":")
+    elif code == 8:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_LEX_STRING\",\"phase\":")
+    elif code == 9:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_LEX_NUMBER\",\"phase\":")
+    elif code == 10:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_LEX_DELIMITER\",\"phase\":")
+    elif code == 11:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_LEX_TOKEN\",\"phase\":")
+    elif code == 12:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_NATIVE_SCAN\",\"phase\":")
+    elif code == 13:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_NATIVE_LOWER\",\"phase\":")
+    elif code == 14:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_NATIVE_CALL\",\"phase\":")
+    elif code == 15:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_NATIVE_IR\",\"phase\":")
+    else:
+        print("{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_NATIVE_COMPILE\",\"phase\":")
+    print(phase)
+    print(",\"line\":")
+    print(row)
+    print(",\"col\":")
+    print(column)
+    if code == 1:
+        print(",\"message\":\"Constant return violates postcondition\",\"hint\":\"Correct the return value or postcondition.\",\"counterexample\":{\"result\":")
+        print(witness)
+        print("}}]}")
+        return 0
+    if code == 2:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check the function types, contracts, loop invariants and supported expressions.\",\"counterexample\":null}]}")
+    elif code == 3:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check declaration syntax and explicit type annotations.\",\"counterexample\":null}]}")
+    elif code == 4:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check source syntax and imports.\",\"counterexample\":null}]}")
+    elif code == 5:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Replace indentation tabs with spaces.\",\"counterexample\":null}]}")
+    elif code == 6:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Align indentation with an enclosing block and check nesting depth.\",\"counterexample\":null}]}")
+    elif code == 7:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Reduce expression size or nesting depth.\",\"counterexample\":null}]}")
+    elif code == 8:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check the string literal and its escape sequences.\",\"counterexample\":null}]}")
+    elif code == 9:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Use a valid numeric literal within the supported range.\",\"counterexample\":null}]}")
+    elif code == 10:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Match each opening delimiter with its closing delimiter.\",\"counterexample\":null}]}")
+    elif code == 11:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Replace the unexpected character with a valid token.\",\"counterexample\":null}]}")
+    elif code == 12:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check statement structure and native source limits.\",\"counterexample\":null}]}")
+    elif code == 13:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check the indicated statement for unsupported native syntax.\",\"counterexample\":null}]}")
+    elif code == 14:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check function calls and native function limits.\",\"counterexample\":null}]}")
+    elif code == 15:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Native code validation failed. Reduce the program to isolate the unsupported construct.\",\"counterexample\":null}]}")
+    else:
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check that the input and output paths are accessible and the source is supported.\",\"counterexample\":null}]}")
+    return 0

@@ -98,6 +98,8 @@ make bench                   # Compare z, C and Rust
 - Count incoming branch edges before removing short-circuit blocks.
 - Test lexical diagnostics against byte offsets in the flattened source.
   Include tabs, invalid indentation, numeric overflow and mismatched delimiters.
+- Package the Z diagnostic formatter with every native compiler and exercise
+  both prebuilt and source installs. Test phase-only diagnostic streams.
 - Run `make native-selfhost-check` after exporter or import changes.
 - Size lexer parity buffers for the full generated self-host source; its size
   can grow beyond the original 200 KB fixture allocation.

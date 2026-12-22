@@ -1,0 +1,42 @@
+# Operations on borrowed integer slices.
+
+@pure
+def is_sorted_i64(values: slice[i64]) -> bool:
+    requires len(values) <= 1000000
+    n: i64 = len(values)
+    i: i64 = 1
+    if n < 2:
+        return True
+    while i < n:
+        invariant i >= 1
+        invariant i <= n
+        decreases n - i
+        if values[i - 1] > values[i]:
+            return False
+        i = i + 1
+    return True
+
+# Return the first minimum position, or -1 for an empty slice.
+@pure
+def min_index_i64(values: slice[i64]) -> i64:
+    requires len(values) <= 1000000
+    best: i64 = -1
+    smallest: i64 = 0
+    for i in range(0, len(values)):
+        if best < 0:
+            smallest = values[i]
+            best = i
+        elif values[i] < smallest:
+            smallest = values[i]
+            best = i
+    return best
+
+def reverse_i64(values: mut slice[i64]) -> void:
+    requires len(values) <= 1000000
+    n: i64 = len(values)
+    for i in range(0, n):
+        j: i64 = n - 1 - i
+        if j >= 0 and j < n and i < j:
+            temp: i64 = values[i]
+            values[i] = values[j]
+            values[j] = temp

@@ -18,6 +18,8 @@ sh tools/link_native.sh "$work/seed.s" "$work/stage0"
 sh tools/link_native.sh "$work/exporter.s" "$work/exporter"
 "$work/stage0" tools/native_build.z "$work/builder.s"
 sh tools/link_native.sh "$work/builder.s" "$work/builder"
+"$work/stage0" tools/native_diagnostic.z "$work/diagnostic.s"
+sh tools/link_native.sh "$work/diagnostic.s" "$work/zdiagnostic"
 "$work/exporter" "tools/native_$arch.z" "$work/compiler.z"
 if ! "$work/builder" "$work/stage0" "$work/compiler.z" "$work/seed.s" "$work/stage1.s" "$work/stage1"; then
     echo "Native compiler rebuild failed" >&2
@@ -25,4 +27,5 @@ if ! "$work/builder" "$work/stage0" "$work/compiler.z" "$work/seed.s" "$work/sta
 fi
 mv "$work/stage1" ".z-native/driver-$arch"
 mv "$work/exporter" .z-native/zexport
-echo "Native $arch compiler and exporter bootstrapped from Z-generated assembly"
+mv "$work/zdiagnostic" .z-native/zdiagnostic
+echo "Native $arch compiler and tools bootstrapped from Z-generated assembly"

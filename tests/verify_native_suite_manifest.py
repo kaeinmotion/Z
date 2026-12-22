@@ -16,7 +16,7 @@ def main():
             raise SystemExit(f"Golden output differs from reference manifest for {source}")
     expected = set(fixtures)
     expected.update(str(p.relative_to(ROOT)) for p in (ROOT / "tests").glob("fail_*.z"))
-    expected.update(("tests/native_stdlib.z", "tests/native_runtime_policy.z", "runtime/checks.z"))
+    expected.update(("tests/native_stdlib.z", "tests/native_sequence.z", "tests/native_runtime_policy.z", "runtime/checks.z"))
     source = (ROOT / "tools/native_test_suite.z").read_text()
     actual = re.findall(r'^[ ]+if not native_case\("([^"]+)"\):$', source, re.MULTILINE)
     if len(actual) != len(set(actual)) or set(actual) != expected:

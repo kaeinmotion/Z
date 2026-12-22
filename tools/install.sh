@@ -29,7 +29,7 @@ cleanup_native() {
 trap cleanup_native EXIT
 trap 'exit 1' HUP INT TERM
 complete_native() {
-    [ -x "$staged/driver-$arch" ] && [ -x "$staged/zexport" ] &&
+    [ -x "$staged/driver-$arch" ] && [ -x "$staged/zexport" ] && [ -x "$staged/zdiagnostic" ] &&
         [ -f "$staged/z_native.sh" ] && [ -f "$staged/link_native.sh" ] &&
         [ -f "$staged/stdlib/integers.z" ]
 }
@@ -58,7 +58,7 @@ if ! { curl -fsSL "$release/z-$platform-$(uname -m).tar.gz" -o "$archive" 2>/dev
         exit 1
     fi
     (cd "$source_root" && sh tools/bootstrap_native.sh)
-    cp "$source_root/.z-native/driver-$arch" "$source_root/.z-native/zexport" "$staged/"
+    cp "$source_root/.z-native/driver-$arch" "$source_root/.z-native/zexport" "$source_root/.z-native/zdiagnostic" "$staged/"
     cp "$source_root/tools/z_native.sh" "$source_root/tools/link_native.sh" "$staged/"
     cp -R "$source_root/stdlib" "$staged/"
     complete_native || { echo "z installer: native build is incomplete" >&2; exit 1; }
