@@ -390,6 +390,48 @@ def arm64_slice_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> boo
         return file_write_str(output, "    stur x9, [x29, #-") and arm64_decimal(output, (slot + 1) * 8) and file_write_str(output, "]\n")
     return arm64_local(output, slot) and file_write_str(output, "    str x9, [x11]\n")
 
+# Fold a right operand into an operation on the existing stack value.
+def arm64_stack_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    if pc + 1 >= count or count > len(ir) // 2 or count > len(targets):
+        return False
+    if arm64_get(targets, pc + 1) != 0:
+        return False
+    if not arm64_fast_operand(arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1)):
+        return False
+    op: i64 = arm64_get(ir, pc * 2 + 2)
+    return op >= 4 and op <= 14
+
+def arm64_stack_consume(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    if pc + 2 >= count or arm64_get(targets, pc + 2) != 0:
+        return False
+    op: i64 = arm64_get(ir, pc * 2 + 4)
+    return op == 3 or (op == 17 and arm64_get(ir, pc * 2 + 2) >= 9)
+
+def arm64_stack_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    if not file_write_str(output, "    ldr x9, [sp], #16\n"):
+        return False
+    if not arm64_operand(output, arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1), True):
+        return False
+    op: i64 = arm64_get(ir, pc * 2 + 2)
+    if consume and arm64_get(ir, pc * 2 + 4) == 17:
+        return arm64_fast_branch(output, op, arm64_get(ir, pc * 2 + 5))
+    if not arm64_fast_binary(output, op):
+        return False
+    if not consume:
+        return file_write_str(output, "    str x9, [sp, #-16]!\n")
+    slot: i64 = arm64_get(ir, pc * 2 + 5)
+    if slot < 0 or slot >= 128:
+        return False
+    if slot < 32:
+        return file_write_str(output, "    stur x9, [x29, #-") and arm64_decimal(output, (slot + 1) * 8) and file_write_str(output, "]\n")
+    return arm64_local(output, slot) and file_write_str(output, "    str x9, [x11]\n")
+
 def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> bool:
     if count < 1 or count > 262144 or output < 0 or not arm64_valid_ir(ir, count, locals):
         return False
@@ -431,6 +473,12 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> b
                     skip = i + 3
                     if consume:
                         skip = i + 4
+                elif arm64_stack_match(ir, targets, count, i):
+                    consume_stack: bool = arm64_stack_consume(ir, targets, count, i)
+                    valid = arm64_stack_emit(output, ir, i, consume_stack)
+                    skip = i + 2
+                    if consume_stack:
+                        skip = i + 3
                 else:
                     valid = arm64_instruction(output, op, arg, i)
     free_slice(targets)

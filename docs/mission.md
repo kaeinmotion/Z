@@ -67,3 +67,10 @@ testing and recovery. Native language coverage and diagnostics still need
 work before they match the legacy implementation. Independent agent-authoring
 measurements and cross-platform benchmark results remain open goals. Native
 runtime benchmarks can be reproduced with `make bench-native`.
+
+The native compiler now includes scalar and slice instruction fusion and
+relational bounds for differences of affine values. Regression tests cover
+both a newly accepted loop and an invalid invariant. The published native
+benchmarks still show a performance gap to Rust. Independent agent trials
+include correctness and proof outcomes, with missing authoring times and costs
+explicitly recorded.

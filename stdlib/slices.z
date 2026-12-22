@@ -1,0 +1,30 @@
+# Search utilities for borrowed integer slices.
+
+@pure
+def index_of_i64(values: slice[i64], needle: i64) -> i64:
+    for i in range(0, len(values)):
+        if values[i] == needle:
+            return i
+    return -1
+
+@pure
+def contains_i64(values: slice[i64], needle: i64) -> bool:
+    return index_of_i64(values, needle) >= 0
+
+@pure
+def count_i64(values: slice[i64], needle: i64) -> i64:
+    requires len(values) <= 1000000
+    ensures result >= 0 and result <= len(values)
+    n: i64 = len(values)
+    i: i64 = 0
+    count: i64 = 0
+    while i < n:
+        invariant i >= 0
+        invariant i <= n
+        invariant count >= 0
+        invariant count <= i
+        decreases n - i
+        if values[i] == needle:
+            count = count + 1
+        i = i + 1
+    return count

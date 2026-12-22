@@ -91,7 +91,12 @@ legacy-test: runtime-check z-test zexport
 	sh tests/test_exporter.sh
 	sh tests/test_bootstrap_cli.sh ./zbootstrap
 
-test: native-tools
+z-test-native: native-tools
+	sh tools/z_native.sh tools/native_test_suite.z -o .z-native/test-suite --json > /dev/null
+	.z-native/test-suite
+
+test: native-tools z-test-native
+	python3 tests/verify_native_suite_manifest.py
 	python3 tests/verify_native_standalone.py
 	python3 tests/verify_native_rejections.py
 	sh tests/verify_native_install.sh
@@ -113,10 +118,11 @@ legacy-hardening-check: zbootstrap
 
 hardening-check: native-tools
 	python3 tests/verify_native_rejections.py
+	python3 tests/verify_native_relations.py
 
 native-tools: .z-native/bootstrap.stamp
 
-.z-native/bootstrap.stamp: $(wildcard bootstrap/*.z runtime/*.z tools/native_*.z) tools/export_selfhost.z tools/bootstrap_native.sh tools/link_native.sh bootstrap/seeds/arm64.s.gz bootstrap/seeds/x64.s.gz
+.z-native/bootstrap.stamp: $(filter-out bootstrap/selfhost.z,$(wildcard bootstrap/*.z runtime/*.z)) tools/native_arm64.z tools/native_x64.z tools/export_selfhost.z tools/bootstrap_native.sh tools/link_native.sh bootstrap/seeds/arm64.s.gz bootstrap/seeds/x64.s.gz
 	sh tools/bootstrap_native.sh
 	touch $@
 
@@ -157,4 +163,4 @@ clean:
 clean-bootstrap: clean
 	rm -f zbootstrap zexport .z-build-stamp
 
-.PHONY: bench legacy-bench bench-native legacy-test legacy-hardening-check force-z-build seed-bootstrap seed-test seed-hardening-check export-runtime runtime-check z-test all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check native-tools native-check native-selfhost-check verify-smt bench bench-z clean clean-bootstrap export-selfhost
+.PHONY: z-test-native bench legacy-bench bench-native legacy-test legacy-hardening-check force-z-build seed-bootstrap seed-test seed-hardening-check export-runtime runtime-check z-test all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check native-tools native-check native-selfhost-check verify-smt bench bench-z clean clean-bootstrap export-selfhost

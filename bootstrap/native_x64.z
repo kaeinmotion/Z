@@ -249,6 +249,43 @@ def native_x64_fast_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) ->
         return native_x64_store(output, native_x64_word(ir, pc * 2 + 7))
     return file_write_str(output, " pushq %rax\n")
 
+# Fold a right operand into an operation on the existing stack value.
+def native_x64_stack_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    if pc + 1 >= count or count > len(ir) // 2 or count > len(targets):
+        return False
+    if native_x64_word(targets, pc + 1) != 0:
+        return False
+    if not native_x64_fast_operand(native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1)):
+        return False
+    op: i64 = native_x64_word(ir, pc * 2 + 2)
+    return op >= 4 and op <= 14
+
+def native_x64_stack_consume(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    if pc + 2 >= count or native_x64_word(targets, pc + 2) != 0:
+        return False
+    op: i64 = native_x64_word(ir, pc * 2 + 4)
+    return op == 3 or (op == 17 and native_x64_word(ir, pc * 2 + 2) >= 9)
+
+def native_x64_stack_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    if not file_write_str(output, " popq %rax\n"):
+        return False
+    if not native_x64_operand(output, native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1), True):
+        return False
+    op: i64 = native_x64_word(ir, pc * 2 + 2)
+    if consume and native_x64_word(ir, pc * 2 + 4) == 17:
+        return native_x64_fast_branch(output, op, native_x64_word(ir, pc * 2 + 5))
+    if not native_x64_fast_binary(output, op):
+        return False
+    if consume:
+        return native_x64_store(output, native_x64_word(ir, pc * 2 + 5))
+    return file_write_str(output, " pushq %rax\n")
+
 def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> bool:
     if count < 1 or count > 262144 or count > len(ir) // 2 or locals < 0 or locals > 128 or output < 0:
         return False
@@ -304,6 +341,12 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> boo
                 skip = i + 3
                 if consume:
                     skip = i + 4
+            elif native_x64_stack_match(ir, targets, count, i):
+                consume_stack: bool = native_x64_stack_consume(ir, targets, count, i)
+                valid = native_x64_stack_emit(output, ir, i, consume_stack)
+                skip = i + 2
+                if consume_stack:
+                    skip = i + 3
             elif op == 57:
                 valid = file_write_str(output, " popq %rax\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n leaq .Lz_true(%rip),%rdi\n leaq .Lz_false(%rip),%rcx\n testq %rax,%rax\n cmovz %rcx,%rdi\n call puts@PLT\n movq -8(%rbp),%rsp\n")
             elif op >= 51 and op <= 56:

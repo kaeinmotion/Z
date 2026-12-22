@@ -1,0 +1,16 @@
+{
+  "z": {
+    "native_accepted": false,
+    "code": "E_COMPOSED_FUNCTION",
+    "legacy_seed_accepted": true,
+    "legacy_output_correct": true
+  },
+  "C": {
+    "compiler_accepted": true,
+    "correct": true
+  },
+  "Rust": {
+    "compiler_accepted": true,
+    "correct": true
+  }
+}

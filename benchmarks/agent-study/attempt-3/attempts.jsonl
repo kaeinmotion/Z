@@ -1,0 +1,3 @@
+{"language": "z", "task": "increasing_run", "run": 2, "completed": true, "verified": false, "correct": false, "seconds": null, "cost_usd": null}
+{"language": "C", "task": "increasing_run", "run": 2, "completed": true, "verified": true, "correct": true, "seconds": null, "cost_usd": null}
+{"language": "Rust", "task": "increasing_run", "run": 2, "completed": true, "verified": true, "correct": true, "seconds": null, "cost_usd": null}

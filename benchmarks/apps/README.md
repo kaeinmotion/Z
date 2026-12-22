@@ -127,3 +127,15 @@ seven-run medians in milliseconds.
 
 The optimizer improved all three native workloads. Rust and C remain faster
 in this run. Raw samples and tool versions are in the report.
+
+The [stack operand fusion run](results-native-stack-macos-arm64.json) measured
+these medians in milliseconds across seven runs.
+
+| Application | z native | C | Rust |
+| --- | ---: | ---: | ---: |
+| Prime count | 145.74 | 77.98 | 78.41 |
+| Histogram | 20.32 | 5.38 | 5.57 |
+| Grid path | 130.38 | 15.51 | 15.26 |
+
+All outputs passed the reference checks. Native z remains slower than Rust
+on these workloads.

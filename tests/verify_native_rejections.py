@@ -84,8 +84,11 @@ def main():
             ["sh", ROOT / "tools/z_native.sh", path, "--verify-only", "--json"],
             capture_output=True, text=True, timeout=30,
         )
-        if result.returncode == 0 or json.loads(result.stdout)["status"] != "rejected":
+        report = json.loads(result.stdout)
+        if result.returncode == 0 or report["status"] != "rejected":
             raise SystemExit(f"Native compiler unexpectedly accepted {path}")
+        if not all(item.get("hint") for item in report["diagnostics"]):
+            raise SystemExit(f"Native compiler omitted a diagnostic hint for {path}")
     print(f"Rejected {len(CASES) + len(fixtures)} invalid native programs")
 
 

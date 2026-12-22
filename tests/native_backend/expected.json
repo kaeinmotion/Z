@@ -118,5 +118,10 @@
     "exit": 0,
     "stdout": "7\n",
     "stderr": ""
+  },
+  "tests/native_backend/relational_bounds.z": {
+    "exit": 0,
+    "stdout": "10\n96\n",
+    "stderr": ""
   }
 }

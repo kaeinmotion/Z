@@ -70,7 +70,13 @@ if ! "$home/driver-$arch" "$input" "$work/program.s" "$protected" > "$work/diagn
                     ;;
             esac
         } < "$work/diagnostic"
-        printf '{"status":"rejected","diagnostics":[{"code":"%s","line":%s,"col":%s,"message":"Verification failed or source is unsupported"}]}\n' "$code" "$line" "$column"
+        case "$code" in
+            E_COMPOSED_FUNCTION) hint='Check the function types, contracts, loop invariants and supported expressions.' ;;
+            E_COMPOSED_DECLARATION) hint='Check declaration syntax and explicit type annotations.' ;;
+            E_COMPOSED_SOURCE) hint='Check source syntax and imports.' ;;
+            *) hint='Check that the input and output paths are accessible and the source is supported.' ;;
+        esac
+        printf '{"status":"rejected","diagnostics":[{"code":"%s","line":%s,"col":%s,"message":"Verification failed or source is unsupported","hint":"%s","counterexample":null}]}\n' "$code" "$line" "$column" "$hint"
     else
         cat "$work/diagnostic" >&2
     fi

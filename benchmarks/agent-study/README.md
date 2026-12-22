@@ -35,3 +35,64 @@ independent verification results in `attempt-1/verification.json`.
 python3 -m benchmarks.verify_agent_study --seed
 python3 benchmarks/agent_results.py benchmarks/agent-study/attempt-1/attempts.jsonl
 ```
+
+## Attempt 2
+
+Three independent agents each implemented the same increasing-run task in one
+language. The original submissions and prompt are in `attempt-2/`. All three
+compiled and returned the independently checked answer.
+
+| Language | Completed | Compiler accepted | Correct |
+| --- | ---: | ---: | ---: |
+| z native | 1/1 | 1/1 | 1/1 |
+| C | 1/1 | 1/1 | 1/1 |
+| Rust | 1/1 | 1/1 | 1/1 |
+
+Authoring times and costs were not captured, so this trial cannot rank agent
+speed or cost. Compiler build times in `verification.json` measure compilation
+only. C and Rust acceptance refers to their standard compilers. z acceptance
+includes native proof checking. One task and one attempt per language cannot
+establish a general winner.
+
+```sh
+python3 benchmarks/verify_native_agent_study.py
+python3 benchmarks/agent_results.py benchmarks/agent-study/attempt-2/attempts.jsonl
+```
+
+## Attempt 3
+
+A second set of independent agents received the same task. C and Rust passed.
+The z submission passed the legacy seed and produced the expected output there,
+but the native verifier rejected it with `E_COMPOSED_FUNCTION`. The original
+submissions and results are in `attempt-3/`.
+
+| Language | Completed | Native compiler accepted | Correct on target |
+| --- | ---: | ---: | ---: |
+| z native | 1/1 | 0/1 | 0/1 |
+| C | 1/1 | 1/1 | 1/1 |
+| Rust | 1/1 | 1/1 | 1/1 |
+
+Authoring times and costs were not captured reliably. The native rejection
+was present at the start of the trial. Run
+`python3 benchmarks/verify_native_agent_study.py --trial 3` to check the
+current compiler's result.
+
+The relational bound improvement now accepts the original attempt 3 z source
+and produces the expected output. The original failure record is preserved.
+See `attempt-3/verification-current.json` for the recheck.
+
+## Attempt 4
+
+Three independent agents authored the same task concurrently. All programs
+compiled and matched the oracle. The recorded elapsed times include prompt
+review, authoring, compilation and execution, with slightly different timing
+boundaries. Concurrent execution and a single trial limit comparisons.
+
+| Language | Correct | Elapsed seconds |
+| --- | ---: | ---: |
+| z native | 1/1 | 20.54 |
+| C | 1/1 | 18.01 |
+| Rust | 1/1 | 23.32 |
+
+Authoring costs were unavailable. Recheck correctness with
+`python3 benchmarks/verify_native_agent_study.py --trial 4`.

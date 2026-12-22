@@ -1,0 +1,29 @@
+def main() -> i64:
+    i: i64 = 1
+    previous: i64 = 7
+    length: i64 = 1
+    best: i64 = 1
+    start: i64 = 0
+    while i < 1000:
+        invariant i >= 1
+        invariant i <= 1000
+        invariant length >= 1
+        invariant length <= i
+        invariant best >= 1
+        invariant best <= 1000
+        invariant start >= 0
+        invariant start < 1000
+        decreases 1000 - i
+        value: i64 = (i * i + 3 * i + 7) % 97
+        if value > previous:
+            length = length + 1
+        else:
+            length = 1
+        if length > best:
+            best = length
+            start = i + 1 - length
+        previous = value
+        i = i + 1
+    print(best)
+    print(start)
+    return 0

@@ -1,0 +1,21 @@
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1000)
+    for i in range(0, 1000):
+        values[i] = (i * i + 3 * i + 7) % 97
+    best_length: i64 = 1
+    best_start: i64 = 0
+    current_length: i64 = 1
+    current_start: i64 = 0
+    for i in range(1, 1000):
+        if values[i] > values[i - 1] and current_length < 1000:
+            current_length = current_length + 1
+        else:
+            current_length = 1
+            current_start = i
+        if current_length > best_length:
+            best_length = current_length
+            best_start = current_start
+    print(best_length)
+    print(best_start)
+    free_slice(values)
+    return 0

@@ -168,6 +168,24 @@ def te_bounds(nodes: slice[i64], root: i64, matrix: slice[i64], size: i64, resul
                             elif tag == -2:
                                 lo = te_small_add(al, te_small_neg(bh))
                                 hi = te_small_add(ah, te_small_neg(bl))
+                                # Preserve relational bounds for affine operands.
+                                # Independent intervals lose facts such as current <= i + 1.
+                                lx: i64 = te_field(nodes, left, 2)
+                                rx: i64 = te_field(nodes, right, 2)
+                                lx_offset: i64 = te_field(nodes, left, 3)
+                                rx_offset: i64 = te_field(nodes, right, 3)
+                                if te_field(nodes, left, 1) == 1 and te_field(nodes, right, 1) == 1 and lx >= 0 and lx < size and rx >= 0 and rx < size and lx_offset >= -1000000 and lx_offset <= 1000000 and rx_offset >= -1000000 and rx_offset <= 1000000:
+                                    difference_offset: i64 = te_small_add(lx_offset, te_small_neg(rx_offset))
+                                    difference_upper: i64 = dbm_get(matrix, size, lx, rx)
+                                    difference_reverse: i64 = dbm_get(matrix, size, rx, lx)
+                                    if difference_upper > -1000000000 and difference_upper < 1000000000:
+                                        upper_candidate: i64 = te_small_add(difference_upper, difference_offset)
+                                        if upper_candidate < hi:
+                                            hi = upper_candidate
+                                    if difference_reverse > -1000000000 and difference_reverse < 1000000000:
+                                        lower_candidate: i64 = te_small_add(te_small_neg(difference_reverse), difference_offset)
+                                        if lower_candidate > lo:
+                                            lo = lower_candidate
                             elif tag == -3 and al > -1000000000 and al < 1000000000 and ah > -1000000000 and ah < 1000000000 and bl > -1000000000 and bl < 1000000000 and bh > -1000000000 and bh < 1000000000:
                                 lo = te_small_mul(al, bl)
                                 hi = lo
