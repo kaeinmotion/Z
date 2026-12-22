@@ -20,19 +20,22 @@ native() {
         "$work/$1.c" runtime/z_host.c -o "$work/$1"
 }
 
+ln -s "$PWD/runtime" "$work/runtime"
 "$stage0" tools/export_selfhost.z "$work/export1.c"
 native export1
+"$stage0" tools/build_native.z "$work/build-native.c"
+native build-native
 "$stage0" tools/compare_files.z "$work/compare.c"
-native compare
+"$work/build-native" "$work/compare.c" "$work/compare"
 "$work/export1" bootstrap/composed_main.z "$work/compiler.z"
 "$stage0" "$work/compiler.z" "$work/stage1.c"
-native stage1
+"$work/build-native" "$work/stage1.c" "$work/stage1"
 "$work/stage1" tools/export_selfhost.z "$work/export2.c"
-native export2
+"$work/build-native" "$work/export2.c" "$work/export2"
 "$work/export2" bootstrap/composed_main.z "$work/rebuilt.z"
 "$work/compare" "$work/compiler.z" "$work/rebuilt.z"
 "$work/stage1" "$work/rebuilt.z" "$work/stage2.c"
-native stage2
+"$work/build-native" "$work/stage2.c" "$work/stage2"
 "$work/stage2" "$work/rebuilt.z" "$work/stage3.c"
 "$work/compare" "$work/stage2.c" "$work/stage3.c"
 mv "$work/export2" ./zexport

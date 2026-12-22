@@ -1,0 +1,8 @@
+# Invoke the native compiler service. Runtime files are located beside
+# this tool by the host interface.
+def main() -> i64:
+    if arg_count() != 3:
+        return 2
+    if host_compile_c(arg_at(1), arg_at(2), arg_at(0)):
+        return 0
+    return 1
