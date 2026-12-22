@@ -1,6 +1,7 @@
 import "lexer.z"
 import "native_ir.z"
 import "native_validate.z"
+import "native_optimize.z"
 import "native_verify.z"
 
 def native_source_line(source: slice[i64], offset: i64) -> i64:
@@ -82,6 +83,8 @@ def native_prepare(input: str, assembly_output: str, protected_output: str, ir: 
     if valid:
         slice_ir_set(info, 2, 5)
         slice_ir_set(info, 3, 0)
+        optimized: i64 = native_optimize(ir, slice_ir_get(info, 0))
+        slice_ir_set(info, 0, optimized)
         valid = native_validate(ir, info[0], info[1])
     if valid:
         slice_ir_set(info, 2, 0)

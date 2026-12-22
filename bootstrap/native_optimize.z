@@ -1,0 +1,162 @@
+# Optimize a bounded loop whose only effect is setting a scalar to zero.
+# The condition may contain scalar operations and internal branches only.
+def native_zero_loop(ir: slice[i64], count: i64, back: i64) -> i64:
+    if count < 9 or count > 262144 or len(ir) < 524288 or back < 8 or back >= 262144 or back >= count:
+        return -1
+    if slice_ir_get(ir, back * 2) != 16:
+        return -1
+    start: i64 = slice_ir_get(ir, back * 2 + 1)
+    if start < 0 or start > 262136 or start > back - 8 or start < back - 256:
+        return -1
+    if slice_ir_get(ir, start * 2) != 2 or slice_ir_get(ir, (start + 1) * 2) != 2:
+        return -1
+    if slice_ir_get(ir, (start + 2) * 2) != 9 or slice_ir_get(ir, (start + 3) * 2) != 17:
+        return -1
+    if slice_ir_get(ir, (start + 3) * 2 + 1) != back + 1:
+        return -1
+    index: i64 = slice_ir_get(ir, start * 2 + 1)
+    bound: i64 = slice_ir_get(ir, (start + 1) * 2 + 1)
+    if index < 0 or index >= 128 or bound < 0 or bound >= 128 or index == bound:
+        return -1
+    if slice_ir_get(ir, (back - 4) * 2) != 2 or slice_ir_get(ir, (back - 4) * 2 + 1) != index:
+        return -1
+    if slice_ir_get(ir, (back - 3) * 2) != 1 or slice_ir_get(ir, (back - 3) * 2 + 1) != 1:
+        return -1
+    if slice_ir_get(ir, (back - 2) * 2) != 4 or slice_ir_get(ir, (back - 1) * 2) != 3 or slice_ir_get(ir, (back - 1) * 2 + 1) != index:
+        return -1
+    store: i64 = -1
+    for offset in range(0, 256):
+        pc: i64 = start + 4 + offset
+        if pc < back - 4:
+            op: i64 = slice_ir_get(ir, pc * 2)
+            arg: i64 = slice_ir_get(ir, pc * 2 + 1)
+            if op == 3:
+                if store >= 0 or pc <= start + 4 or arg < 0 or arg >= 128 or arg == index or arg == bound:
+                    return -1
+                if slice_ir_get(ir, (pc - 1) * 2) != 1 or slice_ir_get(ir, (pc - 1) * 2 + 1) != 0:
+                    return -1
+                store = pc
+            elif op == 16 or op == 17:
+                if arg <= pc or arg > back - 4:
+                    return -1
+            elif op != 1 and op != 2 and (op < 4 or op > 14):
+                return -1
+    if store < 0:
+        return -1
+    # No branch may bypass the zero literal and enter its store.
+    for offset in range(0, 256):
+        pc: i64 = start + 4 + offset
+        if pc < back - 4:
+            op: i64 = slice_ir_get(ir, pc * 2)
+            if (op == 16 or op == 17) and slice_ir_get(ir, pc * 2 + 1) == store:
+                return -1
+    # The range index must not be observed after the loop.
+    scanning: bool = True
+    for offset in range(0, 512):
+        pc: i64 = back + 1 + offset
+        if scanning:
+            if pc >= count:
+                scanning = False
+            else:
+                op: i64 = slice_ir_get(ir, pc * 2)
+                if op == 21:
+                    scanning = False
+                elif op == 2 and slice_ir_get(ir, pc * 2 + 1) == index:
+                    return -1
+    if scanning:
+        return -1
+    return store
+
+def native_mark_zero(ir: slice[i64], exits: mut slice[i64], count: i64) -> i64:
+    if count < 1 or count > 262144 or count > len(exits) or len(ir) < 524288:
+        return -1
+    extra: i64 = 0
+    for pc in range(0, count):
+        invariant 0 <= extra and extra <= pc
+        if pc >= 0 and pc < 262144 and slice_ir_get(ir, pc * 2) == 16:
+            store: i64 = native_zero_loop(ir, count, pc)
+            if store >= 0 and store < len(exits):
+                if exits[store] == 0:
+                    exits[store] = pc + 1
+                    extra += 1
+    return extra
+
+def native_map_zero(exits: slice[i64], mapping: mut slice[i64], count: i64) -> bool:
+    if count < 1 or count > 262144 or count > len(exits) or count > len(mapping):
+        return False
+    added: i64 = 0
+    for pc in range(0, count):
+        invariant 0 <= added and added <= pc
+        if pc < 0 or pc >= 262144 or added < 0 or added > 262144:
+            return False
+        mapping[pc] = pc + added
+        if exits[pc] != 0:
+            added += 1
+    return True
+
+def native_copy_zero(ir: slice[i64], out: mut slice[i64], exits: slice[i64], mapping: slice[i64], count: i64) -> bool:
+    if count < 1 or count > 262144 or len(ir) < 524288 or len(out) < 524288 or count > len(exits) or count > len(mapping):
+        return False
+    for pc in range(0, count):
+        if pc < 0 or pc >= 262144 or pc >= len(mapping) or pc >= len(exits):
+            return False
+        dest: i64 = slice_ir_get(mapping, pc)
+        if dest < 0 or dest >= 262144:
+            return False
+        op: i64 = slice_ir_get(ir, pc * 2)
+        arg: i64 = slice_ir_get(ir, pc * 2 + 1)
+        if (op == 16 or op == 17 or op == 34) and arg >= 0 and arg < count and arg < len(mapping):
+            arg = slice_ir_get(mapping, arg)
+        elif op == 20 and arg >= 0 and arg <= 8388607:
+            target_index: i64 = arg // 32
+            if target_index < count and target_index < len(mapping):
+                mapped: i64 = slice_ir_get(mapping, target_index)
+                if mapped < 0 or mapped >= 262144:
+                    return False
+                arg = mapped * 32 + arg % 32
+        slice_ir_set(out, dest * 2, op)
+        slice_ir_set(out, dest * 2 + 1, arg)
+        if exits[pc] != 0:
+            target: i64 = exits[pc]
+            if target < 0 or target >= count or dest >= 262143:
+                return False
+            slice_ir_set(out, (dest + 1) * 2, 16)
+            slice_ir_set(out, (dest + 1) * 2 + 1, slice_ir_get(mapping, target))
+    return True
+
+@pure
+def native_total_count(count: i64, extra: i64) -> i64:
+    if count < 1 or count > 262144 or extra < 1 or extra > 262144:
+        return -1
+    if extra > 262144 - count:
+        return -1
+    return count + extra
+
+def native_copy_back(ir: mut slice[i64], out: slice[i64], count: i64) -> bool:
+    if count < 1 or count > 262144 or len(ir) < 524288 or len(out) < 524288:
+        return False
+    for i in range(0, count * 2):
+        slice_ir_set(ir, i, slice_ir_get(out, i))
+    return True
+
+def native_optimize(ir: mut slice[i64], count: i64) -> i64:
+    if count < 1 or count > 262144 or len(ir) < 524288:
+        return count
+    exits: mut slice[i64] = alloc_i64(count)
+    extra: i64 = native_mark_zero(ir, exits, count)
+    next: i64 = native_total_count(count, extra)
+    valid: bool = False
+    if next > 0:
+        mapping: mut slice[i64] = alloc_i64(count)
+        mapped: bool = native_map_zero(exits, mapping, count)
+        if mapped:
+            out: mut slice[i64] = alloc_i64(524288)
+            valid = native_copy_zero(ir, out, exits, mapping, count)
+            if valid:
+                valid = native_copy_back(ir, out, next)
+            free_slice(out)
+        free_slice(mapping)
+    free_slice(exits)
+    if valid:
+        return next
+    return count

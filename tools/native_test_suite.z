@@ -74,6 +74,8 @@ def native_group_2() -> bool:
     return True
 
 def native_group_3() -> bool:
+    if not native_case("tests/native_backend/zero_loop.z"):
+        return False
     if not native_case("tests/native_backend/range_invariants.z"):
         return False
     if not native_case("tests/native_sum_checked.z"):

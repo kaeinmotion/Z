@@ -45,6 +45,7 @@ native-reference-hardening-check: native-tools
 	python3 tests/verify_native_mutations.py
 	python3 tests/verify_native_capacity.py --require-native
 	python3 tests/verify_native_rejections.py
+	python3 tests/verify_native_zero_loops.py
 	sh tests/verify_native_relations.sh
 
 # Compatibility names use the native toolchain.

@@ -1,0 +1,21 @@
+def report(i: i64) -> bool:
+    print(i)
+    return i == 2
+
+def main() -> i64:
+    found: bool = True
+    for i in range(0, 10):
+        if i == 3:
+            found = False
+    print(found)
+    untouched: bool = True
+    for i in range(0, 1):
+        if i == 3:
+            untouched = False
+    print(untouched)
+    observed: bool = True
+    for i in range(0, 4):
+        if report(i):
+            observed = False
+    print(observed)
+    return 0

@@ -159,6 +159,11 @@
     "stdout": "0\n1\n6\n",
     "stderr": ""
   },
+  "tests/native_backend/zero_loop.z": {
+    "exit": 0,
+    "stdout": "false\ntrue\n0\n1\n2\n3\nfalse\n",
+    "stderr": ""
+  },
   "tests/native_backend/register_frames.z": {
     "exit": 0,
     "stdout": "40\n10\n60\n20\n",

@@ -77,3 +77,11 @@ arithmetic precedence. Calls returning floats can appear in arithmetic expressio
 support nested calls and scalar arithmetic, including integer-to-float conversion.
 Diagnostics can include a verifier phase and source location. Concrete
 counterexamples are available for a restricted constant postcondition case.
+
+Range loops accept leading `invariant` clauses. The verifier checks them on
+entry and after the implicit increment, including on `continue` paths.
+
+The native optimizer can exit a bounded range loop after it writes zero to a
+scalar when the loop has no other effects and its index is unobserved afterward.
+It excludes calls, memory operations, and control flow that could bypass the
+zero assignment. The transformed IR is validated before assembly emission.
