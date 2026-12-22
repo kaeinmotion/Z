@@ -17,5 +17,7 @@ jobs:
         run: |
           make native-tools
           make native-check
+      - name: Check independent reference cases
+        run: make native-reference-hardening-check
       - name: Verify source installation
         run: Z_TEST_NATIVE_SOURCE_INSTALL=1 sh tests/verify_native_install.sh

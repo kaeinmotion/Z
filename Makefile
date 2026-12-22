@@ -41,6 +41,7 @@ native-reference-hardening-check: native-tools
 	python3 tests/verify_native_suite_manifest.py
 	python3 tests/verify_native_fuzz.py --count 8
 	python3 tests/verify_native_float.py
+	python3 tests/verify_native_remainders.py
 	python3 tests/verify_native_capacity.py --require-native
 	python3 tests/verify_native_rejections.py
 	sh tests/verify_native_relations.sh
