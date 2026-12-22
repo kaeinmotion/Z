@@ -2,8 +2,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 exporter=${Z_EXPORTER:-./zexport}
-output=tests/bin/exporter-output.z
-mkdir -p tests/bin
+work=$(mktemp -d "${TMPDIR:-/tmp}/z-exporter.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+output="$work/exporter-output.z"
 "$exporter" tests/exporter/root.z "$output"
 grep -q '^def main(' "$output"
 grep -q '^def reach_target(' "$output"
@@ -12,4 +13,13 @@ if grep -q '^def root_dead(' "$output" || grep -q '^def hidden_target(' "$output
 	echo "exporter retained an unreachable function" >&2
 	exit 1
 fi
-echo "Z exporter reachability check passed"
+cp tests/exporter/*.z "$work/"
+for source in root.z dependency.z; do
+    ln "$work/$source" "$work/$source.alias"
+    if "$exporter" "$work/root.z" "$work/$source.alias"; then
+        echo "exporter accepted output aliasing $source" >&2
+        exit 1
+    fi
+    cmp "tests/exporter/$source" "$work/$source"
+done
+echo "Z exporter reachability and source protection checks passed"

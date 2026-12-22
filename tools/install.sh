@@ -20,6 +20,12 @@ cleanup() {
 }
 trap cleanup EXIT HUP INT TERM
 
+complete_package() {
+    [ -x "$staged/zc" ] && [ -x "$staged/zbootstrap" ] &&
+        [ -f "$staged/runtime/z_rt.h" ] && [ -f "$staged/runtime/z_host.h" ] &&
+        [ -f "$staged/runtime/z_host.c" ]
+}
+
 prebuilt=0
 platform=
 case $(uname -s) in
@@ -31,7 +37,7 @@ if [ -n "$platform" ] && command -v curl >/dev/null 2>&1 && command -v tar >/dev
     archive="$work/z-$platform-$arch.tar.gz"
     if curl -fsSL "$release_base/z-$platform-$arch.tar.gz" -o "$archive" >/dev/null 2>&1 &&
         LC_ALL=C tar -xzf "$archive" -C "$staged" &&
-        [ -x "$staged/zc" ] && [ -f "$staged/runtime/z_rt.h" ]; then
+        complete_package; then
         prebuilt=1
     fi
 fi
@@ -47,12 +53,13 @@ if [ "$prebuilt" -eq 0 ]; then
     done
 
     git clone --depth 1 "$repo" "$work/source"
-    make -C "$work/source"
+    make -C "$work/source" zbootstrap
     install -m 755 "$work/source/zc" "$staged/zc"
+    install -m 755 "$work/source/zbootstrap" "$staged/zbootstrap"
     cp -R "$work/source/runtime" "$staged/runtime"
 fi
 
-if [ ! -x "$staged/zc" ] || [ ! -f "$staged/runtime/z_rt.h" ]; then
+if ! complete_package; then
     printf 'z installer: staged installation is incomplete\n' >&2
     exit 1
 fi

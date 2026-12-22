@@ -1,0 +1,31 @@
+import "../bootstrap/module_loader.z"
+
+def main() -> i64:
+    parent: i64 = file_open("tests/modules/root.z")
+    expected: i64 = file_open("tests/modules/nested/leaf.z")
+    source: mut slice[i64] = alloc_i64(256)
+    path: mut slice[i64] = alloc_i64(4096)
+    count: i64 = read_module(parent, source)
+    # The first declaration is import "nested/leaf.z".
+    child: i64 = module_open_child(parent, source, 8, 21, path)
+    valid: bool = count >= 21 and file_same(child, expected)
+    file_close(child)
+    child = module_open_child(parent, source, 8, 8, path)
+    valid = valid and child < 0
+    child = module_open_child(parent, source, -1, 21, path)
+    valid = valid and child < 0
+    child = module_open_child(parent, source, 8, 257, path)
+    valid = valid and child < 0
+    child = module_open_child(-1, source, 8, 21, path)
+    valid = valid and child < 0
+    source[8] = 0
+    child = module_open_child(parent, source, 8, 21, path)
+    valid = valid and child < 0
+    file_close(expected)
+    file_close(parent)
+    free_slice(path)
+    free_slice(source)
+    print(valid)
+    if valid:
+        return 0
+    return 1

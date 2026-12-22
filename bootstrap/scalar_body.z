@@ -1,3 +1,4 @@
+import "token_names.z"
 import "statement_scan.z"
 import "emitter.z"
 
@@ -6,15 +7,6 @@ def scalar_end(source: slice[i64], count: i64, start: i64) -> i64:
     if count < 0 or count > len(source) or start < 0 or start >= count:
         return -1
     return token_end(source, count, start)
-
-@pure
-def scalar_next(tokens: slice[i64], count: i64, start: i64) -> i64:
-    if count < 0 or count > len(tokens) or start < 0 or start > count:
-        return -1
-    for cursor in range(start, count):
-        if tokens[cursor] > 0:
-            return cursor
-    return -1
 
 @pure
 def scalar_reserved(source: slice[i64], count: i64, start: i64) -> bool:

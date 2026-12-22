@@ -94,6 +94,9 @@ make bench        # Run z vs C vs Rust benchmarks
 - Regenerate `bootstrap/selfhost.z` with `make export-selfhost` after changing
   the modular compiler. `make selfhost-check` verifies byte-for-byte exporter
   parity before checking successive compiler stages.
+- Check `make rebuild-check Z_STAGE0=/path/to/previous/zbootstrap` after
+  exporter or import changes. The exporter must compile with the previous
+  Z compiler and run without the checked-in standalone source.
 - Size lexer parity buffers for the full generated self-host source; its size
   can grow beyond the original 200 KB fixture allocation.
 - Exercise both prebuilt and source-fallback installs. The prebuilt path must

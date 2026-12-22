@@ -10,7 +10,18 @@ all: $(TARGET)
 zbootstrap: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
 	./$(TARGET) bootstrap/selfhost.z -o $@ --json
 
+ifdef Z_STAGE0
+bootstrap-compiler: rebuild
+else
 bootstrap-compiler: zbootstrap
+endif
+
+# Explicit rebuilds must never fall back to compiling the C frontend.
+rebuild:
+	LC_ALL=C sh tools/rebuild.sh
+
+rebuild-check:
+	LC_ALL=C sh tests/verify_rebuild.sh
 
 zcomposed: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
 	./$(TARGET) bootstrap/composed_main.z -o $@ --json
@@ -64,4 +75,4 @@ clean:
 	rm -f $(OBJS) $(TARGET) zbootstrap zcomposed zexport
 	rm -rf benchmarks/bin tests/bin
 
-.PHONY: all bootstrap-compiler composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench clean export-selfhost
+.PHONY: all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench clean export-selfhost

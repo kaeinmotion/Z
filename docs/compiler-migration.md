@@ -23,12 +23,16 @@ only for its fixture set; it does not establish full language or CLI parity.
 shell. Generated Z code and compiler stages can call `host_compile_c`; the
 service is not a replacement for the compiler front end or prover. The seed
 runtime in `runtime/z_rt.h` still supplies memory, I/O, argument, and generated
-program support. New `file_path` and `file_open_bytes` builtins expose checked
-path-byte operations to Z, but module loading still uses the existing C
-`file_open_child` path resolver. A Z implementation was attempted, but the
-seed prover could not establish the buffer bounds for composing the parent
-prefix and import span. File opening, handle lifecycle, rewind, and file
-identity also remain native OS services.
+program support. The compiler and exporter resolve imports in
+`bootstrap/module_loader.z`. They obtain the parent path with `file_path`,
+replace the filename with the import span, and call `file_open_bytes`.
+Absolute paths replace the whole parent path. The native boundary still
+handles file opening, handle lifetime, rewind and file identity.
+
+`make rebuild-check` exercises the modular Z compiler and exporter without
+the C frontend in the build directory. The previous Z executable, Clang and
+the native runtime remain required. The seed still provides the full CLI,
+proof reports and the reference implementation for parity checks.
 
 ## Next migration order
 

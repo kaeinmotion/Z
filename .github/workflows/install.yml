@@ -20,6 +20,8 @@ jobs:
           Z_INSTALL_PREFIX: ${{ runner.temp }}/z-install
           Z_BIN_DIR: ${{ runner.temp }}/z-bin
         run: sh tools/install.sh
+      - name: Rebuild the modular compiler without the C seed
+        run: make rebuild-check Z_STAGE0="$RUNNER_TEMP/z-install/zbootstrap"
       - name: Compile and run a verified program
         env:
           Z_BIN_DIR: ${{ runner.temp }}/z-bin

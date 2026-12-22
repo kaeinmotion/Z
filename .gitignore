@@ -9,3 +9,6 @@ benchmarks/bin/
 .DS_Store
 
 /zcomposed
+/zexport
+/runtime/*.o
+/.z-rebuild.*/

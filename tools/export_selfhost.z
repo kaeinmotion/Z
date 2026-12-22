@@ -1,6 +1,5 @@
 import "../bootstrap/module_loader.z"
-import "../bootstrap/typecheck.z"
-import "../bootstrap/typed_calls.z"
+import "../bootstrap/token_names.z"
 
 @pure
 def exporter_byte(source: slice[i64], count: i64, pos: i64, byte: i64) -> bool:
@@ -93,9 +92,8 @@ def exporter_collect(source: slice[i64], tokens: slice[i64], count: i64, starts:
         return -1
     used: i64 = 0
     for pos in range(0, count):
-        invariant used >= 0 and used <= 1024
         if tokens[pos] == 1 and typed_def(source, count, pos) and exporter_line_start(source, count, pos):
-            if used >= 1024:
+            if used < 0 or used >= 1024:
                 return -1
             if pos > count - 4:
                 return -1
@@ -103,22 +101,28 @@ def exporter_collect(source: slice[i64], tokens: slice[i64], count: i64, starts:
             if name < 0 or name >= count or used >= len(starts) or used >= len(bodies) or used >= len(ends) or used >= len(name_starts) or used >= len(name_ends):
                 return -1
             function_start: i64 = exporter_function_start(source, count, pos)
+            if used > 0:
+                previous: i64 = used - 1
+                if previous < 0 or previous >= len(ends):
+                    return -1
+                ends[previous] = function_start
             starts[used] = function_start
             bodies[used] = token_end(source, count, name)
             name_starts[used] = name
             name_ends[used] = token_end(source, count, name)
             ends[used] = count
             used += 1
-    if used < 1:
+    if used < 1 or used > 1024:
         return -1
-    for i in range(0, used):
-        if i + 1 < used:
-            ends[i] = starts[i + 1]
     return used
 
 def exporter_reach(source: slice[i64], tokens: slice[i64], count: i64, bodies: slice[i64], name_starts: slice[i64], name_ends: slice[i64], ends: slice[i64], reached: mut slice[i64], used: i64) -> bool:
     requires count >= 0 and count <= len(source) and count <= len(tokens)
-    if used < 1 or used > 1024 or used > len(bodies) or used > len(ends) or used > len(name_starts) or used > len(name_ends) or used > len(reached):
+    if used < 1 or used > 1024 or used > len(reached):
+        return False
+    if used > len(bodies) or used > len(ends):
+        return False
+    if used > len(name_starts) or used > len(name_ends):
         return False
     main_index: i64 = -1
     for i in range(0, used):
@@ -136,10 +140,14 @@ def exporter_reach(source: slice[i64], tokens: slice[i64], count: i64, bodies: s
         changed: bool = False
         for caller in range(0, used):
             if reached[caller] == 1:
-                for pos in range(0, count):
-                    if pos >= bodies[caller] and pos < ends[caller] and tokens[pos] == 1:
+                begin: i64 = bodies[caller]
+                limit: i64 = ends[caller]
+                if begin < 0 or begin > limit or limit > count:
+                    return False
+                for pos in range(begin, limit):
+                    if tokens[pos] == 1:
                         after: i64 = scalar_next(tokens, count, token_end(source, count, pos))
-                        if after >= 0 and after < count and after < ends[caller]:
+                        if after >= 0 and after < count and after < limit:
                             if source[after] == 40:
                                 for callee in range(0, used):
                                     if reached[callee] == 0 and same_name(source, pos, token_end(source, count, pos), name_starts[callee], name_ends[callee]):
@@ -162,21 +170,22 @@ def exporter_write(output: i64, source: slice[i64], count: i64, starts: slice[i6
             if begin < 0 or begin > finish or finish > count:
                 return False
             end: i64 = exporter_trim(source, count, begin, finish)
-            if end < begin:
+            if end < begin or end > finish:
                 return False
             if written and not file_write_byte(output, 10):
                 return False
-            for pos in range(0, count):
-                if pos >= begin and pos < end:
-                    byte: i64 = scan_byte(source, count, pos)
-                    if byte < 0 or not file_write_byte(output, byte):
-                        return False
+            for pos in range(begin, end):
+                byte: i64 = scan_byte(source, count, pos)
+                if byte < 0 or not file_write_byte(output, byte):
+                    return False
             written = True
     return written and file_write_byte(output, 10)
 
 def export_selfhost(input_path: str, output_path: str) -> bool:
     merged: i64 = file_temp()
-    valid: bool = merged >= 0 and flatten_modules(input_path, merged)
+    existing: i64 = file_open(output_path)
+    valid: bool = merged >= 0 and flatten_modules_protected(input_path, merged, existing)
+    file_close(existing)
     source: mut slice[i64] = alloc_i64(1000000)
     tokens: mut slice[i64] = alloc_i64(1000000)
     starts: mut slice[i64] = alloc_i64(1024)

@@ -22,13 +22,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and package z
         run: |
-          make
+          make zbootstrap
+          make rebuild Z_STAGE0=./zbootstrap
+          ./zexport bootstrap/composed_main.z "$RUNNER_TEMP/selfhost.z"
+          cmp bootstrap/selfhost.z "$RUNNER_TEMP/selfhost.z"
           platform=$(uname -s | tr '[:upper:]' '[:lower:]')
           arch=$(uname -m)
           mkdir -p "$RUNNER_TEMP/z-package/runtime"
-          install -m 755 zc "$RUNNER_TEMP/z-package/zc"
-          cp -R runtime/. "$RUNNER_TEMP/z-package/runtime/"
-          tar -czf "$RUNNER_TEMP/z-$platform-$arch.tar.gz" -C "$RUNNER_TEMP/z-package" zc runtime
+          install -m 755 zc zbootstrap "$RUNNER_TEMP/z-package/"
+          cp runtime/z_host.c runtime/z_host.h runtime/z_rt.h "$RUNNER_TEMP/z-package/runtime/"
+          tar -czf "$RUNNER_TEMP/z-$platform-$arch.tar.gz" -C "$RUNNER_TEMP/z-package" zc zbootstrap runtime
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.os }}

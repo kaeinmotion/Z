@@ -15,12 +15,14 @@ if [ "${Z_TEST_OMIT_RUNTIME:-}" = 1 ]; then
     rmdir "$destination/runtime"
 fi
 printf 'runtime fixture\n' > "$destination/runtime/z_rt.h"
+touch "$destination/runtime/z_host.c" "$destination/runtime/z_host.h"
 cat > "$destination/zc" <<'INNER'
 #!/bin/sh
 printf 'cwd=%s\n' "$PWD"
 printf 'arg=%s\n' "$1"
 INNER
 chmod 755 "$destination/zc"
+cp "$destination/zc" "$destination/zbootstrap"
 EOF
 
 for command in make clang; do
@@ -48,13 +50,15 @@ fi
 arch=$(uname -m)
 mkdir -p "$tmp/prebuilt-package/runtime" "$tmp/prebuilt-assets" "$tmp/prebuilt-bin"
 printf 'prebuilt runtime\n' > "$tmp/prebuilt-package/runtime/z_rt.h"
+touch "$tmp/prebuilt-package/runtime/z_host.c" "$tmp/prebuilt-package/runtime/z_host.h"
 cat > "$tmp/prebuilt-package/zc" <<'EOF'
 #!/bin/sh
 printf 'prebuilt cwd=%s\n' "$PWD"
 EOF
 chmod 755 "$tmp/prebuilt-package/zc"
+cp "$tmp/prebuilt-package/zc" "$tmp/prebuilt-package/zbootstrap"
 LC_ALL=C tar -czf "$tmp/prebuilt-assets/z-$platform-$arch.tar.gz" \
-    -C "$tmp/prebuilt-package" zc runtime >/dev/null 2>&1
+    -C "$tmp/prebuilt-package" zc zbootstrap runtime >/dev/null 2>&1
 for command in chmod cat curl dirname grep gzip mkdir mktemp mv rm tar uname; do
     if [ "$command" = mv ]; then
         target=$real_mv
@@ -68,6 +72,7 @@ HOME="$tmp/prebuilt-home" PATH="$tmp/prebuilt-bin" \
     Z_INSTALL_PREFIX="$tmp/prebuilt-install" Z_BIN_DIR="$tmp/prebuilt-user-bin" \
     /bin/sh "$repo/tools/install.sh" >/dev/null
 test -f "$tmp/prebuilt-install/runtime/z_rt.h"
+test -x "$tmp/prebuilt-install/zbootstrap"
 test "$(cd / && "$tmp/prebuilt-user-bin/z" example.z)" = 'prebuilt cwd=/'
 
 PATH="$tmp/bin:$PATH" Z_INSTALL_PREFIX="$tmp/install" Z_BIN_DIR="$tmp/user-bin" \
@@ -80,6 +85,7 @@ if [ "$result" != "$expected" ]; then
     exit 1
 fi
 test -f "$tmp/install/runtime/z_rt.h"
+test -x "$tmp/install/zbootstrap"
 
 mkdir -p "$tmp/preserved-install/runtime"
 printf 'previous compiler\n' > "$tmp/preserved-install/zc"
@@ -120,5 +126,9 @@ EOF
 grep -q '"status": "proven"' "$tmp/install.json"
 probe_status=0
 (cd "$tmp" && ./install-probe) || probe_status=$?
+test "$probe_status" -eq 42
+(cd "$tmp" && "$tmp/real-install/zbootstrap" install-probe.z bootstrap.c bootstrap)
+probe_status=0
+"$tmp/bootstrap" || probe_status=$?
 test "$probe_status" -eq 42
 printf 'installer integration test passed\n'

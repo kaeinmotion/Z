@@ -1,3 +1,4 @@
+import "token_names.z"
 import "abi.z"
 import "scalar_symbols.z"
 import "general_scalar.z"
@@ -5,12 +6,6 @@ import "statement_scan.z"
 import "scalar_body.z"
 
 # Types use 1 i64, 2 bool, 3 str, 4 slice[i64], 5 mut slice[i64], 6 void.
-@pure
-def scan_byte(source: slice[i64], count: i64, pos: i64) -> i64:
-    if count < 0 or count > len(source) or pos < 0 or pos >= count:
-        return -1
-    return source[pos]
-
 @pure
 def typed_word(source: slice[i64], count: i64, pos: i64, code: i64) -> bool:
     if count < 0 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
@@ -301,14 +296,6 @@ def typed_decreases(source: slice[i64], count: i64, pos: i64) -> bool:
         return False
     if pos >= 0 and pos < 1000000:
         return token_length(source, count, pos) == 9 and scan_byte(source, count, pos) == 100 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 99 and scan_byte(source, count, pos + 3) == 114 and scan_byte(source, count, pos + 4) == 101 and scan_byte(source, count, pos + 5) == 97 and scan_byte(source, count, pos + 6) == 115 and scan_byte(source, count, pos + 7) == 101 and scan_byte(source, count, pos + 8) == 115
-    return False
-
-@pure
-def typed_def(source: slice[i64], count: i64, pos: i64) -> bool:
-    if count < 3 or count > 1000000 or count > len(source) or pos < 0 or pos >= count:
-        return False
-    if pos >= 0 and pos <= 1000000:
-        return token_length(source, count, pos) == 3 and scan_byte(source, count, pos) == 100 and scan_byte(source, count, pos + 1) == 101 and scan_byte(source, count, pos + 2) == 102
     return False
 
 # Prior callees must be independently verified and contract-free.

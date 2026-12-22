@@ -1,0 +1,50 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+work=$(mktemp -d "${TMPDIR:-/tmp}/z-rebuild-check.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+stage0=${Z_STAGE0:-"$HOME/.local/share/z/zbootstrap"}
+mkdir "$work/bootstrap" "$work/tools" "$work/runtime" "$work/tests"
+cp "$stage0" "$work/previous zbootstrap"
+cp Makefile "$work/"
+cp tools/rebuild.sh tools/export_selfhost.z "$work/tools/"
+cp runtime/z_rt.h runtime/z_host.c runtime/z_host.h "$work/runtime/"
+for source in bootstrap/*.z; do
+    if [ "$source" != bootstrap/selfhost.z ]; then
+        cp "$source" "$work/bootstrap/"
+    fi
+done
+cp -R tests/modules tests/exporter "$work/tests/"
+cp tests/valid_bootstrap_import_path.z tests/fail_*.z tests/test_exporter.sh "$work/tests/"
+(
+    cd "$work"
+    make rebuild Z_STAGE0="./previous zbootstrap"
+    sh tests/test_exporter.sh
+    ./zexport bootstrap/composed_main.z regenerated.z
+    ./zbootstrap tests/valid_bootstrap_import_path.z path.c path
+    test "$(./path)" = true
+    ./zbootstrap tests/modules/root.z program.c program
+    status=0
+    ./program || status=$?
+    test "$status" = 2
+    cp tests/modules/nested/shared.z original.z
+    if ./zbootstrap tests/modules/root.z tests/modules/nested/shared.z; then
+        echo "Rebuilt compiler overwrote a module" >&2
+        exit 1
+    fi
+    cmp original.z tests/modules/nested/shared.z
+    if ./zbootstrap tests/modules/cycle.z rejected.c; then
+        echo "Rebuilt compiler accepted an import cycle" >&2
+        exit 1
+    fi
+    for input in tests/fail_*.z; do
+        if ./zbootstrap "$input" rejected.c > rejection.log; then
+            echo "Rebuilt compiler accepted $input" >&2
+            exit 1
+        fi
+        test ! -e rejected.c
+    done
+)
+cmp bootstrap/selfhost.z "$work/regenerated.z"
+echo "Rebuild passed without the C seed or a prebuilt exporter."

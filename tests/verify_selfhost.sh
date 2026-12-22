@@ -29,7 +29,7 @@ for input in tests/bootstrap_executable.z tests/valid_bootstrap_abi.z tests/vali
     tests/valid_bootstrap_counter_loop.z tests/valid_bootstrap_counter_proofs.z \
     tests/valid_bootstrap_dbm_incremental.z tests/valid_bootstrap_decrement_loop.z \
     tests/valid_bootstrap_guarded_call.z tests/valid_bootstrap_io.z \
-    tests/valid_bootstrap_file_path.z \
+    tests/valid_bootstrap_file_path.z tests/valid_bootstrap_import_path.z \
     tests/valid_bootstrap_statements.z tests/valid_structs.z tests/valid_struct_return.z \
     tests/valid_recursive_termination.z tests/valid_mutual_recursion.z tests/valid_composed_loops.z \
     tests/valid_composed_division.z tests/valid_composed_dynamic_alloc.z tests/valid_program_args.z \
