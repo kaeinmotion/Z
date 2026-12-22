@@ -14,6 +14,31 @@ mkdir -p "$work/package" "$work/assets"
 sh tools/portable_release.sh "$work/package"
 tar -czf "$work/assets/z-$platform-$arch.tar.gz" -C "$work/package" .
 prefix="$work/install's \$home"
+mkdir "$work/unrelated" "$work/unrelated-bin" "$work/safe-bin"
+printf 'keep\n' > "$work/unrelated/data"
+printf 'keep\n' > "$work/unrelated-bin/z"
+if Z_INSTALL_PREFIX="$work/unrelated" Z_BIN_DIR="$work/safe-bin" sh tools/install.sh > /dev/null 2>&1; then
+    echo "Installer replaced an unrelated directory" >&2
+    exit 1
+fi
+if Z_INSTALL_PREFIX="$work/safe-prefix" Z_BIN_DIR="$work/unrelated-bin" sh tools/install.sh > /dev/null 2>&1; then
+    echo "Installer replaced an unrelated launcher" >&2
+    exit 1
+fi
+ln -s "$work/unrelated" "$work/prefix-link"
+if Z_INSTALL_PREFIX="$work/prefix-link" Z_BIN_DIR="$work/safe-bin" sh tools/install.sh > /dev/null 2>&1; then
+    echo "Installer replaced a symlinked prefix" >&2
+    exit 1
+fi
+ln -s "$work/unrelated/data" "$work/safe-bin/z"
+if Z_INSTALL_PREFIX="$work/safe-prefix" Z_BIN_DIR="$work/safe-bin" sh tools/install.sh > /dev/null 2>&1; then
+    echo "Installer followed a launcher symlink" >&2
+    exit 1
+fi
+test "$(cat "$work/unrelated/data")" = keep
+test "$(cat "$work/unrelated-bin/z")" = keep
+Z_RELEASE_BASE_URL="file://$work/assets" Z_INSTALL_PREFIX="$prefix" \
+    Z_BIN_DIR="$work/bin" sh tools/install.sh >/dev/null
 Z_RELEASE_BASE_URL="file://$work/assets" Z_INSTALL_PREFIX="$prefix" \
     Z_BIN_DIR="$work/bin" sh tools/install.sh >/dev/null
 cat > "$work/example.z" <<'EOF'

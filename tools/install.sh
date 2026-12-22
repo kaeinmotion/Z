@@ -15,13 +15,36 @@ prefix=${Z_INSTALL_PREFIX:-"$HOME/.local/share/z"}
 bin_dir=${Z_BIN_DIR:-"$HOME/.local/bin"}
 case "$prefix" in /*) ;; *) prefix=$PWD/$prefix ;; esac
 case "$bin_dir" in /*) ;; *) bin_dir=$PWD/$bin_dir ;; esac
+case "$prefix" in
+    /|*/|*/.|*/..) echo "z installer: use a specific installation directory" >&2; exit 1 ;;
+esac
+if [ -L "$prefix" ] || { [ -e "$prefix" ] && {
+    [ ! -d "$prefix" ] || [ ! -x "$prefix/driver-$arch" ] ||
+    [ ! -f "$prefix/z_native.sh" ] || [ ! -x "$prefix/zdiagnostic" ];
+}; }; then
+    echo "z installer: refusing to replace an unrelated installation directory" >&2
+    exit 1
+fi
+launcher="$bin_dir/z"
+if [ -L "$launcher" ] || { [ -e "$launcher" ] && {
+    [ ! -f "$launcher" ] || ! grep -Fq 'exec /bin/sh "$Z_NATIVE_HOME/z_native.sh" "$@"' "$launcher";
+}; }; then
+    echo "z installer: refusing to replace an unrelated launcher" >&2
+    exit 1
+fi
 parent=$(dirname "$prefix")
 mkdir -p "$parent"
+backup="$parent/.z-backup.$$"
+if [ -e "$backup" ] || [ -L "$backup" ]; then
+    echo "z installer: backup path already exists" >&2
+    exit 1
+fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/z-install.XXXXXX")
 staged=$(mktemp -d "$parent/.z-stage.XXXXXX")
-backup="$parent/.z-backup.$$"
+launcher_tmp=
 cleanup_native() {
     rm -rf "$work" "$staged"
+    if [ -n "$launcher_tmp" ]; then rm -f "$launcher_tmp"; fi
     if [ -e "$backup" ] && [ ! -e "$prefix" ]; then
         mv "$backup" "$prefix"
     fi
@@ -63,6 +86,16 @@ if ! { curl -fsSL "$release/z-$platform-$(uname -m).tar.gz" -o "$archive" 2>/dev
     cp -R "$source_root/stdlib" "$staged/"
     complete_native || { echo "z installer: native build is incomplete" >&2; exit 1; }
 fi
+mkdir -p "$bin_dir"
+quoted_prefix=$(printf '%s' "$prefix" | sed "s/'/'\\\\''/g")
+launcher_tmp=$(mktemp "$bin_dir/.z-launcher.XXXXXX")
+cat > "$launcher_tmp" <<EOF
+#!/bin/sh
+Z_NATIVE_HOME='$quoted_prefix'
+export Z_NATIVE_HOME
+exec /bin/sh "\$Z_NATIVE_HOME/z_native.sh" "\$@"
+EOF
+chmod 755 "$launcher_tmp"
 if [ -e "$prefix" ]; then
     mv "$prefix" "$backup"
 fi
@@ -70,16 +103,13 @@ if ! mv "$staged" "$prefix"; then
     echo "z installer: activation failed" >&2
     exit 1
 fi
+if ! mv -f "$launcher_tmp" "$launcher"; then
+    rm -rf "$prefix"
+    echo "z installer: launcher activation failed" >&2
+    exit 1
+fi
+launcher_tmp=
 rm -rf "$backup"
-mkdir -p "$bin_dir"
-quoted_prefix=$(printf '%s' "$prefix" | sed "s/'/'\\\\''/g")
-cat > "$bin_dir/z" <<EOF
-#!/bin/sh
-Z_NATIVE_HOME='$quoted_prefix'
-export Z_NATIVE_HOME
-exec /bin/sh "\$Z_NATIVE_HOME/z_native.sh" "\$@"
-EOF
-chmod 755 "$bin_dir/z"
 printf 'Installed z at %s\n' "$prefix"
 case ":${PATH}:" in
     *":${bin_dir}:"*) ;;
