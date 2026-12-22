@@ -12,6 +12,8 @@ installation on macOS ARM64 and Linux x86-64. Measure runtime and agent
 performance against fixed C and Rust baselines. See
 [docs/mission.md](docs/mission.md) for current goals and limitations.
 
+For standalone programs, see [the verified quickstart](docs/agent-quickstart.md).
+
 ## Core Workflow for AI Agents
 
 Use the native CLI and inspect its JSON result. From a checkout run

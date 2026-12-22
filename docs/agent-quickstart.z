@@ -1,0 +1,7 @@
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(4)
+    for i in range(0, len(values)):
+        values[i] = i * 2
+    print(values[3])
+    free_slice(values)
+    return 0

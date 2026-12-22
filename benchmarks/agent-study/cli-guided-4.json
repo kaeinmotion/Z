@@ -1,0 +1,57 @@
+{
+  "model": "gpt-6-luna",
+  "codex_version": "codex-cli 0.179.0",
+  "platform": "macOS-15.1-arm64-arm-64bit-Mach-O",
+  "timing": "CLI process start through exit, including task reading and agent verification",
+  "rates": {
+    "model": "gpt-6-luna",
+    "uncached_input": "0.10",
+    "cached_input": "0.01",
+    "cache_write": "0.125",
+    "output": "0.50",
+    "long_context_threshold": 272000,
+    "long_context_input_multiplier": "2",
+    "long_context_output_multiplier": "1.5"
+  },
+  "results": {
+    "z": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 29.329760709078982,
+      "usage": {
+        "input_tokens": 146837,
+        "cached_input_tokens": 136025,
+        "output_tokens": 1115
+      },
+      "source": "import \"stdlib/histogram.z\"\n\ndef main() -> i64:\n    counts: mut slice[i64] = alloc_i64(251)\n    for i in range(0, 4096):\n        value: i64 = (3 * i * i + 17 * i + 11) % 251\n        ok: bool = increment_bin_i64(counts, value, 4096)\n        if not ok:\n            free_slice(counts)\n            return 1\n    best: i64 = largest_bin_i64(counts)\n    if best < 0 or best >= len(counts):\n        free_slice(counts)\n        return 1\n    frequency: i64 = counts[best]\n    print(best)\n    print(frequency)\n    free_slice(counts)\n    return 0\n",
+      "estimated_cost_usd": "0.00299895"
+    },
+    "C": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 20.35478000016883,
+      "usage": {
+        "input_tokens": 83695,
+        "cached_input_tokens": 75215,
+        "output_tokens": 666
+      },
+      "source": "#include <stdio.h>\n\nint main(void) {\n\tint frequency[251] = {0};\n\n\tfor (int i = 0; i < 4096; i++) {\n\t\tint value = (3 * i * i + 17 * i + 11) % 251;\n\t\tfrequency[value]++;\n\t}\n\n\tint best_value = 0;\n\tfor (int value = 1; value < 251; value++) {\n\t\tif (frequency[value] > frequency[best_value]) {\n\t\t\tbest_value = value;\n\t\t}\n\t}\n\n\tprintf(\"%d\\n%d\\n\", best_value, frequency[best_value]);\n\treturn 0;\n}\n",
+      "estimated_cost_usd": "0.00193315"
+    },
+    "Rust": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 32.69249766599387,
+      "usage": {
+        "input_tokens": 154524,
+        "cached_input_tokens": 145305,
+        "output_tokens": 1177
+      },
+      "source": "fn main() {\n    let mut frequencies = [0_usize; 251];\n\n    for i in 0_usize..4096 {\n        let value = (3 * i * i + 17 * i + 11) % 251;\n        frequencies[value] += 1;\n    }\n\n    let (value, frequency) = frequencies\n        .iter()\n        .enumerate()\n        .max_by_key(|&(value, frequency)| (*frequency, std::cmp::Reverse(value)))\n        .unwrap();\n\n    println!(\"{value}\\n{frequency}\");\n}\n",
+      "estimated_cost_usd": "0.00296345"
+    }
+  }
+}

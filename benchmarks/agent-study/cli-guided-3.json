@@ -1,0 +1,57 @@
+{
+  "model": "gpt-6-luna",
+  "codex_version": "codex-cli 0.179.0",
+  "platform": "macOS-15.1-arm64-arm-64bit-Mach-O",
+  "timing": "CLI process start through exit, including task reading and agent verification",
+  "rates": {
+    "model": "gpt-6-luna",
+    "uncached_input": "0.10",
+    "cached_input": "0.01",
+    "cache_write": "0.125",
+    "output": "0.50",
+    "long_context_threshold": 272000,
+    "long_context_input_multiplier": "2",
+    "long_context_output_multiplier": "1.5"
+  },
+  "results": {
+    "z": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 48.48673262516968,
+      "usage": {
+        "input_tokens": 87433,
+        "cached_input_tokens": 77954,
+        "output_tokens": 737
+      },
+      "source": "import \"stdlib/histogram.z\"\n\ndef main() -> i64:\n    counts: mut slice[i64] = alloc_i64(251)\n    for i in range(0, len(counts)):\n        counts[i] = 0\n    for i in range(0, 4096):\n        value: i64 = (3 * i * i + 17 * i + 11) % 251\n        ok: bool = increment_bin_i64(counts, value, 4096)\n        if not ok:\n            free_slice(counts)\n            return 1\n    best: i64 = largest_bin_i64(counts)\n    if best < 0 or best >= len(counts):\n        free_slice(counts)\n        return 1\n    frequency: i64 = counts[best]\n    print(best)\n    print(frequency)\n    free_slice(counts)\n    return 0\n",
+      "estimated_cost_usd": "0.00209594"
+    },
+    "C": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 25.542539458023384,
+      "usage": {
+        "input_tokens": 101107,
+        "cached_input_tokens": 92333,
+        "output_tokens": 977
+      },
+      "source": "#include <stdio.h>\n\nint main(void) {\n\tint counts[251] = {0};\n\tint best_value = 0;\n\n\tfor (int i = 0; i < 4096; ++i) {\n\t\tint value = (3 * i * i + 17 * i + 11) % 251;\n\t\t++counts[value];\n\t}\n\n\tfor (int value = 1; value < 251; ++value) {\n\t\tif (counts[value] > counts[best_value]) {\n\t\t\tbest_value = value;\n\t\t}\n\t}\n\n\tprintf(\"%d\\n%d\\n\", best_value, counts[best_value]);\n\treturn 0;\n}\n",
+      "estimated_cost_usd": "0.00228923"
+    },
+    "Rust": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 44.95356274978258,
+      "usage": {
+        "input_tokens": 101397,
+        "cached_input_tokens": 92646,
+        "output_tokens": 983
+      },
+      "source": "fn main() {\n    let mut counts = [0usize; 251];\n\n    for i in 0usize..4096 {\n        let value = (3 * i * i + 17 * i + 11) % 251;\n        counts[value] += 1;\n    }\n\n    let (value, frequency) = counts\n        .iter()\n        .enumerate()\n        .max_by(|(value_a, count_a), (value_b, count_b)| {\n            count_a.cmp(count_b).then_with(|| value_b.cmp(value_a))\n        })\n        .unwrap();\n\n    println!(\"{value}\\n{frequency}\");\n}\n",
+      "estimated_cost_usd": "0.00229306"
+    }
+  }
+}

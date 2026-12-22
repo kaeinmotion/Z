@@ -1,0 +1,57 @@
+{
+  "model": "gpt-6-luna",
+  "codex_version": "codex-cli 0.179.0",
+  "platform": "macOS-15.1-arm64-arm-64bit-Mach-O",
+  "timing": "CLI process start through exit, including task reading and agent verification",
+  "rates": {
+    "model": "gpt-6-luna",
+    "uncached_input": "0.10",
+    "cached_input": "0.01",
+    "cache_write": "0.125",
+    "output": "0.50",
+    "long_context_threshold": 272000,
+    "long_context_input_multiplier": "2",
+    "long_context_output_multiplier": "1.5"
+  },
+  "results": {
+    "z": {
+      "completed": true,
+      "verified": false,
+      "correct": false,
+      "seconds": 26.699051124975085,
+      "usage": {
+        "input_tokens": 186218,
+        "cached_input_tokens": 174664,
+        "output_tokens": 769
+      },
+      "source": "def main() -> void:\n    counts: [i64; 251] = [0; 251]\n    for i in range(0, 4096):\n        value: i64 = (3 * i * i + 17 * i + 11) % 251\n        counts[value] = counts[value] + 1\n    best: i64 = 0\n    for value in range(1, 251):\n        if counts[value] > counts[best]:\n            best = value\n    print(best)\n    print(counts[best])\n",
+      "estimated_cost_usd": "0.00328654"
+    },
+    "C": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 17.103420125087723,
+      "usage": {
+        "input_tokens": 66412,
+        "cached_input_tokens": 58138,
+        "output_tokens": 567
+      },
+      "source": "#include <stdio.h>\n\nint main(void) {\n    int counts[251] = {0};\n    for (int i = 0; i < 4096; ++i) {\n        int value = (3 * i * i + 17 * i + 11) % 251;\n        ++counts[value];\n    }\n\n    int best_value = 0;\n    int best_frequency = counts[0];\n    for (int value = 1; value < 251; ++value) {\n        if (counts[value] > best_frequency) {\n            best_value = value;\n            best_frequency = counts[value];\n        }\n    }\n\n    printf(\"%d\\n%d\\n\", best_value, best_frequency);\n    return 0;\n}\n",
+      "estimated_cost_usd": "0.00169228"
+    },
+    "Rust": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 28.404589084209874,
+      "usage": {
+        "input_tokens": 118954,
+        "cached_input_tokens": 109931,
+        "output_tokens": 1111
+      },
+      "source": "fn main() {\n    let mut counts = [0usize; 251];\n\n    for i in 0usize..4096 {\n        let value = (3 * i * i + 17 * i + 11) % 251;\n        counts[value] += 1;\n    }\n\n    let (value, frequency) = counts\n        .iter()\n        .enumerate()\n        .max_by(|(value_a, count_a), (value_b, count_b)| {\n            count_a.cmp(count_b).then_with(|| value_b.cmp(value_a))\n        })\n        .unwrap();\n\n    println!(\"{value}\\n{frequency}\");\n}\n",
+      "estimated_cost_usd": "0.00255711"
+    }
+  }
+}

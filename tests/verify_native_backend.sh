@@ -19,6 +19,7 @@ for driver in validate_ir validate_capacity; do
     compile "tests/native_backend/drivers/$driver.z" "$work/$driver"
     "$work/$driver"
 done
+sh tools/native_test_case.sh docs/agent-quickstart.z
 for source in tests/native_backend/floats/*.z; do
     sh tools/native_test_case.sh "$source"
 done

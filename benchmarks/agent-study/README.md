@@ -194,3 +194,35 @@ These measurements cannot establish a general productivity advantage.
 ```sh
 python3 benchmarks/verify_native_agent_study.py --trial 8
 ```
+
+## Controlled CLI comparisons
+
+The [baseline](cli-baseline.json) and four guided runs
+([1](cli-guided-1.json), [2](cli-guided-2.json),
+[3](cli-guided-3.json), [4](cli-guided-4.json)) used Codex CLI 0.179.0
+with the same model and task. Each language ran in a separate temporary
+workspace. Guided Z sessions received the [quickstart](../../docs/agent-quickstart.md)
+and standard library. The baseline Z session produced unsupported syntax.
+
+| Language | Guided correct | Median seconds | Median estimated USD |
+| --- | ---: | ---: | ---: |
+| z native | 4/4 | 26.45 | 0.00222 |
+| C | 4/4 | 21.65 | 0.00198 |
+| Rust | 4/4 | 27.46 | 0.00225 |
+
+Timing spans CLI process launch through exit, including reading and the
+agent's checks. Each saved submission was independently rebuilt and run.
+The four runs were concurrent across languages, so scheduling and service
+latency affect timing. Costs use recorded rates and CLI token counts. Cache
+write charges are unavailable in these events and are excluded. These
+results do not establish a general language ranking.
+
+```sh
+make native-tools
+python3 -m benchmarks.run_agent_comparison --model gpt-6-luna \
+  --rates benchmarks/agent-study/gpt-6-luna-standard-rates.json --output run.json
+python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-guided-{1,2,3,4}.json
+```
+
+The authoring command requires an authenticated Codex CLI, Clang and Rust.
+Each invocation launches three model sessions and may incur API charges.
