@@ -143,3 +143,18 @@ behind C and Rust on all three workloads.
 ```sh
 python3 benchmarks/apps/compare_native.py --runs 7 --output results.json
 ```
+
+## Scalar loop exit optimization
+
+The [15-run macOS ARM64 report](results-scalar-loop-macos-arm64.json) measures
+the native optimizer after adding early exits for effect-free scalar loops.
+All outputs matched the independent references. Median milliseconds follow.
+
+| Application | Z | C | Rust |
+| --- | ---: | ---: | ---: |
+| Prime count | 13.39 | 78.04 | 78.55 |
+| Histogram | 7.99 | 5.01 | 5.20 |
+| Grid path | 33.90 | 13.27 | 13.63 |
+
+The working tree contained an unrelated README edit during measurement.
+Z leads on prime count in this run. Histogram and grid path remain slower.
