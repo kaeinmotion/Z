@@ -112,7 +112,7 @@ def native_x64_load(output: i64, slot: i64, second: bool) -> bool:
     return file_write_str(output, ",%rax\n")
 
 def native_x64_operand(output: i64, op: i64, arg: i64, second: bool) -> bool:
-    if not ((op == 1 and arg >= 0 and arg <= 65535) or (op == 2 and arg >= 0 and arg < 128)):
+    if not ((op == 1 and arg >= 0 and arg <= 4294967295) or (op == 2 and arg >= 0 and arg < 128)):
         return False
     if op == 2:
         return native_x64_load(output, arg, second)
@@ -201,7 +201,7 @@ def native_x64_bool_data(output: i64) -> bool:
 # Fuse scalar operations and slice reads only when no branch enters the sequence.
 @pure
 def native_x64_fast_operand(op: i64, arg: i64) -> bool:
-    return (op == 1 and arg >= 0 and arg <= 65535) or (op == 2 and arg >= 0 and arg < 128)
+    return (op == 1 and arg >= 0 and arg <= 4294967295) or (op == 2 and arg >= 0 and arg < 128)
 
 @pure
 def native_x64_scalar_binary(op: i64) -> bool:

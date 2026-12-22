@@ -302,11 +302,16 @@ def arm64_bool_data(output: i64) -> bool:
 # Fuse straight-line scalar expressions when no control flow enters the middle.
 def arm64_operand(output: i64, op: i64, arg: i64, second: bool) -> bool:
     if op == 1:
-        if arg < 0 or arg > 65535:
+        if arg < 0 or arg > 4294967295:
             return False
+        reg: i64 = 9
         if second:
-            return file_write_str(output, "    mov x10, #") and arm64_decimal(output, arg) and file_write_str(output, "\n")
-        return file_write_str(output, "    mov x9, #") and arm64_decimal(output, arg) and file_write_str(output, "\n")
+            reg = 10
+        if not file_write_str(output, "    movz x") or not arm64_decimal(output, reg) or not file_write_str(output, ", #") or not arm64_decimal(output, arg % 65536) or not file_write_str(output, "\n"):
+            return False
+        if arg > 65535:
+            return file_write_str(output, "    movk x") and arm64_decimal(output, reg) and file_write_str(output, ", #") and arm64_decimal(output, arg // 65536) and file_write_str(output, ", lsl #16\n")
+        return True
     if op != 2:
         return False
     return arm64_load_slot(output, arg, second)
@@ -340,7 +345,7 @@ def arm64_fast_binary(output: i64, op: i64) -> bool:
 
 @pure
 def arm64_fast_operand(op: i64, arg: i64) -> bool:
-    return (op == 1 and arg >= 0 and arg <= 65535) or (op == 2 and arg >= 0 and arg < 128)
+    return (op == 1 and arg >= 0 and arg <= 4294967295) or (op == 2 and arg >= 0 and arg < 128)
 
 def arm64_fast_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
     if pc < 0 or pc >= 262140 or count < 1 or count > 262144:
