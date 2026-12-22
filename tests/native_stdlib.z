@@ -1,7 +1,10 @@
 import "../stdlib/integers.z"
 import "../stdlib/slices.z"
+import "../stdlib/math.z"
 
 def main() -> i64:
+    if abs_i64(-100000000) != 100000000 or abs_i64(100000000) != 100000000 or abs_i64(0) != 0:
+        return 9
     if min_i64(-7, 3) != -7 or max_i64(-7, 3) != 3:
         return 1
     if min_i64(5, 5) != 5 or max_i64(5, 5) != 5:

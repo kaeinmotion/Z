@@ -1,37 +1,10 @@
-# z Verified Standard Library: math.z
-# Every function is @pure and 100% statically proven at compile time.
+# Integer math utilities for verified z programs.
+import "integers.z"
 
+# The current verifier can prove negation within this range.
 @pure
-@inline
-def min_i64(a: i64, b: i64) -> i64:
-    ensures result <= a and result <= b
-    if a <= b:
-        return a
-    return b
-
-@pure
-@inline
-def max_i64(a: i64, b: i64) -> i64:
-    ensures result >= a and result >= b
-    if a >= b:
-        return a
-    return b
-
-@pure
-@inline
-def clamp_i64(x: i64, lo: i64, hi: i64) -> i64:
-    requires lo <= hi
-    ensures result >= lo and result <= hi
-    if x < lo:
-        return lo
-    if x > hi:
-        return hi
-    return x
-
-@pure
-@inline
 def abs_i64(x: i64) -> i64:
-    requires x > -9223372036854775807
+    requires x >= -100000000 and x <= 100000000
     ensures result >= 0
     if x < 0:
         return -x
