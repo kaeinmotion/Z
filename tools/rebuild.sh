@@ -22,17 +22,19 @@ native() {
 
 "$stage0" tools/export_selfhost.z "$work/export1.c"
 native export1
+"$stage0" tools/compare_files.z "$work/compare.c"
+native compare
 "$work/export1" bootstrap/composed_main.z "$work/compiler.z"
 "$stage0" "$work/compiler.z" "$work/stage1.c"
 native stage1
 "$work/stage1" tools/export_selfhost.z "$work/export2.c"
 native export2
 "$work/export2" bootstrap/composed_main.z "$work/rebuilt.z"
-cmp "$work/compiler.z" "$work/rebuilt.z"
+"$work/compare" "$work/compiler.z" "$work/rebuilt.z"
 "$work/stage1" "$work/rebuilt.z" "$work/stage2.c"
 native stage2
 "$work/stage2" "$work/rebuilt.z" "$work/stage3.c"
-cmp "$work/stage2.c" "$work/stage3.c"
+"$work/compare" "$work/stage2.c" "$work/stage3.c"
 mv "$work/export2" ./zexport
 mv "$work/stage2" ./zbootstrap
 echo "Rebuilt zbootstrap and zexport from Z sources. Stages 2 and 3 agree."

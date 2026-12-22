@@ -8,7 +8,7 @@ stage0=${Z_STAGE0:-"$HOME/.local/share/z/zbootstrap"}
 mkdir "$work/bootstrap" "$work/tools" "$work/runtime" "$work/tests"
 cp "$stage0" "$work/previous zbootstrap"
 cp Makefile "$work/"
-cp tools/rebuild.sh tools/export_selfhost.z "$work/tools/"
+cp tools/rebuild.sh tools/export_selfhost.z tools/compare_files.z "$work/tools/"
 cp runtime/path.z runtime/z_rt.h runtime/z_host.c runtime/z_host.h "$work/runtime/"
 for source in bootstrap/*.z; do
     if [ "$source" != bootstrap/selfhost.z ]; then
@@ -25,6 +25,17 @@ cp tests/valid_bootstrap_import_path.z tests/valid_runtime_path.z tests/valid_bo
     grep -q 'sh tools/rebuild.sh' default-build
     make all export-selfhost Z_STAGE0="./previous zbootstrap"
     test ! -e zc
+    ./zbootstrap tools/compare_files.z compare.c compare
+    printf 'a\000b' > left
+    printf 'a\000b' > right
+    ./compare left right
+    printf 'c' >> right
+    status=0
+    ./compare left right || status=$?
+    test "$status" -eq 1
+    status=0
+    ./compare left missing || status=$?
+    test "$status" -eq 2
     sh tests/test_exporter.sh
     sh tests/test_bootstrap_cli.sh ./zbootstrap
     ./zbootstrap tests/valid_runtime_path.z resolve.c resolve

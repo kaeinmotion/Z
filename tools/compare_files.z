@@ -1,0 +1,23 @@
+def main() -> i64:
+    if arg_count() != 3:
+        return 2
+    left: i64 = file_open(arg_at(1))
+    right: i64 = file_open(arg_at(2))
+    if left < 0 or right < 0:
+        file_close(left)
+        file_close(right)
+        return 2
+    result: i64 = 3
+    # Bound the scan so an unending input cannot keep the build alive.
+    for offset in range(0, 1000000000):
+        a: i64 = file_read_byte(left)
+        b: i64 = file_read_byte(right)
+        if a != b:
+            result = 1
+            break
+        if a < 0:
+            result = 0
+            break
+    file_close(left)
+    file_close(right)
+    return result
