@@ -1,14 +1,16 @@
 # z
 
-z is a statically typed, compiled language with Python-like syntax and contract verification. Its native compiler is written in z.
+z is a statically typed, native-compiled language with built-in contract verification.
 
-```z
-def main() -> i64:
-    answer: i64 = 6 * 7
-    assert answer == 42
-    print(answer)
-    return 0
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kaeinmotion/Z/main/tools/install.sh | sh
 ```
+
+[Setup and requirements](docs/setup.md)
+
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -17,17 +19,20 @@ flowchart LR
     compiler -->|Rejected| errors[Diagnostics]
 ```
 
-## Install
+## Write z
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/kaeinmotion/Z/main/tools/install.sh | sh
+Save as `main.z`.
+
+```z
+def main() -> i64:
+    answer: i64 = 6 * 7
+    print(answer)
+    return 0
 ```
-
-Supported targets are macOS ARM64 and Linux x86-64. Install Xcode Command Line Tools on macOS, or GNU binutils and glibc on Linux. The installer uses a release package when available and otherwise bootstraps from the source archive. Open a new shell if the installer updates your PATH.
 
 ```sh
 z main.z -o main --json
 ./main
 ```
 
-For a source checkout, run `make` to bootstrap the native compiler. Run `make test hardening-check native-selfhost-check` to check it.
+[Language guide](docs/agent-quickstart.md) · [Compiler docs](docs/native-backend.md) · [Project goals](docs/mission.md)
