@@ -25,6 +25,11 @@ for arithmetic, guard its range first. `stdlib/histogram.z` provides
 Import a library with `import "stdlib/histogram.z"` from a root-level file.
 Check the boolean result of a checked increment.
 
+For frequency tasks, allocate one bin per possible value, update it once per
+input, then scan the bins for the largest count. The [verified example](agent-histogram.z)
+shows ownership cleanup and the checked library calls. This takes linear time
+in the number of inputs and bins.
+
 Compile and run with
 
 ```sh

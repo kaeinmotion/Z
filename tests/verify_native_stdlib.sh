@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+sh tools/native_test_case.sh docs/agent-histogram.z
 work=$(mktemp -d "${TMPDIR:-/tmp}/z-stdlib.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 for source in tests/native_stdlib.z runtime/checks.z; do

@@ -1,0 +1,17 @@
+import "../stdlib/histogram.z"
+
+def main() -> i64:
+    bins: mut slice[i64] = alloc_i64(64)
+    for i in range(0, 8192):
+        value: i64 = (i * 73 + 19) % 61
+        if not increment_bin_i64(bins, value, 8192):
+            free_slice(bins)
+            return 1
+    best: i64 = largest_bin_i64(bins)
+    if best < 0 or best >= len(bins):
+        free_slice(bins)
+        return 1
+    print(best)
+    print(bins[best])
+    free_slice(bins)
+    return 0
