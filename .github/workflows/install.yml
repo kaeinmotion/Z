@@ -13,10 +13,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install z from the checked-out source
+      - name: Install the published z package
         env:
           Z_REPOSITORY: ${{ github.workspace }}
-          Z_RELEASE_BASE_URL: file://${{ runner.temp }}/no-release
           Z_INSTALL_PREFIX: ${{ runner.temp }}/z-install
           Z_BIN_DIR: ${{ runner.temp }}/z-bin
         run: sh tools/install.sh

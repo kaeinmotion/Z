@@ -1,0 +1,53 @@
+@pure
+def add(x: i64, y: i64) -> i64:
+    if x < 0:
+        return 0
+    if x > 100000:
+        return 0
+    if y < 0:
+        return 0
+    if y > 97:
+        return 0
+    return x + y
+
+@pure
+def bounded(x: i64) -> i64:
+    ensures result >= 0
+    ensures result <= 100000
+    if x < 0:
+        return 0
+    if x > 100000:
+        return 0
+    return x
+
+def main() -> i64:
+    costs: mut slice[i64] = alloc_i64(512)
+    answer: i64 = 0
+    for repeat in range(0, 32):
+        for row in range(0, 512):
+            left: i64 = 0
+            for col in range(0, 512):
+                cost: i64 = (row * 17 + col * 31 + repeat) % 97 + 1
+                assert cost >= 1
+                assert cost <= 97
+                if row == 0 and col == 0:
+                    costs[col] = cost
+                elif row == 0:
+                    if left >= 0 and left <= 100000:
+                        costs[col] = add(left, cost)
+                elif col == 0:
+                    top: i64 = costs[col]
+                    if top >= 0 and top <= 100000:
+                        costs[col] = add(top, cost)
+                else:
+                    top: i64 = costs[col]
+                    if top >= 0 and top <= 100000 and left >= 0 and left <= 100000:
+                        if top < left:
+                            costs[col] = add(top, cost)
+                        else:
+                            costs[col] = add(left, cost)
+                left = costs[col]
+        answer = costs[511]
+    print(answer)
+    free_slice(costs)
+    return 0

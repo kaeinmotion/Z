@@ -1,0 +1,35 @@
+{
+  "z/prime_count": {
+    "compiler_accepted": false,
+    "seed_accepted": true,
+    "output_correct": true
+  },
+  "C/prime_count": {
+    "output_correct": true
+  },
+  "Rust/prime_count": {
+    "output_correct": true
+  },
+  "z/histogram": {
+    "compiler_accepted": false,
+    "seed_accepted": true,
+    "output_correct": true
+  },
+  "C/histogram": {
+    "output_correct": true
+  },
+  "Rust/histogram": {
+    "output_correct": true
+  },
+  "z/grid_path": {
+    "compiler_accepted": false,
+    "seed_accepted": true,
+    "output_correct": true
+  },
+  "C/grid_path": {
+    "output_correct": true
+  },
+  "Rust/grid_path": {
+    "output_correct": true
+  }
+}

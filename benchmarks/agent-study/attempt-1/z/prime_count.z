@@ -1,0 +1,23 @@
+def main() -> i64:
+    count: i64 = 0
+    n: i64 = 2
+    while n <= 200000:
+        decreases 200001 - n
+        invariant n >= 2
+        invariant n <= 200001
+        invariant count >= 0
+        invariant count <= n
+        d: i64 = 2
+        prime: bool = 1 == 1
+        while d <= 447 and d * d <= n:
+            decreases 448 - d
+            invariant d >= 2
+            invariant d <= 448
+            if n % d == 0:
+                prime = 1 == 0
+            d = d + 1
+        if prime:
+            count = count + 1
+        n = n + 1
+    print(count)
+    return 0

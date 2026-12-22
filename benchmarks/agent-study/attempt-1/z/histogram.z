@@ -1,0 +1,16 @@
+def main() -> i64:
+    bins: mut slice[i64] = alloc_i64(256)
+    for i in range(0, 256):
+        bins[i] = 0
+    for i in range(0, 2000000):
+        index: i64 = (i * 73 + 19) % 256
+        assert index >= 0
+        assert index < 256
+        value: i64 = bins[index]
+        if value >= 0 and value < 2000000:
+            bins[index] = value + 1
+    for i in range(0, 256):
+        print(bins[i])
+    print(2000000)
+    free_slice(bins)
+    return 0

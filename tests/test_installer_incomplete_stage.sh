@@ -29,7 +29,7 @@ EOF
 done
 chmod 755 "$tmp/bin/git" "$tmp/bin/make" "$tmp/bin/clang"
 
-if PATH="$tmp/bin:$PATH" Z_RELEASE_BASE_URL="file://$tmp/no-release" \
+if PATH="$tmp/bin:$PATH" Z_STAGE0="$tmp/bin/make" Z_RELEASE_BASE_URL="file://$tmp/no-release" \
     Z_INSTALL_PREFIX="$tmp/install" Z_BIN_DIR="$tmp/user-bin" \
     sh "$repo/tools/install.sh" > "$tmp/output" 2>&1; then
     printf 'installer unexpectedly accepted a non-executable compiler\n' >&2

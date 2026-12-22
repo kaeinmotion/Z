@@ -1,0 +1,12 @@
+@pure
+def remainder(x: i64) -> i64:
+    requires x >= -100 and x <= 100
+    ensures result >= -6 and result <= 6
+    return x % 7
+
+def main() -> i64:
+    a: i64 = remainder(-8)
+    b: i64 = remainder(8)
+    if a != -1 or b != 1:
+        return 1
+    return 0

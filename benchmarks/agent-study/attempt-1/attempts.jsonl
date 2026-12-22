@@ -1,0 +1,9 @@
+{"language": "z", "task": "prime_count", "run": 1, "completed": true, "verified": false, "correct": false, "seconds": null, "cost_usd": null}
+{"language": "z", "task": "histogram", "run": 1, "completed": true, "verified": false, "correct": false, "seconds": null, "cost_usd": null}
+{"language": "z", "task": "grid_path", "run": 1, "completed": true, "verified": false, "correct": false, "seconds": null, "cost_usd": null}
+{"language": "C", "task": "prime_count", "run": 1, "completed": true, "verified": true, "correct": true, "seconds": null, "cost_usd": null}
+{"language": "C", "task": "histogram", "run": 1, "completed": true, "verified": true, "correct": true, "seconds": null, "cost_usd": null}
+{"language": "C", "task": "grid_path", "run": 1, "completed": true, "verified": true, "correct": true, "seconds": null, "cost_usd": null}
+{"language": "Rust", "task": "prime_count", "run": 1, "completed": true, "verified": true, "correct": true, "seconds": null, "cost_usd": null}
+{"language": "Rust", "task": "histogram", "run": 1, "completed": true, "verified": true, "correct": true, "seconds": null, "cost_usd": null}
+{"language": "Rust", "task": "grid_path", "run": 1, "completed": true, "verified": true, "correct": true, "seconds": null, "cost_usd": null}

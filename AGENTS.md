@@ -106,6 +106,11 @@ make bench        # Run z vs C vs Rust benchmarks
 - Keep grouping sentinels outside the postfix operator-code range, and assert
   each comparison's exact AST operator code; a wrong code can preserve tree
   shape while changing proof meaning.
+- Check assertions against the current proof state before assuming them.
+  Test signed remainder bounds and reordered loop contracts, including duplicate
+  decreases clauses and false invariants.
+- Link the native host interface in sanitizer builds. Installers must use a
+  published package or previous Z compiler and never silently build the C seed.
 - Check both generated C and native output paths against every loaded module.
   Run the same CLI tests with the modular, stage 3 and clean rebuilt compilers.
 - Use `make Z_STAGE0=/path/to/zbootstrap` for a rebuild from modular sources.

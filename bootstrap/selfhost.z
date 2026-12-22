@@ -2466,16 +2466,20 @@ def te_bounds(nodes: slice[i64], root: i64, matrix: slice[i64], size: i64, resul
                                     if products[k] > hi:
                                         hi = products[k]
                                 free_slice(products)
-                            elif tag == -4 and bl == 2 and bh == 2 and al >= -1000000000 and al <= 1000000000 and ah >= -1000000000 and ah <= 1000000000:
-                                lo = al // 2
-                                hi = ah // 2
-                            elif tag == -5 and bl == 2 and bh == 2 and al >= -1000000000 and al <= 1000000000 and ah >= -1000000000 and ah <= 1000000000:
-                                lo = -1
-                                hi = 1
+                            elif tag == -4 and bl == bh and bl > 0 and al >= -1000000000 and al <= 1000000000 and ah >= -1000000000 and ah <= 1000000000:
+                                lo = al // bl
+                                hi = ah // bl
+                            elif tag == -5 and bl == bh and bl > 0 and al >= -1000000000 and al <= 1000000000 and ah >= -1000000000 and ah <= 1000000000:
+                                lo = -(bl - 1)
+                                hi = bl - 1
                                 if al >= 0:
                                     lo = 0
+                                    if ah < hi:
+                                        hi = ah
                                 if ah <= 0:
                                     hi = 0
+                                    if al > lo:
+                                        lo = al
             if lo <= -1000000000000 or lo >= 1000000000000:
                 lo = -1000000000000
             if hi <= -1000000000000 or hi >= 1000000000000:
@@ -4127,6 +4131,14 @@ def comp_predicate(source: slice[i64], tokens: slice[i64], count: i64, positions
         valid = scan_fact_proven(source, tokens, count, shifted, width - 1, symbols, types, ids, matrix, size)
     free_slice(shifted)
     return valid
+def comp_assert(output: i64, source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], size: i64) -> bool:
+    if not comp_predicate(source, tokens, count, positions, width, symbols, types, ids, matrix, size, False):
+        return False
+    if not comp_predicate(source, tokens, count, positions, width, symbols, types, ids, matrix, size, True):
+        return False
+    if output >= 0:
+        return file_write_str(output, "/* proven assertion */ ")
+    return True
 def comp_invariants(source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], first_row: i64, end_row: i64, indent: i64, positions: mut slice[i64], function_start: i64, symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], size: i64, assume: bool) -> bool:
     if first_row < 0 or end_row <= first_row or end_row > 256 or indent < 0 or indent > 64:
         return False
@@ -4137,12 +4149,13 @@ def comp_invariants(source: slice[i64], tokens: slice[i64], count: i64, records:
             pos: i64 = slice_ir_get(records, row * 4 + 2)
             end: i64 = slice_ir_get(records, row * 4 + 3)
             width: i64 = lookahead_collect(source, tokens, count, pos, end, positions)
-            valid = slice_ir_get(records, row * 4 + 1) == indent and width >= 4 and statement_keyword(source, count, typed_position(positions, 0)) == 9
-            if valid and not assume:
+            keyword: i64 = statement_keyword(source, count, typed_position(positions, 0))
+            valid = slice_ir_get(records, row * 4 + 1) == indent and (keyword == 10 or (width >= 4 and keyword == 9))
+            if valid and keyword == 9 and not assume:
                 valid = comp_expr(-1, source, tokens, count, positions, 1, width, function_start, symbols, types, ids, matrix, size, value)
                 if valid:
                     valid = value[0] == 2
-            if valid:
+            if valid and keyword == 9:
                 valid = comp_predicate(source, tokens, count, positions, width, symbols, types, ids, matrix, size, assume)
     free_slice(value)
     return valid
@@ -4219,15 +4232,21 @@ def comp_while_open(output: i64, source: slice[i64], tokens: slice[i64], count: 
         return -1
     contract_first: i64 = row + 1
     variant_row: i64 = -1
+    contract_end: i64 = -1
     for r in range(0, 256):
-        if r >= contract_first and r < rows and variant_row < 0:
+        if r >= contract_first and r < rows and contract_end < 0:
             pos: i64 = slice_ir_get(records, r * 4 + 2)
-            if statement_keyword(source, count, pos) != 9:
+            keyword: i64 = statement_keyword(source, count, pos)
+            if keyword == 10:
+                if variant_row >= 0:
+                    return -1
                 variant_row = r
-    if variant_row <= contract_first or variant_row >= rows:
+            elif keyword != 9:
+                contract_end = r
+    if variant_row < contract_first or contract_end <= contract_first + 1 or variant_row >= contract_end:
         return -1
     body_indent: i64 = comp_small_sum(indent, 4)
-    invariants_valid: bool = comp_invariants(source, tokens, count, records, contract_first, variant_row, body_indent, positions, function_start, symbols, types, ids, matrix, size, False)
+    invariants_valid: bool = comp_invariants(source, tokens, count, records, contract_first, contract_end, body_indent, positions, function_start, symbols, types, ids, matrix, size, False)
     if not invariants_valid:
         return -1
     variant: mut slice[i64] = alloc_i64(5)
@@ -4239,7 +4258,7 @@ def comp_while_open(output: i64, source: slice[i64], tokens: slice[i64], count: 
         if valid:
             valid = comp_forget_writes(source, tokens, count, records, rows, row, symbols, types, ids, matrix, size)
         if valid:
-            valid = comp_invariants(source, tokens, count, records, contract_first, variant_row, body_indent, positions, function_start, symbols, types, ids, matrix, size, True)
+            valid = comp_invariants(source, tokens, count, records, contract_first, contract_end, body_indent, positions, function_start, symbols, types, ids, matrix, size, True)
     if valid:
         pos: i64 = slice_ir_get(records, row * 4 + 2)
         end: i64 = slice_ir_get(records, row * 4 + 3)
@@ -4269,11 +4288,12 @@ def comp_while_open(output: i64, source: slice[i64], tokens: slice[i64], count: 
             slice_ir_set(meta, base + 1, contract_first)
             slice_ir_set(meta, base + 2, variant_row)
             slice_ir_set(meta, base + 3, old_id)
+            slice_ir_set(meta, base + 4, contract_end)
     else:
         valid = False
     free_slice(variant)
-    if valid:
-        return variant_row
+    if valid and contract_end > 0 and contract_end <= 256:
+        return contract_end - 1
     return -1
 def comp_while_close(source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], rows: i64, depth: i64, indent: i64, positions: mut slice[i64], function_start: i64, body: i64, meta: slice[i64], remaining: slice[i64], symbols: slice[i64], types: slice[i64], ids: slice[i64], matrix: mut slice[i64], size: i64, reachable: bool) -> i64:
     if depth < 0 or depth >= 16:
@@ -4283,12 +4303,13 @@ def comp_while_close(source: slice[i64], tokens: slice[i64], count: i64, records
     first: i64 = slice_ir_get(meta, base + 1)
     variant_row: i64 = slice_ir_get(meta, base + 2)
     old_id: i64 = slice_ir_get(meta, base + 3)
+    contract_end: i64 = slice_ir_get(meta, base + 4)
     if row < 0 or row >= 256 or old_id < 1 or old_id >= size or indent < 0 or indent > 60:
         return -1
     variant: mut slice[i64] = alloc_i64(5)
     valid: bool = True
     if reachable:
-        valid = comp_invariants(source, tokens, count, records, first, variant_row, comp_small_sum(indent, 4), positions, function_start, symbols, types, ids, matrix, size, False)
+        valid = comp_invariants(source, tokens, count, records, first, contract_end, comp_small_sum(indent, 4), positions, function_start, symbols, types, ids, matrix, size, False)
         if valid:
             valid = comp_variant(source, tokens, count, records, variant_row, comp_small_sum(indent, 4), positions, function_start, symbols, types, ids, matrix, size, variant)
         if valid:
@@ -4298,7 +4319,7 @@ def comp_while_close(source: slice[i64], tokens: slice[i64], count: i64, records
         if valid:
             valid = comp_forget_writes(source, tokens, count, records, rows, row, symbols, types, ids, matrix, size)
         if valid:
-            valid = comp_invariants(source, tokens, count, records, first, variant_row, comp_small_sum(indent, 4), positions, function_start, symbols, types, ids, matrix, size, True)
+            valid = comp_invariants(source, tokens, count, records, first, contract_end, comp_small_sum(indent, 4), positions, function_start, symbols, types, ids, matrix, size, True)
     exit_path: bool = False
     if valid:
         pos: i64 = slice_ir_get(records, row * 4 + 2)
@@ -4325,11 +4346,11 @@ def comp_break(output: i64, source: slice[i64], tokens: slice[i64], count: i64, 
     if scan_frame_get(frames, loop, 2) != 5:
         return False
     first: i64 = slice_ir_get(meta, loop * 5 + 1)
-    variant: i64 = slice_ir_get(meta, loop * 5 + 2)
+    contract_end: i64 = slice_ir_get(meta, loop * 5 + 4)
     indent: i64 = scan_frame_get(frames, loop, 0)
     if indent < 0 or indent > 60:
         return False
-    if not comp_invariants(source, tokens, count, records, first, variant, comp_small_sum(indent, 4), positions, function_start, symbols, types, ids, matrix, size, False):
+    if not comp_invariants(source, tokens, count, records, first, contract_end, comp_small_sum(indent, 4), positions, function_start, symbols, types, ids, matrix, size, False):
         return False
     if not scan_frame_accumulate(frames, loop, True, matrix, exits, size, scratch):
         return False
@@ -4363,11 +4384,12 @@ def comp_continue(output: i64, source: slice[i64], tokens: slice[i64], count: i6
         first: i64 = slice_ir_get(meta, loop * 5 + 1)
         row: i64 = slice_ir_get(meta, loop * 5 + 2)
         old_id: i64 = slice_ir_get(meta, loop * 5 + 3)
+        contract_end: i64 = slice_ir_get(meta, loop * 5 + 4)
         indent: i64 = scan_frame_get(frames, loop, 0)
         if indent < 0 or indent > 60:
             return False
         variant: mut slice[i64] = alloc_i64(5)
-        valid = comp_invariants(source, tokens, count, records, first, row, comp_small_sum(indent, 4), positions, function_start, symbols, types, ids, matrix, size, False)
+        valid = comp_invariants(source, tokens, count, records, first, contract_end, comp_small_sum(indent, 4), positions, function_start, symbols, types, ids, matrix, size, False)
         if valid:
             valid = comp_variant(source, tokens, count, records, row, comp_small_sum(indent, 4), positions, function_start, symbols, types, ids, matrix, size, variant)
         if valid:
@@ -4555,6 +4577,8 @@ def comp_body(output: i64, source: slice[i64], tokens: slice[i64], count: i64, f
                                 depth += 1
                             elif valid:
                                 valid = False
+                        elif valid and keyword == 11:
+                            valid = comp_assert(output, source, tokens, count, positions, width, symbols, types, ids, matrix, size)
                         elif valid and keyword == 14:
                             valid = width == 1
                             if valid and output >= 0:

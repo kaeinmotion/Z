@@ -106,6 +106,30 @@ def verify_rejected(source: Path, condition: str, expression: str) -> None:
         )
 
 
+def verify_remainders(source: Path) -> int:
+    checked = 0
+    for value in range(-9, 10):
+        remainder = value - quotient(value, 3) * 3
+        for operator in ("<", ">=", "=="):
+            for bound in (-2, 0, 2):
+                source.write_text(
+                    f"def main() -> i64:\n    x: i64 = {value}\n"
+                    f"    r: i64 = x % 3\n    assert r {operator} {bound}\n"
+                    "    return 0\n"
+                )
+                result = subprocess.run(
+                    ["./zbootstrap", str(source), "--verify-only", "--json"],
+                    capture_output=True,
+                    check=False,
+                )
+                truth = {"<": remainder < bound, ">=": remainder >= bound,
+                         "==": remainder == bound}[operator]
+                if result.returncode == 0 and not truth:
+                    raise SystemExit(f"Unsound remainder assertion: {value} % 3 {operator} {bound}")
+                checked += 1
+    return checked
+
+
 def main() -> None:
     checked = 0
     with tempfile.TemporaryDirectory(prefix="z-arithmetic-") as directory:
@@ -139,7 +163,9 @@ def main() -> None:
             )
             if result.returncode or json.loads(result.stdout)["status"] != "proven":
                 raise SystemExit(f"Expected proof for {condition}: {expression}")
+        remainders = verify_remainders(source)
     print(f"Z verifier rejected all {checked} arithmetic counterexamples")
+    print(f"Z verifier checked {remainders} signed remainder assertions")
 
 
 if __name__ == "__main__":

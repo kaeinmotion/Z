@@ -65,6 +65,15 @@ if [ "$from_z" -eq 0 ] && [ -n "$platform" ] && command -v curl >/dev/null 2>&1 
 fi
 
 if [ "$prebuilt" -eq 0 ]; then
+    stage0=${Z_STAGE0:-"$prefix/zbootstrap"}
+    case "$stage0" in
+        /*) ;;
+        *) stage0=$PWD/$stage0 ;;
+    esac
+    if [ ! -f "$stage0" ] || [ ! -x "$stage0" ]; then
+        echo "z installer: no release or previous Z compiler available; set Z_STAGE0 to a zbootstrap executable" >&2
+        exit 1
+    fi
     rm -rf "$staged"
     staged=$(mktemp -d "$prefix_parent/.z-stage.XXXXXX")
     for command in git make clang; do
@@ -75,17 +84,7 @@ if [ "$prebuilt" -eq 0 ]; then
     done
 
     git clone --depth 1 "$repo" "$work/source"
-    if [ "$from_z" -eq 1 ]; then
-        make -C "$work/source" rebuild Z_STAGE0="$stage0"
-    elif [ -x "${Z_STAGE0:-$prefix/zbootstrap}" ]; then
-        make -C "$work/source" rebuild Z_STAGE0="${Z_STAGE0:-$prefix/zbootstrap}"
-    elif [ -n "${Z_STAGE0:-}" ]; then
-        echo "z installer: Z_STAGE0 is not an executable compiler" >&2
-        exit 1
-    else
-        # Recovery for platforms without a published package or previous Z.
-        make -C "$work/source" zbootstrap zexport Z_STAGE0=
-    fi
+    make -C "$work/source" rebuild Z_STAGE0="$stage0"
     install -m 755 "$work/source/zbootstrap" "$staged/zbootstrap"
     install -m 755 "$work/source/zexport" "$staged/zexport"
     cp -R "$work/source/runtime" "$staged/runtime"

@@ -181,16 +181,20 @@ def te_bounds(nodes: slice[i64], root: i64, matrix: slice[i64], size: i64, resul
                                     if products[k] > hi:
                                         hi = products[k]
                                 free_slice(products)
-                            elif tag == -4 and bl == 2 and bh == 2 and al >= -1000000000 and al <= 1000000000 and ah >= -1000000000 and ah <= 1000000000:
-                                lo = al // 2
-                                hi = ah // 2
-                            elif tag == -5 and bl == 2 and bh == 2 and al >= -1000000000 and al <= 1000000000 and ah >= -1000000000 and ah <= 1000000000:
-                                lo = -1
-                                hi = 1
+                            elif tag == -4 and bl == bh and bl > 0 and al >= -1000000000 and al <= 1000000000 and ah >= -1000000000 and ah <= 1000000000:
+                                lo = al // bl
+                                hi = ah // bl
+                            elif tag == -5 and bl == bh and bl > 0 and al >= -1000000000 and al <= 1000000000 and ah >= -1000000000 and ah <= 1000000000:
+                                lo = -(bl - 1)
+                                hi = bl - 1
                                 if al >= 0:
                                     lo = 0
+                                    if ah < hi:
+                                        hi = ah
                                 if ah <= 0:
                                     hi = 0
+                                    if al > lo:
+                                        lo = al
             if lo <= -1000000000000 or lo >= 1000000000000:
                 lo = -1000000000000
             if hi <= -1000000000000 or hi >= 1000000000000:

@@ -91,7 +91,14 @@ for previous in "$tmp/missing" "$tmp/bin/make"; do
     test "$(cd / && "$tmp/prebuilt-user-bin/z" example.z)" = 'prebuilt cwd=/'
 done
 
-PATH="$tmp/bin:$PATH" Z_INSTALL_PREFIX="$tmp/install" Z_BIN_DIR="$tmp/user-bin" \
+if PATH="$tmp/bin:$PATH" Z_INSTALL_PREFIX="$tmp/no-install" Z_BIN_DIR="$tmp/no-bin" \
+    sh "$repo/tools/install.sh" > "$tmp/no-stage0.log" 2>&1; then
+    echo "installer unexpectedly used the C seed" >&2
+    exit 1
+fi
+grep -Fq 'no release or previous Z compiler' "$tmp/no-stage0.log"
+
+PATH="$tmp/bin:$PATH" Z_STAGE0="$tmp/bin/make" Z_INSTALL_PREFIX="$tmp/install" Z_BIN_DIR="$tmp/user-bin" \
     sh "$repo/tools/install.sh" >/dev/null
 
 result=$(cd / && "$tmp/user-bin/z" sample.z)
@@ -107,7 +114,7 @@ test ! -e "$tmp/install/zc"
 mkdir -p "$tmp/preserved-install/runtime"
 printf 'previous compiler\n' > "$tmp/preserved-install/zc"
 printf 'previous runtime\n' > "$tmp/preserved-install/runtime/z_rt.h"
-if PATH="$tmp/bin:$PATH" Z_TEST_OMIT_RUNTIME=1 \
+if PATH="$tmp/bin:$PATH" Z_STAGE0="$tmp/bin/make" Z_TEST_OMIT_RUNTIME=1 \
     Z_INSTALL_PREFIX="$tmp/preserved-install" Z_BIN_DIR="$tmp/preserved-bin" \
     sh "$repo/tools/install.sh" >/dev/null 2>&1; then
     printf 'installer unexpectedly accepted an incomplete staged runtime\n' >&2
@@ -116,7 +123,7 @@ fi
 test "$(cat "$tmp/preserved-install/zc")" = 'previous compiler'
 test "$(cat "$tmp/preserved-install/runtime/z_rt.h")" = 'previous runtime'
 
-if PATH="$tmp/bin:$PATH" Z_TEST_REAL_MV="$real_mv" Z_TEST_FAIL_ACTIVATION=1 \
+if PATH="$tmp/bin:$PATH" Z_STAGE0="$tmp/bin/make" Z_TEST_REAL_MV="$real_mv" Z_TEST_FAIL_ACTIVATION=1 \
     Z_INSTALL_PREFIX="$tmp/preserved-install" Z_BIN_DIR="$tmp/preserved-bin" \
     sh "$repo/tools/install.sh" >/dev/null 2>&1; then
     printf 'installer unexpectedly activated a rejected staged install\n' >&2
@@ -128,12 +135,12 @@ for backup in "$tmp"/.z-backup.*; do
     test ! -e "$backup"
 done
 
-HOME="$tmp/home" SHELL=/bin/zsh Z_INSTALL_PREFIX="$tmp/default-install" \
+HOME="$tmp/home" SHELL=/bin/zsh Z_STAGE0="$tmp/bin/make" Z_INSTALL_PREFIX="$tmp/default-install" \
     PATH="$tmp/bin:$PATH" sh "$repo/tools/install.sh" >/dev/null
 grep -Fq 'export PATH="$HOME/.local/bin:$PATH"' "$tmp/home/.zshrc"
 
 mkdir -p "$tmp/real-home"
-HOME="$tmp/real-home" Z_REPOSITORY="file://$repo" Z_INSTALL_PREFIX="$tmp/real-install" \
+HOME="$tmp/real-home" Z_STAGE0="$repo/zbootstrap" Z_REPOSITORY="file://$repo" Z_INSTALL_PREFIX="$tmp/real-install" \
     Z_BIN_DIR="$tmp/real-bin" sh "$repo/tools/install.sh" > "$tmp/install.log"
 cat > "$tmp/install-probe.z" <<'EOF'
 def main() -> i64:
