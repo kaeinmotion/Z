@@ -56,24 +56,24 @@ goal remains active until every completion check above is met.
 
 ## Current status
 
-The default build and installer bootstrap the native compiler from generated
-assembly and z sources. The native compiler can compile itself, and
-`make native-selfhost-check` checks successive stages. The system assembler,
-linker and operating-system interfaces remain platform dependencies. See
-[native bootstrap](native-backend.md) for supported targets and limits.
+The native compiler, verifier, code generators, source exporter and build
+coordinator are written in Z. The checked-in assembly seeds bootstrap the
+compiler on macOS ARM64 and Linux x86-64. Successive stages are compared
+byte for byte. The supported build no longer uses a C compiler implementation
+or C runtime. Platform assemblers, linkers and system libraries remain required.
 
-The legacy C compiler and C runtime have been removed from the supported
-build and repository. C remains a benchmark baseline. The default native build uses a z coordinator and the
-default test suite runs without Python. Native language coverage and diagnostics
-still need work before they match the legacy implementation. Cross-platform
-runtime results are published in [the benchmark reports](../benchmarks/apps/README.md).
-Run `make bench-native` to reproduce the comparisons.
+The one-command installer supports prebuilt packages and source fallback.
+Both paths are exercised in the installation workflow. The native test suite,
+including generated arithmetic, capacity and relational cases, runs without
+Python through `make native-check`. Independent Python reference checks remain
+available through `make native-reference-hardening-check`.
 
-The native compiler now includes scalar and slice instruction fusion and
-relational bounds for differences of affine values. Regression tests cover
-both a newly accepted loop and an invalid invariant. The published native
-benchmarks still show a performance gap to Rust. Independent agent trials
-include correctness and proof outcomes. The fourth trial records elapsed
-authoring time, with unavailable costs explicitly recorded. Constant
-postcondition violations can report concrete witnesses for a restricted
-zero-argument case. Other proof failures still need richer diagnostics.
+The native frontend still has documented language and diagnostic limits.
+See [native bootstrap](native-backend.md). The math library currently limits
+absolute value to inputs within 100,000,000 of zero for verification.
+
+[Runtime benchmarks](../benchmarks/apps/README.md) and
+[agent studies](../benchmarks/agent-study/README.md) publish correctness and
+timing results. Native Z remains slower than Rust on the published runtime
+workloads, and the latest agent trial is too small to establish a general
+productivity ranking. Performance leadership remains an open target.
