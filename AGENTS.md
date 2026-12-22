@@ -1,72 +1,70 @@
-# AGENTS.md — Writing Verified **z** Code
+# AGENTS.md
 
-This repository hosts **z** (`zc`), an AI-agent-native, deterministic, formally verified programming language with Python-like syntax that compiles to `restrict`-qualified C11 + `clang -O3 -march=native -flto`.
+This repository hosts z, a statically typed language with Python-like syntax.
+The native compiler and verifier are written in z and emit ARM64 or x86-64
+assembly. Platform assemblers, linkers and system libraries remain required.
 
 ## Project Mission
 
-The project is moving toward a compiler, runtime, standard library, build tools,
-and tests implemented in z. New compiler and tooling work should be written in z
-when the current language and platform interfaces support it. Keep remaining C
-seed and runtime dependencies explicit, and add parity checks when replacing
-them. The user installation path should take one command. Measure performance
-and AI-agent task results against fixed Rust and C baselines. Rust performance
-leadership is a target to demonstrate with repeatable benchmarks, not an assumed
-claim. See [docs/mission.md](docs/mission.md) for the staged plan and completion
-checks.
+Keep the compiler, runtime policy, standard library, build tools and tests in
+z. Keep native platform interfaces explicit. Verify clean bootstrap and
+installation on macOS ARM64 and Linux x86-64. Measure runtime and agent
+performance against fixed C and Rust baselines. See
+[docs/mission.md](docs/mission.md) for current goals and limitations.
 
 ## Core Workflow for AI Agents
 
-Always compile and verify with `--json` so you get machine-readable proof certificates, exact counterexample ranges, and actionable `hint` fields:
+Use the native CLI and inspect its JSON result. From a checkout run
 
-```bash
-./zc path/to/program.z --verify-only --json
-./zc path/to/program.z -o out_bin --json
+```sh
+make
+sh tools/z_native.sh path/to/program.z --verify-only --json
+sh tools/z_native.sh path/to/program.z -o out_bin --json
+./out_bin
 ```
 
-Useful inspection flags:
-- `--ast-json`: Emit the canonical typed AST as JSON (structs, functions, params, purity, contract counts).
-- `--emit-c <out.c>`: Inspect the generated `restrict` + `Z_ASSUME` C11 code.
-- `--emit-smt2 <out.smt2>`: Export verification conditions in SMT-LIB2 format for external solvers (`z3`, `cvc5`).
+The installed command is `z`. Diagnostics include a code and hint and may
+include a source location or counterexample. Some proof failures report the
+function location and have no concrete witness. Check the exit status and
+execute generated programs as well as checking proof results.
 
-## Hard Rules (Enforced at Compile Time)
+Prefer `for i in range(0, n)` for bounded iteration. Use `while` with
+invariants and a decreasing measure when the iteration needs them. Track
+both a best value and its index when that avoids proving an indexed access
+through a changing index. This pattern was verified in the trial 6 follow-up.
 
-1. **Indentation**: Spaces only. Tabs are rejected (`E_LEX_TAB`).
-2. **Explicit Types on Signatures**: Every parameter and return type must be annotated (`i64`, `u64`, `f64`, `bool`, `void`, `slice[T]`, `mut slice[T]`, or a `struct`).
-3. **Contracts & Proofs**:
-   - Use `requires <cond>` for preconditions on parameters and slice lengths.
-   - Use `ensures <cond>` (with `result` referring to the return value) for postconditions.
-   - Use `invariant <cond>` inside `while` / `for` loops to help the DBM + 128-bit interval prover establish bounds and preservation.
-   - Use `decreases <expr>` on `while` loops to prove termination.
-   - Recursive functions must declare a function-level `decreases <integer expr>` clause after their contracts. The prover checks that the metric is nonnegative and strictly decreases at every recursive call, including calls in `requires`, `while` conditions, and `while` invariants.
-   - Use `file_open(path)`, `file_read_byte(handle)`, and `file_close(handle)` for byte-oriented input. `file_read_byte` returns bytes 0 through 255, or -1 for EOF or an invalid handle. File I/O is unavailable in `@pure` functions.
-   - Use `assert <cond>` for statically proven intermediate facts.
-4. **Memory Safety & Aliasing (Linear Ownership)**:
-   - Slices allocated via `alloc_i64(n)` / `alloc_f64(n)` are `OWN_ALIVE` and **must** be freed exactly once with `free_slice(s)` on every path before returning (`E_PROOF_LEAK`, `E_PROOF_DOUBLE_FREE`).
-   - Do not index, take `len()`, or pass a slice after freeing it (`E_PROOF_UAF`).
-   - Do not free a borrowed slice parameter (`E_PROOF_FREE_BORROWED`).
-   - Never pass the same slice to a `mut slice[T]` parameter alongside another slice argument (`E_PROOF_ALIAS` — guarantees soundness of `Z_RESTRICT`).
-5. **Purity (`@pure`)**:
-   - `@pure` functions cannot call `print()`, allocate, mutate slices, or call non-`@pure` functions (`E_PURE`).
-6. **Control Flow**:
-   - Every reachable path in a non-`void` function must end in `return` (`E_PROOF_MISSING_RETURN`).
+```z
+best: i64 = 0
+frequency: i64 = 0
+for i in range(0, len(counts)):
+    n: i64 = counts[i]
+    if n > frequency:
+        best = i
+        frequency = n
+```
 
-## Self-Correction Loop
+## Verification Rules
 
-When `zc --json` returns `"status": "rejected"`, inspect each diagnostic:
-- `code`: e.g. `E_PROOF_BOUNDS`, `E_PROOF_OVERFLOW`, `E_PROOF_DIVZERO`, `E_PROOF_TERM`, `E_PROOF_UAF`, `E_PROOF_LEAK`, `E_PROOF_ALIAS`, `E_PROOF_PRECOND`, `E_PROOF_POSTCOND`
-- `counterexample`: exact proven interval witness showing why the proof failed
-- `hint`: concrete edit to fix the contract, invariant, or ownership bug
-
-Fix the reported obligation and re-run until `"status": "proven"`.
+- Use spaces for indentation and annotate function parameters and return types.
+- Use `requires` and `ensures` for function contracts, and `assert` for
+  facts that must already be provable.
+- Supply invariants and `decreases` for `while` loops. Recursive functions
+  require a decreasing integer measure.
+- Free owned slices exactly once on every return path. Do not free borrowed
+  slices, access freed slices or alias a mutable slice argument.
+- `@pure` functions cannot perform I/O, allocate or mutate slices.
+- Integer division and remainder follow C-style truncation toward zero.
+- The native frontend supports a subset of z. Check
+  [docs/native-backend.md](docs/native-backend.md) for current limits.
+- Use `for` indices directly where possible. Prove slice indices and guard
+  arithmetic on unconstrained slice values before adding or multiplying.
 
 ## Build & Verify Commands
 
-```bash
-make                         # Bootstrap native z tools
-make test hardening-check    # Run native acceptance and rejection checks
-make native-selfhost-check   # Compare successive compiler stages
-make native-check            # Run extended checks, requires Python
-make bench                   # Compare z, C and Rust
+```sh
+make native-check                     # Full native suite without Python
+make native-reference-hardening-check # Additional Python reference checks
+make bench-native                     # Correctness-checked benchmarks
 ```
 
 ## Bootstrap lessons
@@ -75,10 +73,9 @@ make bench                   # Compare z, C and Rust
   alone does not validate its emitted code.
 - Keep module inputs protected from output truncation, including imported files
   and alternate paths to the same file.
-- Run `make selfhost-check` to verify stage-2/stage-3 agreement. The current
-  standalone compiler now passes this check through stage 4.
+- Run `make native-selfhost-check` to verify stage-2/stage-3 agreement.
 - Keep restricted core fixed-point checks separate from full self-host checks.
-  Matching generated C does not establish verification of arbitrary z input.
+  Matching generated assembly does not establish verification of arbitrary z input.
 - Update rejection fixtures when adding language support, and exercise both
   successful and rejected generated programs.
 - Treat decorators as part of the following definition when slicing source.
@@ -87,10 +84,9 @@ make bench                   # Compare z, C and Rust
 - Check generated interval operations against concrete values of both signs.
   The bootstrap uses C-style integer division and remainder.
 - Guarded indexing facts must expire at branch exits. Reject noncanonical or
-  oversized literals before emitting them as C.
-- Run stage comparisons and negative proof tests when the full bootstrap
-  becomes able to compile itself. A restricted compiler fixed point alone
-  does not establish full language verification.
+  oversized literals before emitting native assembly.
+- Run stage comparisons and negative proof tests when changing the bootstrap.
+  A compiler fixed point alone does not establish full language verification.
 
 - Regenerate both native seeds after changing compiler sources. Run
   `sh tools/refresh_native_seed.sh` and, on macOS ARM64,
@@ -113,13 +109,14 @@ make bench                   # Compare z, C and Rust
 - Check assertions against the current proof state before assuming them.
   Test signed remainder bounds and reordered loop contracts, including duplicate
   decreases clauses and false invariants.
-- Link the native host interface in sanitizer builds. Installers must use a
-  published package or previous Z compiler and never silently build the C seed.
+- Installers must use a published package or previous Z compiler. Protect
+  unrelated installation directories and launchers during upgrades.
 - Keep the default build and test targets on the Z compiler. Runtime exporter
   tests must protect input files from output aliases.
-- Check both generated C and native output paths against every loaded module.
-  Run the same CLI tests with the modular, stage 3 and clean rebuilt compilers.
+- Check native output paths against every loaded module. Run CLI tests with
+  clean rebuilt compilers.
 - Rebuild modular sources with `make native-tools`. Keep the previous native
   compiler capable of reading all changed z source.
 - Include Z runtime modules in exporter dependencies and clean rebuilds.
   Test path resolution at the 4095-byte limit and reject embedded NUL bytes.
+- Match slice stores only when no branch enters the fused instructions. Preserve null and bounds checks and the store result.
