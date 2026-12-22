@@ -49,6 +49,20 @@ Timings varied substantially on this machine. For example, the seven z seed
 prime-count runs ranged from 127.74 to 355.51 ms. Treat the medians as a
 snapshot of this run. The sample spread makes language rankings unreliable.
 
+## Z compiler comparison
+
+The [self-hosted run](results-selfhost-macos-arm64.json) records seven samples
+per implementation on macOS arm64 at commit `bd75c4a`. All outputs matched the
+reference. Median times in milliseconds were as follows.
+
+| Application | z self-host | C | Rust |
+| --- | ---: | ---: | ---: |
+| Prime count | 78.57 | 78.09 | 78.43 |
+| Histogram | 5.09 | 4.98 | 5.44 |
+| Grid path | 13.10 | 13.15 | 13.28 |
+
+These measurements do not establish a consistent performance lead.
+
 ## Agent authoring observation
 
 In this session, the first implementation pass and self-host compatibility fixes

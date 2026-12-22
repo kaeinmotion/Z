@@ -1,0 +1,233 @@
+{
+  "metadata": {
+    "platform": {
+      "system": "Darwin",
+      "release": "24.1.0",
+      "machine": "arm64",
+      "python": "3.13.7"
+    },
+    "tools": {
+      "clang": {
+        "path": "/usr/bin/clang",
+        "version": "Apple clang version 16.0.0 (clang-1600.0.26.6)"
+      },
+      "rustc": {
+        "path": "/Users/CK/.cargo/bin/rustc",
+        "version": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+      },
+      "z_revision": {
+        "revision": "bd75c4af09c17c9ff45a80eb84a88a34ad683fcd",
+        "dirty": false
+      }
+    },
+    "commands": {
+      "templates": {
+        "z_seed": [
+          "./zc",
+          "<source.z>",
+          "--emit-c",
+          "<generated.c>",
+          "--json"
+        ],
+        "z_selfhost": [
+          "./zbootstrap",
+          "<source.z>",
+          "<generated.c>"
+        ],
+        "z_native_compile": [
+          "clang",
+          "-std=c11",
+          "-D_DEFAULT_SOURCE",
+          "-O3",
+          "-march=native",
+          "-flto=thin",
+          "-Wno-parentheses-equality",
+          "-Iruntime",
+          "<generated.c>",
+          "-o",
+          "<binary>"
+        ],
+        "C": [
+          "clang",
+          "-std=c11",
+          "-D_DEFAULT_SOURCE",
+          "-O3",
+          "-march=native",
+          "-flto=thin",
+          "-Wno-parentheses-equality",
+          "-Iruntime",
+          "<source.c>",
+          "-o",
+          "<binary>"
+        ],
+        "Rust": [
+          "/Users/CK/.cargo/bin/rustc",
+          "-C",
+          "opt-level=3",
+          "-C",
+          "target-cpu=native",
+          "-C",
+          "lto=thin",
+          "<source.rs>",
+          "-o",
+          "<binary>"
+        ]
+      },
+      "clang_flags": [
+        "-std=c11",
+        "-D_DEFAULT_SOURCE",
+        "-O3",
+        "-march=native",
+        "-flto=thin",
+        "-Wno-parentheses-equality",
+        "-Iruntime"
+      ],
+      "rust_flags": [
+        "-C",
+        "opt-level=3",
+        "-C",
+        "target-cpu=native",
+        "-C",
+        "lto=thin"
+      ],
+      "timing": "one correctness run, then the requested timed runs per implementation; timed order is seeded and shuffled"
+    },
+    "runs": 7,
+    "implementations": [
+      "z-selfhost",
+      "C",
+      "Rust"
+    ]
+  },
+  "applications": {
+    "prime_count": {
+      "correct": true,
+      "output_lines": 1,
+      "build_seconds": {
+        "z-selfhost": 0.20714000007137656,
+        "C": 0.06955562485381961,
+        "Rust": 2.367809999966994
+      },
+      "median_run_seconds": {
+        "z-selfhost": 0.07856979197822511,
+        "C": 0.07809074991382658,
+        "Rust": 0.07843433413654566
+      },
+      "samples_seconds": {
+        "z-selfhost": [
+          0.0786322089843452,
+          0.07898741704411805,
+          0.07856979197822511,
+          0.07856145920231938,
+          0.07796170795336366,
+          0.07916904194280505,
+          0.07789962505921721
+        ],
+        "C": [
+          0.07897487515583634,
+          0.0781762080732733,
+          0.07794120907783508,
+          0.07775020808912814,
+          0.07789491699077189,
+          0.07809074991382658,
+          0.07832791586406529
+        ],
+        "Rust": [
+          0.07868479215539992,
+          0.07843841589055955,
+          0.07834670902229846,
+          0.07798941689543426,
+          0.07961308397352695,
+          0.07843433413654566,
+          0.07826683297753334
+        ]
+      }
+    },
+    "histogram": {
+      "correct": true,
+      "output_lines": 257,
+      "build_seconds": {
+        "z-selfhost": 0.11033079097978771,
+        "C": 0.09149183402769268,
+        "Rust": 1.7959871250204742
+      },
+      "median_run_seconds": {
+        "z-selfhost": 0.005093957995995879,
+        "C": 0.004977041156962514,
+        "Rust": 0.005441874964162707
+      },
+      "samples_seconds": {
+        "z-selfhost": [
+          0.008397917030379176,
+          0.006931709125638008,
+          0.005531041882932186,
+          0.005093957995995879,
+          0.00492962496355176,
+          0.004557166947051883,
+          0.004679415840655565
+        ],
+        "C": [
+          0.012032333062961698,
+          0.007947583217173815,
+          0.005867542000487447,
+          0.004957333905622363,
+          0.0046048329677432775,
+          0.004749624989926815,
+          0.004977041156962514
+        ],
+        "Rust": [
+          0.01063824980519712,
+          0.007636208087205887,
+          0.005441874964162707,
+          0.005589500069618225,
+          0.005019749980419874,
+          0.005057541187852621,
+          0.00505641708150506
+        ]
+      }
+    },
+    "grid_path": {
+      "correct": true,
+      "output_lines": 1,
+      "build_seconds": {
+        "z-selfhost": 0.09221004089340568,
+        "C": 0.0877467910759151,
+        "Rust": 1.7641773328650743
+      },
+      "median_run_seconds": {
+        "z-selfhost": 0.013104458106681705,
+        "C": 0.013151457998901606,
+        "Rust": 0.0132809579372406
+      },
+      "samples_seconds": {
+        "z-selfhost": [
+          0.023418833035975695,
+          0.013761917129158974,
+          0.014104708097875118,
+          0.01306637516245246,
+          0.01298745907843113,
+          0.013104458106681705,
+          0.013096584007143974
+        ],
+        "C": [
+          0.01850016601383686,
+          0.013137208996340632,
+          0.01306362496688962,
+          0.013332332950085402,
+          0.013041165890172124,
+          0.013151457998901606,
+          0.013175334082916379
+        ],
+        "Rust": [
+          0.015651999972760677,
+          0.013114624889567494,
+          0.013455874985083938,
+          0.013918542070314288,
+          0.0132809579372406,
+          0.013019667007029057,
+          0.012967500137165189
+        ]
+      }
+    }
+  }
+}
