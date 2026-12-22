@@ -3,10 +3,9 @@ def main() -> i64:
     for i in range(0, 2000000):
         raw: i64 = i * 73 + 19
         pixel: i64 = raw % 256
-        if pixel >= 0 and pixel < len(bins):
-            value: i64 = bins[pixel]
-            if value >= 0 and value < 2000000:
-                bins[pixel] = value + 1
+        value: i64 = bins[pixel]
+        if value >= 0 and value < 2000000:
+            bins[pixel] = value + 1
     total: i64 = 0
     for j in range(0, 256):
         value: i64 = bins[j]
