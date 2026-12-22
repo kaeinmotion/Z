@@ -1,6 +1,9 @@
 import "modules.z"
 import "../runtime/path.z"
 
+def module_open_child(parent: i64, source: slice[i64], start: i64, end: i64, path: mut slice[i64]) -> i64:
+    return runtime_open_child(parent, source, start, end, path)
+
 def read_module(handle: i64, source: mut slice[i64]) -> i64:
     if not file_rewind(handle):
         return -1

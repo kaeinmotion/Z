@@ -4842,12 +4842,14 @@ def path_resolve(path: mut slice[i64], count: i64, source: slice[i64], start: i6
         path[cursor] = source[i]
         cursor += 1
     return cursor
-def module_open_child(parent: i64, source: slice[i64], start: i64, end: i64, path: mut slice[i64]) -> i64:
+def runtime_open_child(parent: i64, source: slice[i64], start: i64, end: i64, path: mut slice[i64]) -> i64:
     count: i64 = file_path(parent, path)
     length: i64 = path_resolve(path, count, source, start, end)
     if length < 1:
         return -1
     return file_open_bytes(path, length)
+def module_open_child(parent: i64, source: slice[i64], start: i64, end: i64, path: mut slice[i64]) -> i64:
+    return runtime_open_child(parent, source, start, end, path)
 def read_module(handle: i64, source: mut slice[i64]) -> i64:
     if not file_rewind(handle):
         return -1
