@@ -8,7 +8,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    expected = set(json.loads((ROOT / "tests/native_backend/expected.json").read_text()))
+    fixtures = json.loads((ROOT / "tests/native_backend/expected.json").read_text())
+    for source, result in fixtures.items():
+        output = ROOT / (source + ".out")
+        recorded = output.read_text() if output.exists() else ""
+        if result != {"exit": 0, "stdout": recorded, "stderr": ""}:
+            raise SystemExit(f"Golden output differs from reference manifest for {source}")
+    expected = set(fixtures)
     expected.update(str(p.relative_to(ROOT)) for p in (ROOT / "tests").glob("fail_*.z"))
     expected.update(("tests/native_stdlib.z", "runtime/checks.z"))
     source = (ROOT / "tools/native_test_suite.z").read_text()

@@ -165,6 +165,16 @@ def native_group_8() -> bool:
         return False
     if not native_case("tests/fail_uaf.z"):
         return False
+    if not native_case("tests/fail_native_relation_4.z"):
+        return False
+    if not native_case("tests/fail_native_relation_5.z"):
+        return False
+    if not native_case("tests/fail_native_relation_6.z"):
+        return False
+    if not native_case("tests/fail_native_relation_7.z"):
+        return False
+    if not native_case("tests/native_backend/relation_contracts.z"):
+        return False
     return True
 
 def main() -> i64:

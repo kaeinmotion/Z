@@ -6,6 +6,7 @@ tests/bin/
 benchmarks/bin/
 *.dSYM/
 *.out
+!tests/native_backend/**/*.z.out
 .DS_Store
 
 /zcomposed

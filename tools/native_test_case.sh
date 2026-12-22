@@ -21,6 +21,19 @@ case "$source" in
             cat "$work/proof" >&2
             exit 1
         }
-        "$work/program" > /dev/null
+        "$work/program" > "$work/stdout" 2> "$work/stderr"
+        if [ -s "$work/stderr" ]; then
+            cat "$work/stderr" >&2
+            exit 1
+        fi
+        if [ -f "$source.out" ]; then
+            if ! cmp -s "$source.out" "$work/stdout"; then
+                echo "Unexpected output for $source" >&2
+                exit 1
+            fi
+        elif [ -s "$work/stdout" ]; then
+            echo "Unexpected output for $source" >&2
+            exit 1
+        fi
         ;;
 esac

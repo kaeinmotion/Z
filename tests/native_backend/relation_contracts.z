@@ -1,0 +1,30 @@
+def difference_0(a: i64, b: i64) -> i64:
+    requires a >= 0 and a <= 1000
+    requires b >= 0 and b <= 1000
+    requires a >= b
+    ensures result >= 0
+    return a - b
+
+def difference_1(a: i64, b: i64) -> i64:
+    requires a >= 0 and a <= 1000
+    requires b >= 0 and b <= 1000
+    requires a <= b
+    ensures result <= 0
+    return a - b
+
+def difference_2(a: i64, b: i64) -> i64:
+    requires a >= 0 and a <= 1000
+    requires b >= 0 and b <= 1000
+    requires a >= b
+    ensures result >= 1
+    return (a + 2) - (b + 1)
+
+def difference_3(a: i64, b: i64) -> i64:
+    requires a >= 0 and a <= 1000
+    requires b >= 0 and b <= 1000
+    requires a <= b
+    ensures result <= -1
+    return (a + 1) - (b + 2)
+
+def main() -> i64:
+    return 0

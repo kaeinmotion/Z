@@ -39,7 +39,12 @@ generated changes and run the target's tests before committing.
 
 `make native-selfhost-check` compares successive compiler stages and runs
 programs compiled by the resulting compiler. `make test` checks standalone
-programs, rejection cases and installation. Set
+programs, rejection cases and installation. The acceptance suite is written
+in z. A shell wrapper handles process execution and compares output with
+checked-in `.z.out` fixtures. An absent output fixture means empty output.
+The default tests and hardening checks do not require Python. The optional
+`make native-reference-hardening-check` runs additional Python-generated
+proof cases. Set
 `Z_TEST_NATIVE_SOURCE_INSTALL=1` when running
 `sh tests/verify_native_install.sh` to exercise source fallback too.
 

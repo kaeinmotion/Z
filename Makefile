@@ -96,9 +96,7 @@ z-test-native: native-tools
 	.z-native/test-suite
 
 test: native-tools z-test-native
-	python3 tests/verify_native_suite_manifest.py
-	python3 tests/verify_native_standalone.py
-	python3 tests/verify_native_rejections.py
+	sh tests/verify_native_suite_manifest.sh
 	sh tests/verify_native_install.sh
 	sh tests/verify_native_stdlib.sh
 
@@ -116,9 +114,15 @@ legacy-hardening-check: zbootstrap
 	python3 tests/verify_bootstrap_arithmetic.py
 	sh tests/verify_z_sanitizers.sh
 
-hardening-check: native-tools
+hardening-check: z-test-native
+	@echo "Native hardening fixtures passed"
+
+# Optional Python-driven checks against generated proof cases.
+native-reference-hardening-check: native-tools
 	python3 tests/verify_native_rejections.py
 	python3 tests/verify_native_relations.py
+
+.PHONY: native-reference-hardening-check
 
 native-tools: .z-native/bootstrap.stamp
 

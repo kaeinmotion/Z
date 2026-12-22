@@ -123,5 +123,10 @@
     "exit": 0,
     "stdout": "10\n96\n",
     "stderr": ""
+  },
+  "tests/native_backend/relation_contracts.z": {
+    "exit": 0,
+    "stdout": "",
+    "stderr": ""
   }
 }
