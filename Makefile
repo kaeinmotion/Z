@@ -45,6 +45,12 @@ runtime-check: zbootstrap
 	./zbootstrap runtime/checks.z tests/bin/runtime-allocation.c tests/bin/runtime-allocation
 	./tests/bin/runtime-allocation
 
+z-test: zbootstrap
+	mkdir -p tests/bin
+	./zbootstrap tools/test_compiler.z tests/bin/z-test.c tests/bin/z-test
+	./tests/bin/z-test ./zbootstrap tests/bin/z-behavior.c tests/bin/z-behavior > tests/bin/z-test.log 2>&1 || { cat tests/bin/z-test.log; exit 1; }
+	@echo "Z compiler acceptance checks passed"
+
 composed-check: zcomposed
 	LC_ALL=C bash tests/verify_composed.sh
 
@@ -62,6 +68,7 @@ $(TARGET): $(OBJS)
 
 test: $(TARGET) zexport
 	$(MAKE) runtime-check
+	$(MAKE) z-test
 	python3 tests/verify_bootstrap_arithmetic.py
 	./tests/run_tests.sh
 	python3 tests/verify_hardening.py
@@ -90,4 +97,4 @@ clean:
 	rm -f $(OBJS) $(TARGET) zbootstrap zcomposed zexport
 	rm -rf benchmarks/bin tests/bin
 
-.PHONY: export-runtime runtime-check all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench clean export-selfhost
+.PHONY: export-runtime runtime-check z-test all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench clean export-selfhost

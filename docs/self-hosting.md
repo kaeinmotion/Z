@@ -81,6 +81,11 @@ exporter stages. Its `host_run_2` interface executes a specified path with
 two arguments and reports whether it exited successfully. Arguments are
 passed directly to the operating system without shell interpretation.
 
+The Z acceptance runner checks selected valid and invalid programs and executes
+a program that checks its own results. Run it with a rebuilt compiler using
+`make z-test Z_STAGE0=/path/to/previous/zbootstrap`. Native program generation
+still requires Clang and the runtime platform interface.
+
 The positional form accepts a C output and an optional executable output.
 The latter needs `clang` on `PATH` and the `runtime/` directory beside
 `zbootstrap`. Both outputs are checked against the input and its imports.

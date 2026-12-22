@@ -8,7 +8,7 @@ stage0=${Z_STAGE0:-"$HOME/.local/share/z/zbootstrap"}
 mkdir "$work/bootstrap" "$work/tools" "$work/runtime" "$work/tests"
 cp "$stage0" "$work/previous zbootstrap"
 cp Makefile "$work/"
-cp tools/rebuild.sh tools/export_selfhost.z tools/compare_files.z tools/build_native.z \
+cp tools/rebuild.sh tools/export_selfhost.z tools/compare_files.z tools/build_native.z tools/test_compiler.z \
     tools/rebuild_stages.z "$work/tools/"
 cp runtime/path.z runtime/checks.z runtime/checks.inc runtime/z_rt.h runtime/z_host.c runtime/z_host.h "$work/runtime/"
 for source in bootstrap/*.z; do
@@ -17,10 +17,9 @@ for source in bootstrap/*.z; do
     fi
 done
 cp -R tests/modules tests/exporter "$work/tests/"
-cp tests/valid_bootstrap_import_path.z tests/valid_runtime_path.z tests/valid_bootstrap_module_loader.z \
-    tests/valid_host_run_2.z \
+cp tests/*.z \
     tests/verify_bootstrap_arithmetic.py \
-    tests/fail_*.z tests/test_exporter.sh \
+    tests/test_exporter.sh \
     tests/test_bootstrap_cli.sh "$work/tests/"
 (
     cd "$work"
@@ -31,6 +30,8 @@ cp tests/valid_bootstrap_import_path.z tests/valid_runtime_path.z tests/valid_bo
     python3 tests/verify_bootstrap_arithmetic.py
     ./zbootstrap runtime/checks.z checks.c checks
     ./checks
+    ./zbootstrap tools/test_compiler.z z-test.c z-test
+    ./z-test ./zbootstrap behavior.c ./behavior > z-test.log 2>&1 || { cat z-test.log; exit 1; }
     ./zbootstrap tools/compare_files.z compare.c compare
     printf 'a\000b' > left
     printf 'a\000b' > right
