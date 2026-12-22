@@ -2,15 +2,15 @@
 
 z is a statically typed, native-compiled language with built-in contract verification.
 
-## Install
+## install
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/kaeinmotion/Z/main/tools/install.sh | sh
 ```
 
-[Setup and requirements](docs/setup.md)
+[setup and requirements](docs/setup.md)
 
-## Architecture
+## architecture
 
 ```mermaid
 flowchart LR
@@ -19,9 +19,9 @@ flowchart LR
     compiler -->|Rejected| errors[Diagnostics]
 ```
 
-## Write z
+## write z
 
-Save as `main.z`.
+save as `main.z`.
 
 ```z
 def main() -> i64:
@@ -35,4 +35,4 @@ z main.z -o main --json
 ./main
 ```
 
-[Language guide](docs/agent-quickstart.md) · [Compiler docs](docs/native-backend.md) · [Project goals](docs/mission.md)
+[language guide](docs/agent-quickstart.md) | [Compiler docs](docs/native-backend.md) | [Project goals](docs/mission.md)
