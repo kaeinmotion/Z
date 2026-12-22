@@ -139,3 +139,18 @@ these medians in milliseconds across seven runs.
 
 All outputs passed the reference checks. Native z remains slower than Rust
 on these workloads.
+
+## Cross-platform CI runs
+
+The [benchmark workflow](../../.github/workflows/benchmark.yml) runs seven
+correctness-checked samples on each supported platform. The
+[Linux x64](results-ci-linux-x64.json) and
+[macOS ARM64](results-ci-macos-arm64.json) reports preserve the samples,
+compiler versions and measured revision from
+[CI run 51080913470](https://github.com/kaeinmotion/Z/actions/runs/51080913470).
+Shared runners can introduce timing variation. Both reports show native z
+behind C and Rust on all three workloads.
+
+```sh
+python3 benchmarks/apps/compare_native.py --runs 7 --output results.json
+```
