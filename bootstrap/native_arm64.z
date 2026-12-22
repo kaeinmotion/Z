@@ -747,7 +747,7 @@ def arm64_short_emit(output: i64, ir: slice[i64], pc: i64, direct: bool) -> bool
         return True
     return file_write_str(output, "    b ") and arm64_label(output, pc + 6) and file_write_str(output, "\n")
 
-def arm64_mod_compare_emit(output: i64, ir: slice[i64], pc: i64, branch: bool) -> bool:
+def arm64_mod_compare_emit(output: i64, ir: slice[i64], pc: i64, branch: bool, target: i64, merge: bool) -> bool:
     if pc < 0 or pc >= 262138:
         return False
     if not arm64_operand(output, arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1), False):
@@ -758,7 +758,11 @@ def arm64_mod_compare_emit(output: i64, ir: slice[i64], pc: i64, branch: bool) -
         return False
     op: i64 = arm64_get(ir, pc * 2 + 8)
     if branch:
-        return file_write_str(output, "    cmp x9, #0\n") and arm64_branch_condition(output, op, arm64_get(ir, pc * 2 + 11))
+        if not file_write_str(output, "    cmp x9, #0\n") or not arm64_branch_condition(output, op, target):
+            return False
+        if merge:
+            return file_write_str(output, "    b ") and arm64_label(output, pc + 8) and file_write_str(output, "\n")
+        return True
     return file_write_str(output, "    mov x10, #0\n") and arm64_fast_binary(output, op) and file_write_str(output, "    str x9, [sp, #-16]!\n")
 
 def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy: i64, path_policy: i64) -> bool:
@@ -813,9 +817,18 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, poli
                     direct_mod: bool = False
                     if i < 262138 and i + 5 < count:
                         direct_mod = arm64_get(targets, i + 5) == 0 and arm64_get(ir, i * 2 + 10) == 17
-                    valid = arm64_mod_compare_emit(output, ir, i, direct_mod)
+                    merge_mod: bool = False
+                    if i < 262135 and i + 8 < count and arm64_get(targets, i + 5) == 0 and arm64_get(targets, i + 7) == 1:
+                        merge_mod = arm64_get(ir, i * 2 + 10) == 16 and arm64_get(ir, i * 2 + 11) == i + 7 and arm64_get(ir, i * 2 + 12) == 1 and arm64_get(ir, i * 2 + 13) == 0 and arm64_get(ir, i * 2 + 14) == 17
+                    target_mod: i64 = 0
+                    if merge_mod:
+                        direct_mod = True
+                        target_mod = arm64_get(ir, i * 2 + 15)
+                    elif direct_mod:
+                        target_mod = arm64_get(ir, i * 2 + 11)
+                    valid = arm64_mod_compare_emit(output, ir, i, direct_mod, target_mod, merge_mod)
                     skip = i + 5
-                    if direct_mod:
+                    if direct_mod and not merge_mod:
                         skip = i + 6
                 elif arm64_chain_match(ir, targets, count, i):
                     chain_store: bool = False
