@@ -38,35 +38,34 @@ static inline const char *z_arg_at(int64_t index) {
 _Static_assert(Z_FILE_SLOTS == 256, "update runtime_file_handle_valid in checks.z");
 _Static_assert(Z_PATH_CAPACITY == 4096, "update runtime_path_bytes_valid in checks.z");
 static FILE *z_file_slots[Z_FILE_SLOTS];
+static int64_t z_file_used[Z_FILE_SLOTS];
 static char z_file_paths[Z_FILE_SLOTS][Z_PATH_CAPACITY];
 
-static inline int64_t z_file_temp(void) {
-    FILE *file = tmpfile();
+/* The Z policy selects slots. The native boundary owns FILE pointers. */
+static inline int64_t z_file_free_slot(void) {
+    return z_rt_free_file_slot(z_file_used, Z_FILE_SLOTS);
+}
+
+static inline int64_t z_file_store(FILE *file, const char *path, int64_t slot) {
     if (!file) return -1;
-    for (int64_t i = 0; i < Z_FILE_SLOTS; i++) {
-        if (!z_file_slots[i]) {
-            z_file_slots[i] = file;
-            z_file_paths[i][0] = '\0';
-            return i;
-        }
+    if (!z_rt_file_handle_valid(slot)) {
+        fclose(file);
+        return -1;
     }
-    fclose(file);
-    return -1;
+    z_file_slots[slot] = file;
+    z_file_used[slot] = 1;
+    if (path) strcpy(z_file_paths[slot], path);
+    else z_file_paths[slot][0] = '\0';
+    return slot;
+}
+
+static inline int64_t z_file_temp(void) {
+    return z_file_store(tmpfile(), NULL, z_file_free_slot());
 }
 
 static inline int64_t z_file_open(const char *path) {
     if (!path || strlen(path) >= sizeof(z_file_paths[0])) return -1;
-    FILE *file = fopen(path, "rb");
-    if (!file) return -1;
-    for (int64_t i = 0; i < Z_FILE_SLOTS; i++) {
-        if (!z_file_slots[i]) {
-            z_file_slots[i] = file;
-            strcpy(z_file_paths[i], path);
-            return i;
-        }
-    }
-    fclose(file);
-    return -1;
+    return z_file_store(fopen(path, "rb"), path, z_file_free_slot());
 }
 
 static inline int64_t z_file_open_bytes(const int64_t *bytes, int64_t capacity, int64_t length) {
@@ -104,16 +103,9 @@ static inline bool z_file_same(int64_t first, int64_t second) {
 
 static inline int64_t z_file_create(const char *path) {
     if (!path) return -1;
-    for (int64_t i = 0; i < Z_FILE_SLOTS; i++) {
-        if (!z_file_slots[i]) {
-            FILE *file = fopen(path, "wb");
-            if (!file) return -1;
-            z_file_slots[i] = file;
-            z_file_paths[i][0] = '\0';
-            return i;
-        }
-    }
-    return -1;
+    int64_t slot = z_file_free_slot();
+    if (slot < 0) return -1;
+    return z_file_store(fopen(path, "wb"), NULL, slot);
 }
 
 static inline int64_t z_file_read_byte(int64_t handle) {
@@ -144,6 +136,7 @@ static inline void z_file_close(int64_t handle) {
         exit(EXIT_FAILURE);
     }
     z_file_slots[handle] = NULL;
+    z_file_used[handle] = 0;
     z_file_paths[handle][0] = '\0';
 }
 

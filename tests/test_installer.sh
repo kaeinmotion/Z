@@ -91,7 +91,7 @@ for previous in "$tmp/missing" "$tmp/bin/make"; do
     test "$(cd / && "$tmp/prebuilt-user-bin/z" example.z)" = 'prebuilt cwd=/'
 done
 
-if PATH="$tmp/bin:$PATH" Z_INSTALL_PREFIX="$tmp/no-install" Z_BIN_DIR="$tmp/no-bin" \
+if PATH="$tmp/bin:$PATH" Z_STAGE0= Z_INSTALL_PREFIX="$tmp/no-install" Z_BIN_DIR="$tmp/no-bin" \
     sh "$repo/tools/install.sh" > "$tmp/no-stage0.log" 2>&1; then
     echo "installer unexpectedly used the C seed" >&2
     exit 1

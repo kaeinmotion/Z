@@ -1,0 +1,99 @@
+# Extract the compiler's generated runtime functions into a C include.
+# The generated emitter writes each function definition on a single line.
+@pure
+def export_prefix(line: slice[i64], length: i64) -> i64:
+    if length < 15 or length > len(line):
+        return -1
+    offset: i64 = -1
+    if line[0] == 98 and line[1] == 111 and line[2] == 111 and line[3] == 108 and line[4] == 32:
+        offset = 5
+    if length >= 18 and line[0] == 105 and line[1] == 110 and line[2] == 116 and line[3] == 54 and line[4] == 52 and line[5] == 95 and line[6] == 116 and line[7] == 32:
+        offset = 8
+    if offset < 0 or offset > length - 10:
+        return -1
+    # z_runtime_
+    if line[offset] != 122 or line[offset + 1] != 95 or line[offset + 2] != 114 or line[offset + 3] != 117 or line[offset + 4] != 110 or line[offset + 5] != 116 or line[offset + 6] != 105 or line[offset + 7] != 109 or line[offset + 8] != 101 or line[offset + 9] != 95:
+        return -1
+    for i in range(0, length):
+        if line[i] == 123:
+            return offset
+    return -1
+
+@pure
+def export_restrict(line: slice[i64], length: i64, start: i64) -> bool:
+    if start < 0 or start > 8181 or length < 11 or length > 8192 or length > len(line):
+        return False
+    if start > length - 11:
+        return False
+    # Space followed by Z_RESTRICT.
+    return line[start] == 32 and line[start + 1] == 90 and line[start + 2] == 95 and line[start + 3] == 82 and line[start + 4] == 69 and line[start + 5] == 83 and line[start + 6] == 84 and line[start + 7] == 82 and line[start + 8] == 73 and line[start + 9] == 67 and line[start + 10] == 84
+
+def export_line(output: i64, line: slice[i64], length: i64, offset: i64) -> bool:
+    if length < 15 or length > 8192 or length > len(line) or offset < 0 or offset > 8182:
+        return False
+    if offset > length - 10:
+        return False
+    if not file_write_str(output, "static inline "):
+        return False
+    for i in range(0, offset):
+        if not file_write_byte(output, line[i]):
+            return False
+    if not file_write_str(output, "z_rt_"):
+        return False
+    cursor: i64 = offset + 10
+    for i in range(0, length):
+        if i == cursor:
+            if export_restrict(line, length, i):
+                cursor = i + 11
+            else:
+                if not file_write_byte(output, line[i]):
+                    return False
+                cursor = i + 1
+    return file_write_byte(output, 10)
+
+def main() -> i64:
+    if arg_count() != 3:
+        return 2
+    input: i64 = file_open(arg_at(1))
+    if input < 0:
+        return 1
+    existing: i64 = file_open(arg_at(2))
+    if existing >= 0:
+        same: bool = file_same(input, existing)
+        file_close(existing)
+        if same:
+            file_close(input)
+            return 1
+    output: i64 = file_create(arg_at(2))
+    if output < 0:
+        file_close(input)
+        return 1
+    line: mut slice[i64] = alloc_i64(8192)
+    length: i64 = 0
+    count: i64 = 0
+    valid: bool = True
+    finished: bool = False
+    for step in range(0, 1000000000):
+        byte: i64 = file_read_byte(input)
+        if byte < 0:
+            finished = True
+            break
+        if byte == 10:
+            offset: i64 = export_prefix(line, length)
+            if offset >= 0:
+                if count < 0 or count >= 4 or not export_line(output, line, length, offset):
+                    valid = False
+                else:
+                    count += 1
+            length = 0
+        elif length >= 0 and length < 8192:
+            line[length] = byte
+            length += 1
+        else:
+            valid = False
+    free_slice(line)
+    file_close(input)
+    file_close(output)
+    if not finished or not valid or count != 4 or length != 0:
+        return 1
+    return 0

@@ -111,6 +111,8 @@ make bench        # Run z vs C vs Rust benchmarks
   decreases clauses and false invariants.
 - Link the native host interface in sanitizer builds. Installers must use a
   published package or previous Z compiler and never silently build the C seed.
+- Keep the default build and test targets on the Z compiler. Runtime exporter
+  tests must protect input files from output aliases.
 - Check both generated C and native output paths against every loaded module.
   Run the same CLI tests with the modular, stage 3 and clean rebuilt compilers.
 - Use `make Z_STAGE0=/path/to/zbootstrap` for a rebuild from modular sources.

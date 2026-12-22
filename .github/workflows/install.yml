@@ -21,6 +21,8 @@ jobs:
         run: sh tools/install.sh
       - name: Rebuild the modular compiler without the C seed
         run: make rebuild-check Z_STAGE0="$RUNNER_TEMP/z-install/zbootstrap"
+      - name: Test the Z compiler and generated programs
+        run: make test hardening-check Z_STAGE0="$RUNNER_TEMP/z-install/zbootstrap"
       - name: Install using the previous Z compiler
         env:
           Z_REPOSITORY: ${{ github.workspace }}

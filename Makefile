@@ -5,31 +5,47 @@ TARGET = zc
 SRCS = src/main.c src/lexer.c src/parser.c src/typecheck.c src/prover.c src/codegen.c src/smt2.c runtime/z_host.c
 OBJS = $(SRCS:.c=.o)
 Z_MODULES = $(wildcard bootstrap/*.z runtime/*.z)
+Z_BUILD_INPUTS = Makefile $(Z_MODULES) $(wildcard tools/*.z) tools/rebuild.sh \
+	runtime/z_rt.h runtime/z_host.c runtime/z_host.h runtime/checks.inc
 
-all: rebuild
+all: zbootstrap zexport
 
-ifdef Z_STAGE0
 # One checked rebuild supplies both tools, even for parallel make goals.
-zbootstrap zexport: rebuild
-else
-zbootstrap: $(TARGET) runtime/z_rt.h runtime/checks.inc $(Z_MODULES)
-	./$(TARGET) bootstrap/selfhost.z -o $@ --json
+zbootstrap zexport: .z-build-stamp
+	@test -x $@
 
-zexport: $(TARGET) runtime/z_rt.h runtime/checks.inc $(Z_MODULES) tools/export_selfhost.z
-	./$(TARGET) tools/export_selfhost.z -o $@ --json
+# Rebuild when inputs change, a tool is missing, or a stage is explicitly selected.
+ifneq ($(words $(wildcard zbootstrap zexport)),2)
+.z-build-stamp: force-z-build
 endif
+ifdef Z_STAGE0
+.z-build-stamp: force-z-build
+endif
+.z-build-stamp: $(Z_BUILD_INPUTS)
+	$(MAKE) rebuild
+
+force-z-build:
+
+# Explicit disaster recovery when no previous Z executable is available.
+seed-bootstrap: $(TARGET)
+	./$(TARGET) bootstrap/selfhost.z -o zbootstrap --json
+	./$(TARGET) tools/export_selfhost.z -o zexport --json
+	rm -f .z-build-stamp
 
 bootstrap-compiler: zbootstrap
 
 # Explicit rebuilds must never fall back to compiling the C frontend.
 rebuild:
 	LC_ALL=C sh tools/rebuild.sh
+	touch .z-build-stamp
 
 rebuild-check:
 	LC_ALL=C sh tests/verify_rebuild.sh
 
-zcomposed: $(TARGET) runtime/z_rt.h runtime/checks.inc $(Z_MODULES)
-	./$(TARGET) bootstrap/composed_main.z -o $@ --json
+zcomposed: zbootstrap zexport $(Z_MODULES)
+	mkdir -p tests/bin
+	./zexport bootstrap/composed_main.z tests/bin/composed.z
+	./zbootstrap tests/bin/composed.z tests/bin/composed.c $@
 
 export-selfhost: zexport $(Z_MODULES)
 	./zexport bootstrap/composed_main.z bootstrap/selfhost.z
@@ -39,9 +55,12 @@ export-runtime: zbootstrap
 
 runtime-check: zbootstrap
 	sh tools/export_runtime.sh --check
+	sh tests/verify_runtime_exporter.sh
 	mkdir -p tests/bin
 	./zbootstrap runtime/checks.z tests/bin/runtime-allocation.c tests/bin/runtime-allocation
 	./tests/bin/runtime-allocation
+	./zbootstrap tests/valid_runtime_file_slots.z tests/bin/runtime-file-slots.c tests/bin/runtime-file-slots
+	./tests/bin/runtime-file-slots
 
 z-test: zbootstrap
 	mkdir -p tests/bin
@@ -49,7 +68,7 @@ z-test: zbootstrap
 	./tests/bin/z-test ./zbootstrap tests/bin/z-behavior.c tests/bin/z-behavior > tests/bin/z-test.log 2>&1 || { cat tests/bin/z-test.log; exit 1; }
 	@echo "Z compiler acceptance checks passed"
 
-composed-check: zcomposed
+composed-check: $(TARGET) zcomposed
 	LC_ALL=C bash tests/verify_composed.sh
 
 selfhost-check: $(TARGET) zexport
@@ -64,22 +83,28 @@ $(TARGET): $(OBJS)
 %.o: %.c src/common.h src/lexer.h src/ast.h src/types.h src/prover.h src/codegen.h src/smt2.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-test: $(TARGET) zexport
-	$(MAKE) runtime-check
-	$(MAKE) z-test
+test: runtime-check z-test zexport
 	python3 tests/verify_bootstrap_arithmetic.py
-	./tests/run_tests.sh
-	python3 tests/verify_hardening.py
 	sh tests/test_installer.sh
 	sh tests/test_installer_incomplete_stage.sh
 	sh tests/test_exporter.sh
+	sh tests/test_bootstrap_cli.sh ./zbootstrap
+
+# Additional differential tests against the optional C seed.
+seed-test: $(TARGET) test
+	./tests/run_tests.sh
+	python3 tests/verify_hardening.py
 	sh tests/test_smt2_expr.sh
 	sh tests/test_expr_ast.sh
 
 verify-san: $(TARGET)
 	./tests/verify_sanitizers.sh
 
-hardening-check: $(TARGET)
+hardening-check: zbootstrap
+	python3 tests/verify_bootstrap_arithmetic.py
+	sh tests/verify_z_sanitizers.sh
+
+seed-hardening-check: $(TARGET)
 	python3 tests/verify_hardening.py
 	bash tests/verify_compiler_san.sh
 
@@ -96,7 +121,10 @@ bench-z: zbootstrap
 	python3 benchmarks/apps/compare.py --runs 7
 
 clean:
-	rm -f $(OBJS) $(TARGET) zbootstrap zcomposed zexport
+	rm -f $(OBJS) $(TARGET) zcomposed
 	rm -rf benchmarks/bin tests/bin
 
-.PHONY: export-runtime runtime-check z-test all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench bench-z clean export-selfhost
+clean-bootstrap: clean
+	rm -f zbootstrap zexport .z-build-stamp
+
+.PHONY: force-z-build seed-bootstrap seed-test seed-hardening-check export-runtime runtime-check z-test all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench bench-z clean clean-bootstrap export-selfhost

@@ -266,6 +266,28 @@ def comp_assignment(output: i64, source: slice[i64], tokens: slice[i64], count: 
     kind: i64 = range_kind(slot, types)
     if slot < 0:
         return False
+    if eq == 2 and kind == 7:
+        if slot < body or comp_is_index(frames, depth, slot):
+            return False
+        operator: i64 = scan_byte(source, count, typed_position(positions, 1))
+        if operator != 43 and operator != 45:
+            return False
+        value: mut slice[i64] = alloc_i64(5)
+        valid: bool = comp_expr(-1, source, tokens, count, positions, 3, width, function_start, symbols, types, ids, matrix, size, value)
+        if valid:
+            valid = value[0] == 7
+        if valid and output >= 0:
+            valid = typed_emit_atom(output, source, tokens, count, name, 1)
+            if valid and operator == 43:
+                valid = file_write_str(output, " += ")
+            elif valid:
+                valid = file_write_str(output, " -= ")
+            if valid:
+                valid = comp_expr(output, source, tokens, count, positions, 3, width, function_start, symbols, types, ids, matrix, size, value)
+            if valid:
+                valid = file_write_str(output, "; ")
+        free_slice(value)
+        return valid
     if eq == 2 and width == 4:
         if slot < body or kind != 1 or comp_is_index(frames, depth, slot):
             return False
@@ -363,7 +385,7 @@ def comp_for_exit(source: slice[i64], tokens: slice[i64], count: i64, records: s
     return row >= 0 and scan_matrix_load(matrix, remaining, depth, size) and comp_forget_writes(source, tokens, count, records, rows, row, symbols, types, ids, matrix, size)
 
 def comp_for(output: i64, source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], rows: i64, row: i64, positions: slice[i64], width: i64, function_start: i64, body: i64, depth: i64, frames: mut slice[i64], symbols: mut slice[i64], types: mut slice[i64], ids: mut slice[i64], next_id: mut slice[i64], matrix: mut slice[i64], size: i64) -> bool:
-    if size < 3 or size > 48 or width < 10 or width > 64 or depth < 0 or depth >= 16:
+    if size < 3 or size > 48 or width < 8 or width > 64 or depth < 0 or depth >= 16:
         return False
     if not range_word(source, count, typed_position(positions, 2), 3):
         return False
@@ -379,24 +401,32 @@ def comp_for(output: i64, source: slice[i64], tokens: slice[i64], count: i64, re
     for p in range(6, 63):
         if p < width - 2 and comma < 0 and scalar_range_punct(source, count, positions, p, 44):
             comma = p
-    if comma < 6 or comma >= width - 3:
+    if comma >= width - 3:
         return False
     low: mut slice[i64] = alloc_i64(5)
     high: mut slice[i64] = alloc_i64(5)
-    valid: bool = comp_expr(-1, source, tokens, count, positions, 5, comma, function_start, symbols, types, ids, matrix, size, low)
+    low[0] = 1
+    bound_start: i64 = 5
+    valid: bool = True
+    if comma >= 6:
+        valid = comp_expr(-1, source, tokens, count, positions, 5, comma, function_start, symbols, types, ids, matrix, size, low)
+        bound_start = comma + 1
     if valid:
-        valid = comp_expr(-1, source, tokens, count, positions, comma + 1, width - 2, function_start, symbols, types, ids, matrix, size, high)
+        valid = comp_expr(-1, source, tokens, count, positions, bound_start, width - 2, function_start, symbols, types, ids, matrix, size, high)
     if valid:
         valid = low[0] == 1 and high[0] == 1
     name: i64 = typed_position(positions, 1)
     if valid and output >= 0:
         valid = file_write_str(output, "{ int64_t __z_range_start = ")
         if valid:
-            valid = comp_expr(output, source, tokens, count, positions, 5, comma, function_start, symbols, types, ids, matrix, size, low)
+            if comma >= 6:
+                valid = comp_expr(output, source, tokens, count, positions, 5, comma, function_start, symbols, types, ids, matrix, size, low)
+            else:
+                valid = file_write_str(output, "0LL")
         if valid:
             valid = file_write_str(output, "; int64_t __z_range_end = ")
         if valid:
-            valid = comp_expr(output, source, tokens, count, positions, comma + 1, width - 2, function_start, symbols, types, ids, matrix, size, high)
+            valid = comp_expr(output, source, tokens, count, positions, bound_start, width - 2, function_start, symbols, types, ids, matrix, size, high)
         if valid:
             valid = file_write_str(output, "; for (int64_t ")
         if valid:

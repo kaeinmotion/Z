@@ -9,7 +9,7 @@ mkdir "$work/bootstrap" "$work/tools" "$work/runtime" "$work/tests"
 cp "$stage0" "$work/previous zbootstrap"
 cp Makefile "$work/"
 cp tools/rebuild.sh tools/export_selfhost.z tools/compare_files.z tools/build_native.z tools/test_compiler.z \
-    tools/rebuild_stages.z "$work/tools/"
+    tools/rebuild_stages.z tools/export_runtime.z "$work/tools/"
 cp runtime/path.z runtime/checks.z runtime/checks.inc runtime/z_rt.h runtime/z_host.c runtime/z_host.h "$work/runtime/"
 for source in bootstrap/*.z; do
     if [ "$source" != bootstrap/selfhost.z ]; then
@@ -19,6 +19,7 @@ done
 cp -R tests/modules tests/exporter "$work/tests/"
 cp tests/*.z \
     tests/verify_bootstrap_arithmetic.py \
+    tests/verify_runtime_exporter.sh \
     tests/test_exporter.sh \
     tests/test_bootstrap_cli.sh "$work/tests/"
 (
@@ -27,6 +28,10 @@ cp tests/*.z \
     grep -q 'sh tools/rebuild.sh' default-build
     make all export-selfhost Z_STAGE0="./previous zbootstrap"
     test ! -e zc
+    make clean
+    test -x zbootstrap
+    test -x zexport
+    sh tests/verify_runtime_exporter.sh
     python3 tests/verify_bootstrap_arithmetic.py
     ./zbootstrap runtime/checks.z checks.c checks
     ./checks

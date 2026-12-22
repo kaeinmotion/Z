@@ -77,7 +77,7 @@ def fact_base(source: slice[i64], tokens: slice[i64], count: i64, positions: sli
         return False
     slot: i64 = range_slot(source, tokens, count, positions, first + 2, symbols)
     kind: i64 = range_kind(slot, types)
-    if slot < 0 or (kind != 4 and kind != 5):
+    if slot < 0 or (kind != 4 and kind != 5 and kind != 8 and kind != 9):
         return False
     id: i64 = slice_ir_get(ids, slot)
     if id <= 0 or id >= 64:

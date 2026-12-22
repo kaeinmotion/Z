@@ -8,6 +8,15 @@ def runtime_file_handle_valid(handle: i64) -> bool:
     return handle >= 0 and handle < 256
 
 @pure
+def runtime_free_file_slot(used: slice[i64]) -> i64:
+    if len(used) > 256:
+        return -1
+    for i in range(0, len(used)):
+        if used[i] == 0:
+            return i
+    return -1
+
+@pure
 def runtime_path_bytes_valid(bytes: slice[i64], length: i64) -> bool:
     if length < 1 or length >= 4096 or length > len(bytes):
         return False
@@ -39,5 +48,24 @@ def main() -> i64:
     valid = valid and not runtime_path_bytes_valid(bytes, 1)
     free_slice(bytes)
     if not valid:
+        return 1
+    slots: mut slice[i64] = alloc_i64(3)
+    slots[0] = 1
+    slots[1] = 1
+    slots[2] = 0
+    slot: i64 = runtime_free_file_slot(slots)
+    slots[2] = 1
+    full: i64 = runtime_free_file_slot(slots)
+    slots[1] = 0
+    reused: i64 = runtime_free_file_slot(slots)
+    free_slice(slots)
+    if slot != 2 or full != -1 or reused != 1:
+        return 1
+    all_used: mut slice[i64] = alloc_i64(256)
+    for i in range(0, 256):
+        all_used[i] = 1
+    exhausted: i64 = runtime_free_file_slot(all_used)
+    free_slice(all_used)
+    if exhausted != -1:
         return 1
     return 0

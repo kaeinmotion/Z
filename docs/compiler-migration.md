@@ -42,6 +42,12 @@ limits allocations to the signed 64-bit addressable range.
 Run `make export-runtime` after changing the Z source and
 `make runtime-check` to check generated parity and boundary cases.
 
+File-handle slot selection also uses `runtime_free_file_slot` from
+`runtime/checks.z`. The native boundary stores and closes the corresponding
+OS file handles. The runtime check exercises exhaustion and slot reuse.
+The runtime include is extracted by `tools/export_runtime.z`. The shell wrapper
+compiles and runs the Z exporter and checks the resulting file.
+
 `make rebuild-check` exercises the modular Z compiler and exporter without
 the C frontend in the build directory. The previous Z executable, Clang and
 the native runtime remain required. `sh tools/install.sh --from-z` installs

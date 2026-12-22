@@ -40,7 +40,7 @@ jobs:
       - name: Recover the bootstrap from the seed
         if: ${{ inputs.bootstrap_from_seed }}
         run: |
-          make zbootstrap
+          make seed-bootstrap
           mkdir -p "$RUNNER_TEMP/stage0"
           cp zbootstrap "$RUNNER_TEMP/stage0/zbootstrap"
       - name: Build and package z
