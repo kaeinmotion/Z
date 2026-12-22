@@ -153,3 +153,24 @@ excluded from the agent timing and cost results.
 ```sh
 python3 benchmarks/verify_native_agent_study.py --trial 6
 ```
+
+## Attempt 7
+
+A fresh set of agents repeated the attempt 6 task after the native workflow
+guidance in `AGENTS.md` was updated. All three matched the oracle. The agents
+recorded elapsed time in whole seconds.
+
+| Language | Correct | Elapsed seconds | Estimated API cost |
+| --- | ---: | ---: | ---: |
+| z native | 1/1 | 57 | $0.00648 |
+| C | 1/1 | 8 | $0.00158 |
+| Rust | 1/1 | 15 | $0.00265 |
+
+The Z submission scans the generated sequence once per candidate value.
+C and Rust build a histogram in one pass. The [usage report](attempt-7/usage.json)
+uses the same estimated rates as attempt 6. This single repeat showed no
+authoring speed improvement for Z.
+
+```sh
+python3 benchmarks/verify_native_agent_study.py --trial 7
+```

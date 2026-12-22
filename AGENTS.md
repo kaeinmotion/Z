@@ -29,7 +29,7 @@ function location and have no concrete witness. Check the exit status and
 execute generated programs as well as checking proof results.
 
 Prefer `for i in range(0, n)` for bounded iteration. Use `while` with
-invariants and a decreasing measure when the iteration needs them. Track
+invariants and a decreasing measure when the iteration needs them. For bounded frequency counts, build a histogram in one pass. Track
 both a best value and its index when that avoids proving an indexed access
 through a changing index. This pattern was verified in the trial 6 follow-up.
 
