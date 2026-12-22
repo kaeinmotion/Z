@@ -136,6 +136,119 @@ def native_x64_string_helper(output: i64) -> bool:
 def native_x64_bool_data(output: i64) -> bool:
     return file_write_str(output, ".section .rodata\n.Lz_true: .asciz \"true\"\n.Lz_false: .asciz \"false\"\n.text\n")
 
+# Fuse scalar operations and slice reads only when no branch enters the sequence.
+@pure
+def native_x64_fast_operand(op: i64, arg: i64) -> bool:
+    return (op == 1 and arg >= 0 and arg <= 65535) or (op == 2 and arg >= 0 and arg < 128)
+
+def native_x64_operand(output: i64, op: i64, arg: i64, second: bool) -> bool:
+    reg: bool = second
+    if not native_x64_fast_operand(op, arg):
+        return False
+    if op == 1:
+        if not file_write_str(output, " movq $") or not native_x64_number(output, arg):
+            return False
+    else:
+        if not file_write_str(output, " movq -") or not native_x64_number(output, native_x64_slot(arg)) or not file_write_str(output, "(%rbp)"):
+            return False
+    if reg:
+        return file_write_str(output, ",%rcx\n")
+    return file_write_str(output, ",%rax\n")
+
+def native_x64_store(output: i64, slot: i64) -> bool:
+    if slot < 0 or slot >= 128:
+        return False
+    return file_write_str(output, " movq %rax,-") and native_x64_number(output, native_x64_slot(slot)) and file_write_str(output, "(%rbp)\n")
+
+def native_x64_fast_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    if pc + 2 >= count or count > len(ir) // 2 or count > len(targets):
+        return False
+    if native_x64_word(targets, pc + 1) != 0 or native_x64_word(targets, pc + 2) != 0:
+        return False
+    if not native_x64_fast_operand(native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1)):
+        return False
+    if not native_x64_fast_operand(native_x64_word(ir, pc * 2 + 2), native_x64_word(ir, pc * 2 + 3)):
+        return False
+    op: i64 = native_x64_word(ir, pc * 2 + 4)
+    return (op >= 4 and op <= 14) or op == 32
+
+def native_x64_fast_consume(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262139:
+        return False
+    if pc + 3 >= count or native_x64_word(targets, pc + 3) != 0:
+        return False
+    op: i64 = native_x64_word(ir, pc * 2 + 6)
+    return op == 3 or (op == 17 and native_x64_word(ir, pc * 2 + 4) >= 9 and native_x64_word(ir, pc * 2 + 4) <= 14)
+
+def native_x64_fast_branch(output: i64, op: i64, target: i64) -> bool:
+    if not file_write_str(output, " cmpq %rcx,%rax\n"):
+        return False
+    valid: bool = False
+    if op == 9:
+        valid = file_write_str(output, " jge ")
+    elif op == 10:
+        valid = file_write_str(output, " jg ")
+    elif op == 11:
+        valid = file_write_str(output, " jle ")
+    elif op == 12:
+        valid = file_write_str(output, " jl ")
+    elif op == 13:
+        valid = file_write_str(output, " jne ")
+    elif op == 14:
+        valid = file_write_str(output, " je ")
+    return valid and native_x64_label(output, target) and file_write_str(output, "\n")
+
+def native_x64_fast_binary(output: i64, op: i64) -> bool:
+    if op == 4:
+        return file_write_str(output, " addq %rcx,%rax\n")
+    if op == 5:
+        return file_write_str(output, " subq %rcx,%rax\n")
+    if op == 6:
+        return file_write_str(output, " imulq %rcx,%rax\n")
+    if op == 7 or op == 8:
+        if not file_write_str(output, " cqto\n idivq %rcx\n"):
+            return False
+        if op == 8:
+            return file_write_str(output, " movq %rdx,%rax\n")
+        return True
+    if not file_write_str(output, " cmpq %rcx,%rax\n"):
+        return False
+    valid: bool = False
+    if op == 9:
+        valid = file_write_str(output, " setl %al\n")
+    elif op == 10:
+        valid = file_write_str(output, " setle %al\n")
+    elif op == 11:
+        valid = file_write_str(output, " setg %al\n")
+    elif op == 12:
+        valid = file_write_str(output, " setge %al\n")
+    elif op == 13:
+        valid = file_write_str(output, " sete %al\n")
+    elif op == 14:
+        valid = file_write_str(output, " setne %al\n")
+    return valid and file_write_str(output, " movzbq %al,%rax\n")
+
+def native_x64_fast_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    if not native_x64_operand(output, native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1), False):
+        return False
+    if not native_x64_operand(output, native_x64_word(ir, pc * 2 + 2), native_x64_word(ir, pc * 2 + 3), True):
+        return False
+    op: i64 = native_x64_word(ir, pc * 2 + 4)
+    if consume and native_x64_word(ir, pc * 2 + 6) == 17:
+        return native_x64_fast_branch(output, op, native_x64_word(ir, pc * 2 + 7))
+    if op == 32:
+        if not file_write_str(output, " testq %rax,%rax\n jz .Lz_mem_abort\n cmpq (%rax),%rcx\n jae .Lz_mem_abort\n movq 8(%rax,%rcx,8),%rax\n"):
+            return False
+    elif not native_x64_fast_binary(output, op):
+        return False
+    if consume:
+        return native_x64_store(output, native_x64_word(ir, pc * 2 + 7))
+    return file_write_str(output, " pushq %rax\n")
+
 def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> bool:
     if count < 1 or count > 262144 or count > len(ir) // 2 or locals < 0 or locals > 128 or output < 0:
         return False
@@ -165,17 +278,33 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> boo
     valid: bool = file_write_str(output, ".section .rodata\n.Lz_fmt: .string \"%ld\\n\"\n.Lz_empty: .byte 0\n.bss\n.balign 8\n.Lz_argc: .zero 8\n.Lz_argv: .zero 8\n.text\n.globl _start\n.type _start,@function\n_start:\n xorl %ebp,%ebp\n movq %rdx,%r9\n popq %rsi\n movq %rsp,%rdx\n andq $-16,%rsp\n pushq %rax\n pushq %rsp\n xorl %r8d,%r8d\n xorl %ecx,%ecx\n leaq main(%rip),%rdi\n call *__libc_start_main@GOTPCREL(%rip)\n hlt\n.globl main\n.type main,@function\nmain:\n movq %rdi,.Lz_argc(%rip)\n movq %rsi,.Lz_argv(%rip)\n")
     if valid:
         valid = native_x64_frame(output, locals)
+    targets: mut slice[i64] = alloc_i64(count)
     for i in range(0, count):
-        if valid:
-            if i < 0 or i >= 262144 or i >= len(ir) // 2:
-                return False
-            valid = native_x64_label(output, i) and file_write_str(output, ":\n")
-        if valid:
-            if i < 0 or i >= 262144:
-                return False
+        if i >= 0 and i < 262144:
             op: i64 = native_x64_word(ir, i * 2)
             operand: i64 = native_x64_word(ir, i * 2 + 1)
-            if op == 57:
+            target: i64 = operand
+            if op == 20:
+                target = operand // 32
+            if op == 34 and operand >= 0 and operand < 262144:
+                target = operand + 1
+            if op == 16 or op == 17 or op == 20 or op == 34:
+                if target >= 0 and target < count and target < len(targets):
+                    targets[target] = 1
+    skip: i64 = 0
+    for i in range(0, count):
+        if valid and i >= skip and i >= 0 and i < 262144:
+            valid = native_x64_label(output, i) and file_write_str(output, ":\n")
+        if valid and i >= skip and i >= 0 and i < 262144:
+            op: i64 = native_x64_word(ir, i * 2)
+            operand: i64 = native_x64_word(ir, i * 2 + 1)
+            if native_x64_fast_match(ir, targets, count, i):
+                consume: bool = native_x64_fast_consume(ir, targets, count, i)
+                valid = native_x64_fast_emit(output, ir, i, consume)
+                skip = i + 3
+                if consume:
+                    skip = i + 4
+            elif op == 57:
                 valid = file_write_str(output, " popq %rax\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n leaq .Lz_true(%rip),%rdi\n leaq .Lz_false(%rip),%rcx\n testq %rax,%rax\n cmovz %rcx,%rdi\n call puts@PLT\n movq -8(%rbp),%rsp\n")
             elif op >= 51 and op <= 56:
                 valid = native_x64_file_extra_instruction(output, op)
@@ -252,6 +381,7 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> boo
                 valid = native_x64_memory_instruction(output, op)
             elif op == 28:
                 valid = file_write_str(output, " pushq .Lz_argc(%rip)\n")
+    free_slice(targets)
     if valid:
         valid = file_write_str(output, " xorl %eax,%eax\n leave\n ret\n.size main,.-main\n")
     if valid:

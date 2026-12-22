@@ -114,3 +114,16 @@ independent references.
 The native backend currently generates stack-based code and is substantially
 slower on these workloads. The report records the dirty working tree revision
 and tool versions used for the run.
+
+After fusing scalar operations and slice reads, the
+[optimized ARM64 run](results-native-optimized-macos-arm64.json) recorded these
+seven-run medians in milliseconds.
+
+| Application | z native | C | Rust |
+| --- | ---: | ---: | ---: |
+| Prime count | 218.98 | 79.19 | 79.39 |
+| Histogram | 24.38 | 7.55 | 6.91 |
+| Grid path | 151.79 | 16.18 | 16.44 |
+
+The optimizer improved all three native workloads. Rust and C remain faster
+in this run. Raw samples and tool versions are in the report.

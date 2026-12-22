@@ -30,8 +30,10 @@ make native-selfhost-check
 ```
 
 Refresh both target seeds when a change affects shared compiler output. Each
-target can be refreshed on its supported host. Review the generated changes and
-run the target's tests before committing.
+target can be refreshed on its supported host. On macOS ARM64,
+`sh tools/refresh_x64_seed_from_arm64.sh` can also generate the Linux seed
+with the z x64 emitter. Linux CI must verify its fixed point. Review the
+generated changes and run the target's tests before committing.
 
 ## Checks and limits
 
