@@ -4,6 +4,19 @@ def update(values: mut slice[i64]) -> void:
 
 def main() -> i64:
     values: mut slice[i64] = alloc_i64(1)
+    a: i64 = 7
+    values[0] = a + 1
+    if values[0] != 8:
+        free_slice(values)
+        return 1
+    values[0] = a - 10
+    if values[0] != -3:
+        free_slice(values)
+        return 2
+    values[0] = a * 3
+    if values[0] != 21:
+        free_slice(values)
+        return 3
     update(values)
     print(values[0])
     free_slice(values)
