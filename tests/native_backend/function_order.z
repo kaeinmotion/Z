@@ -1,0 +1,11 @@
+def twice(value: i64) -> i64:
+    requires value >= 0 and value <= 100
+    return value * 2
+
+def main() -> i64:
+    result: i64 = twice(21)
+    print(result)
+    return 0
+
+def unused() -> i64:
+    return 7

@@ -1,0 +1,849 @@
+import "typed_lookahead.z"
+import "state_facts.z"
+import "expression.z"
+
+@pure
+def native_token_offset(pos: i64) -> i64:
+    if pos < 0 or pos >= 65536:
+        return 0
+    return pos + 1
+
+@pure
+def native_prec(op: i64) -> i64:
+    if op == -15 or op == -16:
+        return 7
+    if op == -3 or op == -4 or op == -5:
+        return 6
+    if op == -1 or op == -2:
+        return 5
+    if op <= -6 and op >= -11:
+        return 4
+    return 0
+
+@pure
+def native_token_operator(source: slice[i64], count: i64, pos: i64, expecting: bool) -> i64:
+    if count < 1 or count > 65536 or count > len(source) or pos < 0 or pos >= count:
+        return 0
+    b: i64 = scan_byte(source, count, pos)
+    next_byte: i64 = scan_byte(source, count, pos + 1)
+    if b == 43:
+        if expecting:
+            return -16
+        return -1
+    if b == 45:
+        if expecting:
+            return -15
+        return -2
+    if b == 42:
+        return -3
+    if b == 47:
+        return -4
+    if b == 37:
+        return -5
+    if b == 60:
+        if next_byte == 61:
+            return -7
+        return -6
+    if b == 62:
+        if next_byte == 61:
+            return -9
+        return -8
+    if next_byte == 61 and b == 61:
+        return -10
+    if next_byte == 61 and b == 33:
+        return -11
+    return 0
+
+@pure
+def native_advance(tokens: slice[i64], count: i64, cursor: i64, width: i64) -> i64:
+    if count < 1 or count > 65536 or count > len(tokens) or cursor < 0 or cursor >= 65536 or width < 1 or width > 65536:
+        return count
+    if cursor >= count or cursor + width >= count:
+        return count
+    next: i64 = scalar_next(tokens, count, cursor + width)
+    if next < 0:
+        return count
+    return next
+
+@pure
+def native_token_width(source: slice[i64], count: i64, cursor: i64) -> i64:
+    if count < 1 or count > 65536 or count > len(source) or cursor < 0 or cursor >= count:
+        return 0
+    return token_length(source, count, cursor)
+
+def native_drain(operators: mut slice[i64], nodes: mut slice[i64], state: mut slice[i64], precedence: i64) -> bool:
+    for j in range(0, 256):
+        top: i64 = slice_ir_get(state, 0)
+        if top > 0 and top <= 256:
+            previous: i64 = slice_ir_get(operators, top - 1)
+            if previous != 100 and native_prec(previous) >= precedence:
+                written: i64 = slice_ir_get(state, 1)
+                if written < 0 or written >= 65536 or written >= len(nodes):
+                    return False
+                slice_ir_set(nodes, written, previous)
+                slice_ir_set(state, 0, top - 1)
+                slice_ir_set(state, 1, written + 1)
+    return True
+
+def native_operator_push(operators: mut slice[i64], state: mut slice[i64], op: i64) -> bool:
+    top: i64 = slice_ir_get(state, 0)
+    if top < 0 or top >= len(operators) or top >= 256:
+        return False
+    slice_ir_set(operators, top, op)
+    slice_ir_set(state, 0, top + 1)
+    return True
+
+def native_postfix(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, nodes: mut slice[i64]) -> i64:
+    if count < 1 or count > 65536 or count > len(source) or count > len(tokens) or first < 0 or first >= last or last > count:
+        return -1
+    operators: mut slice[i64] = alloc_i64(256)
+    st: mut slice[i64] = alloc_i64(2)
+    cursor: i64 = first
+    expecting: bool = True
+    valid: bool = True
+    for step in range(0, count):
+        if valid and cursor < last:
+            b: i64 = scan_byte(source, count, cursor)
+            if b == 40:
+                valid = expecting and native_operator_push(operators, st, 100)
+                cursor = native_advance(tokens, count, cursor, 1)
+            elif b == 41:
+                valid = not expecting and native_drain(operators, nodes, st, 0)
+                top: i64 = slice_ir_get(st, 0)
+                if top <= 0 or top > 256:
+                    valid = False
+                elif slice_ir_get(operators, top - 1) != 100:
+                    valid = False
+                else:
+                    slice_ir_set(st, 0, top - 1)
+                cursor = native_advance(tokens, count, cursor, 1)
+            else:
+                op: i64 = native_token_operator(source, count, cursor, expecting)
+                if op == 0:
+                    written: i64 = slice_ir_get(st, 1)
+                    if not expecting or written < 0 or written >= len(nodes):
+                        valid = False
+                    else:
+                        slice_ir_set(nodes, written, native_token_offset(cursor))
+                        slice_ir_set(st, 1, written + 1)
+                        expecting = False
+                    cursor = native_advance(tokens, count, cursor, native_token_width(source, count, cursor))
+                else:
+                    if expecting and op != -15 and op != -16:
+                        valid = False
+                    if valid and not expecting:
+                        valid = native_drain(operators, nodes, st, native_prec(op))
+                    if valid:
+                        valid = native_operator_push(operators, st, op)
+                    width: i64 = 1
+                    if cursor >= 0 and cursor < count - 1 and (b == 60 or b == 62 or b == 61 or b == 33) and scan_byte(source, count, native_token_offset(cursor)) == 61:
+                        width = 2
+                    if cursor >= 0 and cursor < count - 1 and b == 47 and scan_byte(source, count, native_token_offset(cursor)) == 47:
+                        width = 2
+                    cursor = native_advance(tokens, count, cursor, width)
+                    expecting = True
+    if valid and not expecting and cursor >= last:
+        valid = native_drain(operators, nodes, st, 0)
+    result: i64 = -1
+    if valid and not expecting and cursor >= last and slice_ir_get(st, 0) == 0:
+        result = slice_ir_get(st, 1)
+    free_slice(st)
+    free_slice(operators)
+    return result
+
+# Stack IR consists of (opcode, operand) pairs. Branch targets are instruction
+# indices. The native emitters consume only successfully lowered programs.
+@pure
+def native_ir_base(pc: i64) -> i64:
+    if pc < 0 or pc >= 4096:
+        return -1
+    return pc * 2
+
+@pure
+def native_ir_next(pc: i64) -> i64:
+    if pc < 0 or pc >= 4096:
+        return -1
+    return pc + 1
+
+def native_push(ir: mut slice[i64], state: mut slice[i64], op: i64, operand: i64) -> bool:
+    if len(state) < 3 or len(ir) < 2:
+        return False
+    pc: i64 = slice_ir_get(state, 0)
+    if pc < 0 or pc >= 4096 or pc >= len(ir) // 2:
+        return False
+    base: i64 = native_ir_base(pc)
+    if base < 0 or base >= 8192:
+        return False
+    slice_ir_set(ir, base, op)
+    slice_ir_set(ir, base + 1, operand)
+    slice_ir_set(state, 0, native_ir_next(pc))
+    return True
+
+def native_patch(ir: mut slice[i64], state: slice[i64], at: i64, target: i64) -> bool:
+    if len(state) < 3:
+        return False
+    pc: i64 = slice_ir_get(state, 0)
+    if at < 0 or at >= 4096 or at >= pc or at >= len(ir) // 2 or target < 0 or target > pc:
+        return False
+    base: i64 = native_ir_base(at)
+    if base < 0 or base >= 8192:
+        return False
+    slice_ir_set(ir, base + 1, target)
+    return True
+
+@pure
+def native_lookup(source: slice[i64], count: i64, pos: i64, names: slice[i64], slots: i64) -> i64:
+    if count < 1 or count > 1000000 or count > len(source) or pos < 0 or pos >= count or slots < 0 or slots > 128 or slots > len(names):
+        return -1
+    size: i64 = token_length(source, count, pos)
+    for slot in range(0, slots):
+        if slot >= 0 and slot < len(names):
+            encoded: i64 = names[slot]
+            if encoded > 0 and encoded <= count:
+                candidate: i64 = encoded - 1
+                end: i64 = token_end(source, count, candidate)
+                if scalar_name_matches(source, count, pos, size, candidate, end):
+                    return slot
+    return -1
+
+def native_slot(source: slice[i64], count: i64, pos: i64, names: mut slice[i64], state: mut slice[i64], hidden: bool) -> i64:
+    if len(state) < 3:
+        return -1
+    slot: i64 = slice_ir_get(state, 1)
+    if slot < 0 or slot >= 128 or slot >= len(names):
+        return -1
+    if not hidden:
+        if pos < 0 or pos >= count or pos >= 65536 or native_lookup(source, count, pos, names, slot) >= 0:
+            return -1
+        slice_ir_set(names, slot, native_token_offset(pos))
+    else:
+        slice_ir_set(names, slot, 0)
+    slice_ir_set(state, 1, native_token_offset(slot))
+    return slot
+
+@pure
+def native_operator(op: i64) -> i64:
+    if op == -1:
+        return 4
+    if op == -2:
+        return 5
+    if op == -3:
+        return 6
+    if op == -4:
+        return 7
+    if op == -5:
+        return 8
+    if op == -6:
+        return 9
+    if op == -7:
+        return 10
+    if op == -8:
+        return 11
+    if op == -9:
+        return 12
+    if op == -10:
+        return 13
+    if op == -11:
+        return 14
+    if op == -15:
+        return 15
+    return -1
+
+def native_expr_item(source: slice[i64], tokens: slice[i64], count: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64], item: i64, depth: i64) -> i64:
+    if depth < 0 or depth >= 256:
+        return -1
+    if item > 0:
+        pos: i64 = item - 1
+        literal: i64 = fact_literal(source, tokens, count, pos)
+        valid: bool = False
+        if literal >= 0:
+            valid = native_push(ir, state, 1, literal)
+        else:
+            slot: i64 = native_lookup(source, count, pos, names, slice_ir_get(state, 1))
+            if slot >= 0:
+                valid = native_push(ir, state, 2, slot)
+        if valid:
+            return depth + 1
+        return -1
+    if item == -16:
+        if depth >= 1:
+            return depth
+        return -1
+    op: i64 = native_operator(item)
+    if op < 0 or depth < 1 or (op != 15 and depth < 2):
+        return -1
+    if not native_push(ir, state, op, 0):
+        return -1
+    if op == 15:
+        return depth
+    return depth - 1
+
+def native_expr(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if count < 1 or count > 65536 or first < 0 or first >= last or last > count or len(state) < 3:
+        return False
+    postfix: mut slice[i64] = alloc_i64(count)
+    size: i64 = native_postfix(source, tokens, count, first, last, postfix)
+    valid: bool = size > 0
+    depth: i64 = 0
+    for i in range(0, count):
+        if valid and i < size and i < len(postfix):
+            depth = native_expr_item(source, tokens, count, names, state, ir, slice_ir_get(postfix, i), depth)
+            if depth < 0:
+                valid = False
+    free_slice(postfix)
+    return valid and depth == 1
+
+@pure
+def native_frame_base(depth: i64) -> i64:
+    if depth < 1 or depth > 32:
+        return -1
+    return (depth - 1) * 5
+
+def native_increment_loop(ir: mut slice[i64], state: mut slice[i64], slot: i64) -> bool:
+    if not native_push(ir, state, 2, slot):
+        return False
+    if not native_push(ir, state, 1, 1):
+        return False
+    if not native_push(ir, state, 4, 0):
+        return False
+    return native_push(ir, state, 3, slot)
+
+def native_close(ir: mut slice[i64], state: mut slice[i64], frames: mut slice[i64], indent: i64, next_kind: i64) -> bool:
+    if len(state) < 4 or indent < 0 or indent > 128:
+        return False
+    slice_ir_set(state, 3, 0)
+    valid: bool = True
+    for step in range(0, 32):
+        depth: i64 = slice_ir_get(state, 2)
+        if valid and depth > 0:
+            base: i64 = native_frame_base(depth)
+            if base < 0 or base > 155 or len(frames) < 160:
+                return False
+            level: i64 = slice_ir_get(frames, base)
+            kind: i64 = slice_ir_get(frames, base + 1)
+            patch: i64 = slice_ir_get(frames, base + 2)
+            start: i64 = slice_ir_get(frames, base + 3)
+            slot: i64 = slice_ir_get(frames, base + 4)
+            if indent <= level:
+                if kind == 1 and indent == level and next_kind == 4:
+                    valid = native_push(ir, state, 16, 0)
+                    if valid:
+                        valid = native_patch(ir, state, patch, slice_ir_get(state, 0))
+                    if valid:
+                        pc: i64 = slice_ir_get(state, 0)
+                        if pc < 1 or pc > 4096:
+                            return False
+                        slice_ir_set(frames, base + 1, 2)
+                        slice_ir_set(frames, base + 2, pc - 1)
+                        slice_ir_set(state, 3, 1)
+                    return valid
+                if kind == 3 or kind == 4:
+                    if kind == 4:
+                        if slot < 0 or slot >= 128:
+                            return False
+                        valid = native_increment_loop(ir, state, slot)
+                    if valid:
+                        valid = native_push(ir, state, 16, start)
+                if valid:
+                    valid = native_patch(ir, state, patch, slice_ir_get(state, 0))
+                if valid:
+                    slice_ir_set(state, 2, depth - 1)
+    return valid
+
+def native_open(state: mut slice[i64], frames: mut slice[i64], indent: i64, kind: i64, patch: i64, start: i64, slot: i64) -> bool:
+    if len(state) < 4 or len(frames) < 160:
+        return False
+    depth: i64 = state[2]
+    if depth < 0 or depth >= 32:
+        return False
+    base: i64 = depth * 5
+    frames[base] = indent
+    frames[base + 1] = kind
+    frames[base + 2] = patch
+    frames[base + 3] = start
+    frames[base + 4] = slot
+    state[2] = depth + 1
+    return True
+
+@pure
+def native_function_base(index: i64) -> i64:
+    if index < 0 or index >= 32:
+        return -1
+    return 5 + index * 4
+
+def native_header(source: slice[i64], count: i64, positions: slice[i64], width: i64, names: mut slice[i64], state: mut slice[i64], bind: bool) -> i64:
+    if width < 8 or width > 40 or count < 1 or count > 65536 or count > len(source):
+        return -1
+    start: i64 = typed_position(positions, 0)
+    if start < 0 or start > 65533 or start > count - 3:
+        return -1
+    if token_length(source, count, start) != 3 or scan_byte(source, count, start) != 100 or scan_byte(source, count, start + 1) != 101 or scan_byte(source, count, start + 2) != 102:
+        return -1
+    if not scalar_range_punct(source, count, positions, 2, 40):
+        return -1
+    cursor: i64 = 3
+    argc: i64 = 0
+    for step in range(0, 8):
+        if not scalar_range_punct(source, count, positions, cursor, 41):
+            if cursor < 3 or cursor > 35 or argc < 0:
+                return -1
+            if argc >= 8 or cursor > width - 4 or not scalar_range_punct(source, count, positions, cursor + 1, 58) or signature_word(source, count, typed_position(positions, cursor + 2)) != 1:
+                return -1
+            if bind:
+                slot: i64 = native_slot(source, count, typed_position(positions, cursor), names, state, False)
+                if slot != argc:
+                    return -1
+            argc += 1
+            cursor += 3
+            if scalar_range_punct(source, count, positions, cursor, 44):
+                cursor += 1
+            elif not scalar_range_punct(source, count, positions, cursor, 41):
+                return -1
+    if not scalar_range_punct(source, count, positions, cursor, 41):
+        return -1
+    if cursor < 3 or cursor > 35:
+        return -1
+    if width != cursor + 5:
+        return -1
+    if not scalar_range_punct(source, count, positions, cursor + 1, 45) or not scalar_range_punct(source, count, positions, cursor + 2, 62) or signature_word(source, count, typed_position(positions, cursor + 3)) != 1 or not scalar_range_punct(source, count, positions, cursor + 4, 58):
+        return -1
+    return argc
+
+def native_function_lookup(source: slice[i64], count: i64, pos: i64, state: slice[i64]) -> i64:
+    if len(state) < 134 or count < 1 or count > 65536 or count > len(source) or pos < 0 or pos >= count:
+        return -1
+    size: i64 = token_length(source, count, pos)
+    for index in range(0, 32):
+        base: i64 = native_function_base(index)
+        if base >= 5 and base < 130 and index < state[4]:
+            encoded: i64 = state[base]
+            if encoded > 0 and encoded <= count:
+                candidate: i64 = encoded - 1
+                if scalar_name_matches(source, count, pos, size, candidate, token_end(source, count, candidate)):
+                    return index
+    return -1
+
+def native_call_span(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64], function_index: i64) -> bool:
+    if count < 1 or count > 65536 or count > len(source) or count > len(tokens):
+        return False
+    if first < 0 or first > 253 or end > 256 or function_index < 0 or function_index >= 32 or len(state) < 134:
+        return False
+    if end < first + 3:
+        return False
+    if not scalar_range_punct(source, count, positions, first + 1, 40) or not scalar_range_punct(source, count, positions, end - 1, 41):
+        return False
+    base: i64 = native_function_base(function_index)
+    if base < 5 or base > 129:
+        return False
+    expected: i64 = state[base + 1]
+    if expected < 0 or expected > 8:
+        return False
+    if end == first + 3:
+        if expected != 0:
+            return False
+        return native_push(ir, state, 20, 0 - (function_index * 16 + 1))
+    argc: i64 = 0
+    start: i64 = first + 2
+    for p in range(0, 256):
+        if p >= start and p < end:
+            if p == end - 1 or scalar_range_punct(source, count, positions, p, 44):
+                if p == start or argc < 0 or argc >= 8:
+                    return False
+                a: i64 = typed_position(positions, start)
+                b: i64 = typed_position(positions, p - 1)
+                if a < 0 or b < a or b >= count:
+                    return False
+                if b < 0 or b > 65535:
+                    return False
+                if not native_expr(source, tokens, count, a, token_end(source, count, b), names, state, ir):
+                    return False
+                argc += 1
+                start = p + 1
+    if argc != expected:
+        return False
+    return native_push(ir, state, 20, 0 - (function_index * 16 + argc + 1))
+
+def native_span(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if count < 1 or count > 65536 or count > len(source) or first < 0 or first >= end or end < 1 or end > 256:
+        return False
+    start: i64 = typed_position(positions, first)
+    if end >= first + 3 and scalar_range_punct(source, count, positions, first + 1, 40):
+        function_index: i64 = native_function_lookup(source, count, start, state)
+        if function_index >= 0:
+            return native_call_span(source, tokens, count, positions, first, end, names, state, ir, function_index)
+    last: i64 = typed_position(positions, end - 1)
+    if start < 0 or last < start or last >= count:
+        return False
+    finish: i64 = token_end(source, count, last)
+    return native_expr(source, tokens, count, start, finish, names, state, ir)
+
+def native_branch(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, indent: i64, kind: i64, names: slice[i64], state: mut slice[i64], frames: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if width < 4 or width > 256 or len(state) < 3:
+        return False
+    if not scalar_range_punct(source, count, positions, width - 1, 58):
+        return False
+    start: i64 = slice_ir_get(state, 0)
+    if not native_span(source, tokens, count, positions, 1, width - 1, names, state, ir):
+        return False
+    if not native_push(ir, state, 17, 0):
+        return False
+    pc: i64 = slice_ir_get(state, 0)
+    if pc < 1 or pc > 4096:
+        return False
+    return native_open(state, frames, indent, kind, pc - 1, start, -1)
+
+def native_for(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, indent: i64, names: mut slice[i64], state: mut slice[i64], frames: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if width < 8 or width > 64:
+        return False
+    if not range_word(source, count, typed_position(positions, 2), 3) or not range_word(source, count, typed_position(positions, 3), 1):
+        return False
+    if not scalar_range_punct(source, count, positions, 4, 40) or not scalar_range_punct(source, count, positions, width - 2, 41) or not scalar_range_punct(source, count, positions, width - 1, 58):
+        return False
+    slot: i64 = native_slot(source, count, typed_position(positions, 1), names, state, False)
+    bound: i64 = native_slot(source, count, -1, names, state, True)
+    if slot < 0 or bound < 0:
+        return False
+    comma: i64 = -1
+    for i in range(6, 64):
+        if i < width - 2 and comma < 0 and scalar_range_punct(source, count, positions, i, 44):
+            comma = i
+    if comma >= 0 and comma < 64:
+        if not native_span(source, tokens, count, positions, 5, comma, names, state, ir):
+            return False
+    elif not native_push(ir, state, 1, 0):
+        return False
+    if not native_push(ir, state, 3, slot):
+        return False
+    first: i64 = 5
+    if comma >= 0 and comma < 64:
+        first = native_token_offset(comma)
+    if not native_span(source, tokens, count, positions, first, width - 2, names, state, ir):
+        return False
+    if not native_push(ir, state, 3, bound):
+        return False
+    start: i64 = slice_ir_get(state, 0)
+    if not native_push(ir, state, 2, slot):
+        return False
+    if not native_push(ir, state, 2, bound):
+        return False
+    if not native_push(ir, state, 9, 0):
+        return False
+    if not native_push(ir, state, 17, 0):
+        return False
+    pc: i64 = slice_ir_get(state, 0)
+    if pc < 1 or pc > 4096:
+        return False
+    return native_open(state, frames, indent, 4, pc - 1, start, slot)
+
+def native_simple(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, kind: i64, names: mut slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if width < 2 or width > 256:
+        return False
+    first: i64 = typed_position(positions, 0)
+    if kind == 1:
+        if not native_span(source, tokens, count, positions, 1, width, names, state, ir):
+            return False
+        return native_push(ir, state, 18, 0)
+    if typed_word(source, count, first, 7):
+        if width < 4 or not scalar_range_punct(source, count, positions, 1, 40) or not scalar_range_punct(source, count, positions, width - 1, 41):
+            return False
+        if not native_span(source, tokens, count, positions, 2, width - 1, names, state, ir):
+            return False
+        return native_push(ir, state, 19, 0)
+    if kind == 15:
+        if width < 5 or not scalar_range_punct(source, count, positions, 1, 58) or signature_word(source, count, typed_position(positions, 2)) != 1 or not scalar_range_punct(source, count, positions, 3, 61):
+            return False
+        slot: i64 = native_slot(source, count, first, names, state, False)
+        if slot < 0:
+            return False
+        if not native_span(source, tokens, count, positions, 4, width, names, state, ir):
+            return False
+        return native_push(ir, state, 3, slot)
+    if kind == 16:
+        assigned_slot: i64 = native_lookup(source, count, first, names, slice_ir_get(state, 1))
+        if assigned_slot < 0:
+            return False
+        eq: i64 = 1
+        if not scalar_range_punct(source, count, positions, eq, 61):
+            if width < 4 or not scalar_range_punct(source, count, positions, 2, 61):
+                return False
+            eq = 2
+            if not native_push(ir, state, 2, assigned_slot):
+                return False
+        if not native_span(source, tokens, count, positions, eq + 1, width, names, state, ir):
+            return False
+        if eq == 2:
+            operator: i64 = scan_byte(source, count, typed_position(positions, 1))
+            if operator == 43:
+                if not native_push(ir, state, 4, 0):
+                    return False
+            elif operator == 45:
+                if not native_push(ir, state, 5, 0):
+                    return False
+            else:
+                return False
+        return native_push(ir, state, 3, assigned_slot)
+    return False
+
+@pure
+def native_pure_decorator(source: slice[i64], count: i64, first: i64, last: i64) -> bool:
+    if count < 1 or count > 65536 or count > len(source) or first < 0 or first > count or last < first or last > count:
+        return False
+    if last - first != 5:
+        return False
+    return scan_byte(source, count, first) == 64 and scan_byte(source, count, first + 1) == 112 and scan_byte(source, count, first + 2) == 117 and scan_byte(source, count, first + 3) == 114 and scan_byte(source, count, first + 4) == 101
+
+@pure
+def native_main_header(source: slice[i64], count: i64, positions: slice[i64], width: i64) -> bool:
+    if width != 8 or count < 1 or count > 65536 or count > len(source):
+        return False
+    start: i64 = typed_position(positions, 0)
+    name: i64 = typed_position(positions, 1)
+    if start < 0 or start >= count or name < 0 or name >= count:
+        return False
+    if token_length(source, count, start) != 3 or token_length(source, count, name) != 4:
+        return False
+    if scan_byte(source, count, start) != 100 or scan_byte(source, count, start + 1) != 101 or scan_byte(source, count, start + 2) != 102:
+        return False
+    if scan_byte(source, count, name) != 109 or scan_byte(source, count, name + 1) != 97 or scan_byte(source, count, name + 2) != 105 or scan_byte(source, count, name + 3) != 110:
+        return False
+    return scalar_range_punct(source, count, positions, 2, 40) and scalar_range_punct(source, count, positions, 3, 41) and scalar_range_punct(source, count, positions, 4, 45) and scalar_range_punct(source, count, positions, 5, 62) and signature_word(source, count, typed_position(positions, 6)) == 1 and scalar_range_punct(source, count, positions, 7, 58)
+
+@pure
+def native_record_base(row: i64) -> i64:
+    if row < 0 or row >= 256:
+        return -1
+    return row * 4
+
+@pure
+def native_indent(frames: slice[i64], depth: i64) -> i64:
+    level: i64 = slice_ir_get(frames, native_frame_base(depth))
+    if level < 0 or level > 124:
+        return -1
+    return level + 4
+
+@pure
+def native_frame_kind(frames: slice[i64], depth: i64) -> i64:
+    base: i64 = native_frame_base(depth)
+    if base < 0 or base > 155:
+        return -1
+    return slice_ir_get(frames, base + 1)
+
+def native_lower_row(source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], row: i64, positions: mut slice[i64], names: mut slice[i64], state: mut slice[i64], frames: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if row < 1 or row >= 256:
+        return False
+    base: i64 = native_record_base(row)
+    if base < 0 or base > 1020:
+        return False
+    kind: i64 = slice_ir_get(records, base)
+    indent: i64 = slice_ir_get(records, base + 1)
+    first: i64 = slice_ir_get(records, base + 2)
+    last: i64 = slice_ir_get(records, base + 3)
+    width: i64 = lookahead_collect(source, tokens, count, first, last, positions)
+    if width < 1 or indent < 4 or indent > 128:
+        return False
+    if not native_close(ir, state, frames, indent, kind):
+        return False
+    if slice_ir_get(state, 3) != 0:
+        return True
+    depth: i64 = slice_ir_get(state, 2)
+    expected: i64 = 4
+    if depth > 0:
+        expected = native_indent(frames, depth)
+    if indent != expected:
+        return False
+    if kind == 2 or kind == 5:
+        branch_kind: i64 = 1
+        if kind == 5:
+            branch_kind = 3
+        return native_branch(source, tokens, count, positions, width, indent, branch_kind, names, state, frames, ir)
+    if kind == 6:
+        return native_for(source, tokens, count, positions, width, indent, names, state, frames, ir)
+    if kind == 9 or kind == 10:
+        if depth <= 0 or depth > 32:
+            return False
+        loop_kind: i64 = native_frame_kind(frames, depth)
+        return loop_kind == 3 or loop_kind == 4
+    if kind == 7 and indent == 4:
+        index: i64 = slice_ir_get(state, 8)
+        if index < 0 or index >= 32:
+            return False
+        current: i64 = index + 1
+        main_index: i64 = slice_ir_get(state, 133)
+        return current != main_index
+    if kind == 8 and indent == 4:
+        return True
+    if kind == 1 or kind == 15 or kind == 16 or kind == 17:
+        return native_simple(source, tokens, count, positions, width, kind, names, state, ir)
+    return False
+
+@pure
+def native_is_def(source: slice[i64], count: i64, first: i64) -> bool:
+    if count < 3 or count > 65536 or count > len(source):
+        return False
+    if first < 0 or first > 65533 or first > count - 3:
+        return False
+    return token_length(source, count, first) == 3 and scan_byte(source, count, first) == 100 and scan_byte(source, count, first + 1) == 101 and scan_byte(source, count, first + 2) == 102
+
+def native_collect_header(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, positions: mut slice[i64], names: mut slice[i64], state: mut slice[i64]) -> bool:
+    if count < 1 or count > 65536 or first < 0 or first >= last or last > count:
+        return False
+    width: i64 = lookahead_collect(source, tokens, count, first, last, positions)
+    argc: i64 = native_header(source, count, positions, width, names, state, False)
+    index: i64 = slice_ir_get(state, 4)
+    dest: i64 = native_function_base(index)
+    if argc < 0 or dest < 5 or dest > 129 or index < 0 or index >= 32:
+        return False
+    name: i64 = typed_position(positions, 1)
+    if name < 0 or name >= 65536:
+        return False
+    next_index: i64 = index + 1
+    if native_main_header(source, count, positions, width):
+        if slice_ir_get(state, 133) != 0:
+            return False
+        slice_ir_set(state, 133, next_index)
+    existing: i64 = native_function_lookup(source, count, name, state)
+    if existing >= 0:
+        return False
+    next_dest: i64 = dest + 1
+    encoded: i64 = name + 1
+    slice_ir_set(state, dest, encoded)
+    slice_ir_set(state, next_dest, argc)
+    slice_ir_set(state, 4, next_index)
+    return True
+
+def native_collect(source: slice[i64], tokens: slice[i64], count: i64, records: slice[i64], rows: i64, positions: mut slice[i64], names: mut slice[i64], state: mut slice[i64]) -> bool:
+    if rows < 2 or rows > 256 or len(state) < 133:
+        return False
+    for row in range(0, 256):
+        if row < rows:
+            base: i64 = native_record_base(row)
+            if base < 0 or base > 1020:
+                return False
+            first: i64 = slice_ir_get(records, base + 2)
+            last: i64 = slice_ir_get(records, base + 3)
+            if slice_ir_get(records, base + 1) == 0 and native_is_def(source, count, first):
+                if not native_collect_header(source, tokens, count, first, last, positions, names, state):
+                    return False
+    return slice_ir_get(state, 4) > 0
+
+def native_fix_calls(ir: mut slice[i64], state: slice[i64]) -> bool:
+    if len(state) < 133:
+        return False
+    count: i64 = slice_ir_get(state, 0)
+    if count < 1 or count > 4096 or count > len(ir) // 2:
+        return False
+    for pc in range(0, 4096):
+        if pc < count:
+            base: i64 = native_ir_base(pc)
+            if base < 0 or base > 8190:
+                return False
+            if slice_ir_get(ir, base) == 20:
+                packed: i64 = slice_ir_get(ir, base + 1)
+                if packed >= 0 or packed < -512:
+                    return False
+                index: i64 = (0 - packed - 1) // 16
+                meta: i64 = native_function_base(index)
+                if meta < 5 or meta > 129:
+                    return False
+                target: i64 = slice_ir_get(state, meta + 2)
+                if target < 0 or target >= count:
+                    return False
+                slice_ir_set(ir, base + 1, target * 16 + (0 - packed - 1) % 16)
+    return True
+
+def native_switch_function(source: slice[i64], tokens: slice[i64], count: i64, first: i64, last: i64, positions: mut slice[i64], names: mut slice[i64], state: mut slice[i64], frames: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if len(state) < 135:
+        return False
+    index: i64 = slice_ir_get(state, 8)
+    if index < -1 or index >= 31:
+        return False
+    if index >= 0:
+        if slice_ir_get(state, 132) == 0 or not native_close(ir, state, frames, 0, 0):
+            return False
+        if not native_push(ir, state, 1, 0) or not native_push(ir, state, 18, 0):
+            return False
+    slots: i64 = slice_ir_get(state, 1)
+    if slots > slice_ir_get(state, 134):
+        slice_ir_set(state, 134, slots)
+    index += 1
+    meta: i64 = native_function_base(index)
+    if meta < 5 or meta > 129:
+        return False
+    slice_ir_set(state, 8, index)
+    slice_ir_set(state, 1, 0)
+    slice_ir_set(state, 2, 0)
+    slice_ir_set(state, 132, 0)
+    pc: i64 = slice_ir_get(state, 0)
+    dest: i64 = meta + 2
+    slice_ir_set(state, dest, pc)
+    width: i64 = lookahead_collect(source, tokens, count, first, last, positions)
+    argc: i64 = native_header(source, count, positions, width, names, state, True)
+    if argc < 0:
+        return False
+    return native_push(ir, state, 21, argc)
+
+def native_start(ir: mut slice[i64], state: mut slice[i64]) -> bool:
+    if len(state) < 134:
+        return False
+    main_index: i64 = slice_ir_get(state, 133)
+    if main_index < 1 or main_index > 32:
+        return False
+    packed: i64 = (main_index - 1) * 16 + 1
+    slice_ir_set(state, 8, -1)
+    return native_push(ir, state, 20, 0 - packed) and native_push(ir, state, 18, 0)
+
+# Call only after the Z verifier has proved the source. Reject unsupported
+# syntax rather than silently falling back to another backend.
+def native_lower(source: slice[i64], tokens: slice[i64], count: i64, ir: mut slice[i64], info: mut slice[i64]) -> bool:
+    if count < 1 or count > 65536 or count > len(source) or count > len(tokens) or len(ir) < 8192 or len(info) < 2:
+        return False
+    records: mut slice[i64] = alloc_i64(1024)
+    positions: mut slice[i64] = alloc_i64(256)
+    names: mut slice[i64] = alloc_i64(128)
+    state: mut slice[i64] = alloc_i64(135)
+    frames: mut slice[i64] = alloc_i64(160)
+    rows: i64 = scan_statements(source, tokens, count, 0, count, records)
+    valid: bool = rows >= 2 and rows <= 256
+    if valid:
+        valid = native_collect(source, tokens, count, records, rows, positions, names, state)
+    if valid:
+        valid = native_start(ir, state)
+    for row in range(0, 256):
+        if valid and row < rows:
+            base: i64 = native_record_base(row)
+            if base < 0 or base > 1020:
+                valid = False
+            else:
+                kind: i64 = slice_ir_get(records, base)
+                first: i64 = slice_ir_get(records, base + 2)
+                last: i64 = slice_ir_get(records, base + 3)
+                indent: i64 = slice_ir_get(records, base + 1)
+                if indent == 0 and native_pure_decorator(source, count, first, last):
+                    valid = True
+                elif indent == 0 and native_is_def(source, count, first):
+                    valid = native_switch_function(source, tokens, count, first, last, positions, names, state, frames, ir)
+                else:
+                    valid = native_lower_row(source, tokens, count, records, row, positions, names, state, frames, ir)
+                    if valid and kind == 1:
+                        slice_ir_set(state, 132, 1)
+    if valid:
+        valid = native_close(ir, state, frames, 0, 0)
+        valid = valid and slice_ir_get(state, 2) == 0 and slice_ir_get(state, 132) == 1
+    if valid:
+        valid = native_push(ir, state, 1, 0)
+        if valid:
+            valid = native_push(ir, state, 18, 0)
+    if valid:
+        valid = native_fix_calls(ir, state)
+    if valid:
+        slice_ir_set(info, 0, slice_ir_get(state, 0))
+        slots: i64 = slice_ir_get(state, 1)
+        if slots < slice_ir_get(state, 134):
+            slots = slice_ir_get(state, 134)
+        slice_ir_set(info, 1, slots)
+    free_slice(frames)
+    free_slice(state)
+    free_slice(names)
+    free_slice(positions)
+    free_slice(records)
+    return valid

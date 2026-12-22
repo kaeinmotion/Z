@@ -5,7 +5,8 @@ TARGET = zc
 SRCS = src/main.c src/lexer.c src/parser.c src/typecheck.c src/prover.c src/codegen.c src/smt2.c runtime/z_host.c
 OBJS = $(SRCS:.c=.o)
 Z_MODULES = $(wildcard bootstrap/*.z runtime/*.z)
-Z_BUILD_INPUTS = Makefile $(Z_MODULES) $(wildcard tools/*.z) tools/rebuild.sh \
+Z_BUILD_INPUTS = Makefile $(filter-out bootstrap/native_%.z,$(Z_MODULES)) \
+	$(filter-out tools/native_%.z,$(wildcard tools/*.z)) tools/rebuild.sh \
 	runtime/z_rt.h runtime/z_host.c runtime/z_host.h runtime/checks.inc
 
 all: zbootstrap zexport
@@ -104,6 +105,13 @@ hardening-check: zbootstrap
 	python3 tests/verify_bootstrap_arithmetic.py
 	sh tests/verify_z_sanitizers.sh
 
+native-tools: zbootstrap zexport
+	sh tools/build_native_driver.sh
+
+native-check: native-tools
+	sh tests/verify_native_backend.sh
+	python3 tests/verify_native_fuzz.py --count 8
+
 seed-hardening-check: $(TARGET)
 	python3 tests/verify_hardening.py
 	bash tests/verify_compiler_san.sh
@@ -122,9 +130,9 @@ bench-z: zbootstrap
 
 clean:
 	rm -f $(OBJS) $(TARGET) zcomposed
-	rm -rf benchmarks/bin tests/bin
+	rm -rf benchmarks/bin tests/bin .z-native
 
 clean-bootstrap: clean
 	rm -f zbootstrap zexport .z-build-stamp
 
-.PHONY: force-z-build seed-bootstrap seed-test seed-hardening-check export-runtime runtime-check z-test all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench bench-z clean clean-bootstrap export-selfhost
+.PHONY: force-z-build seed-bootstrap seed-test seed-hardening-check export-runtime runtime-check z-test all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check native-tools native-check verify-smt bench bench-z clean clean-bootstrap export-selfhost

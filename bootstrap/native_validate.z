@@ -1,0 +1,126 @@
+# Validate stack depth at every reachable instruction and control-flow join.
+# The emitter separately checks instruction operands, including unreachable code.
+@pure
+def native_vget(values: slice[i64], index: i64) -> i64:
+    if index < 0 or index >= len(values):
+        return -1
+    return values[index]
+
+def native_vset(values: mut slice[i64], index: i64, value: i64) -> bool:
+    if index < 0 or index >= len(values):
+        return False
+    values[index] = value
+    return True
+
+@pure
+def native_stack_depth(op: i64, depth: i64) -> i64:
+    if depth < 0 or depth > 256:
+        return -1
+    if op == 1 or op == 2:
+        if depth >= 256:
+            return -1
+        return depth + 1
+    if op == 3 or op == 17 or op == 18 or op == 19:
+        if depth < 1:
+            return -1
+        if op == 18 and depth != 1:
+            return -1
+        return depth - 1
+    if op >= 4 and op <= 14:
+        if depth < 2:
+            return -1
+        return depth - 1
+    if op == 15:
+        if depth < 1:
+            return -1
+        return depth
+    if op == 16:
+        return depth
+    return -1
+
+def native_enqueue(depths: mut slice[i64], queue: mut slice[i64], count: i64, tail: i64, target: i64, depth: i64) -> i64:
+    if count < 1 or count > 4096 or target < 0 or target >= count or depth < 0 or depth > 256:
+        return -1
+    old: i64 = native_vget(depths, target)
+    if old >= 0:
+        if old != depth:
+            return -1
+        return tail
+    if tail < 0 or tail >= count:
+        return -1
+    if not native_vset(depths, target, depth) or not native_vset(queue, tail, target):
+        return -1
+    return tail + 1
+
+@pure
+def native_same_region(regions: slice[i64], count: i64, from: i64, target: i64) -> bool:
+    if from < 0 or from >= count or target < 0 or target >= count:
+        return False
+    return native_vget(regions, from) == native_vget(regions, target)
+
+def native_validate(ir: slice[i64], count: i64, locals: i64) -> bool:
+    if count < 1 or count > 4096 or count > len(ir) // 2 or locals < 0 or locals > 128:
+        return False
+    depths: mut slice[i64] = alloc_i64(count)
+    queue: mut slice[i64] = alloc_i64(count)
+    regions: mut slice[i64] = alloc_i64(count)
+    region: i64 = 0
+    for i in range(0, count):
+        native_vset(depths, i, -1)
+        if native_vget(ir, i * 2) == 21:
+            region = i + 1
+        native_vset(regions, i, region)
+    tail: i64 = native_enqueue(depths, queue, count, 0, 0, 0)
+    valid: bool = tail == 1
+    returns: bool = False
+    for step in range(0, count):
+        if valid and step < tail:
+            pc: i64 = native_vget(queue, step)
+            if pc < 0 or pc >= count:
+                valid = False
+            else:
+                op: i64 = native_vget(ir, pc * 2)
+                operand: i64 = native_vget(ir, pc * 2 + 1)
+                depth: i64 = native_vget(depths, pc)
+                after: i64 = native_stack_depth(op, depth)
+                if op == 21:
+                    after = -1
+                    if depth == 0 and operand >= 0 and operand <= 8 and operand <= locals and pc > 0:
+                        after = 0
+                elif op == 20:
+                    after = -1
+                    if operand >= 0 and operand < 65536:
+                        argc: i64 = operand % 16
+                        target: i64 = operand // 16
+                        if argc <= 8 and depth >= argc and depth <= 256 and target > 0 and target < count:
+                            if native_vget(ir, target * 2) == 21 and native_vget(ir, target * 2 + 1) == argc:
+                                after = depth - argc + 1
+                                if after <= 256:
+                                    tail = native_enqueue(depths, queue, count, tail, target, 0)
+                                    if tail < 0:
+                                        after = -1
+                                else:
+                                    after = -1
+                valid = after >= 0
+                if valid and op == 18:
+                    returns = True
+                if valid and (op == 2 or op == 3):
+                    valid = operand >= 0 and operand < locals
+                if valid and (op == 16 or op == 17):
+                    valid = native_same_region(regions, count, pc, operand)
+                    if valid and operand >= 0 and operand < 4096:
+                        valid = native_vget(ir, operand * 2) != 21
+                    else:
+                        valid = False
+                    if valid:
+                        tail = native_enqueue(depths, queue, count, tail, operand, after)
+                        valid = tail >= 0
+                if valid and op != 16 and op != 18:
+                    valid = native_same_region(regions, count, pc, pc + 1)
+                    if valid:
+                        tail = native_enqueue(depths, queue, count, tail, pc + 1, after)
+                        valid = tail >= 0
+    free_slice(regions)
+    free_slice(queue)
+    free_slice(depths)
+    return valid and returns

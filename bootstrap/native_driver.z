@@ -1,0 +1,49 @@
+import "lexer.z"
+import "native_ir.z"
+import "native_validate.z"
+
+# Verify the exact source file before lowering it. The caller should provide
+# an immutable snapshot when the original file can change concurrently.
+def native_prepare(input: str, verifier: str, ir: mut slice[i64], info: mut slice[i64]) -> bool:
+    if len(ir) < 8192 or len(info) < 2:
+        return False
+    if not host_run_2(verifier, input, "--verify-only"):
+        return False
+    handle: i64 = file_open(input)
+    if handle < 0:
+        return False
+    source: mut slice[i64] = alloc_i64(65536)
+    tokens: mut slice[i64] = alloc_i64(65536)
+    count: i64 = 0
+    complete: bool = False
+    for i in range(0, 65536):
+        byte: i64 = file_read_byte(handle)
+        if byte < 0:
+            complete = True
+            break
+        source[i] = byte
+        count = i + 1
+    file_close(handle)
+    valid: bool = False
+    if complete and count >= 0 and count <= len(source) and count <= len(tokens):
+        lex_bytes(source, count, tokens)
+        valid = native_lower(source, tokens, count, ir, info)
+    if valid:
+        valid = native_validate(ir, info[0], info[1])
+    free_slice(tokens)
+    free_slice(source)
+    return valid
+
+def native_output(input: str, output: str) -> i64:
+    source: i64 = file_open(input)
+    if source < 0:
+        return -1
+    existing: i64 = file_open(output)
+    if existing >= 0:
+        same: bool = file_same(source, existing)
+        file_close(existing)
+        if same:
+            file_close(source)
+            return -1
+    file_close(source)
+    return file_create(output)

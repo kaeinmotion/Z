@@ -13,4 +13,5 @@ benchmarks/bin/
 /runtime/*.o
 /.z-rebuild.*/
 /.z-build-stamp
+/.z-native/
 __pycache__/

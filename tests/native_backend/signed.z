@@ -1,0 +1,7 @@
+def main() -> i64:
+    x: i64 = -7
+    a: i64 = x // 3
+    b: i64 = x % 3
+    print(a)
+    print(b)
+    return 0

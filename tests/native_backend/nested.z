@@ -1,0 +1,12 @@
+def main() -> i64:
+    x: i64 = 7
+    y: i64 = 0
+    if x > 2:
+        if x < 6:
+            y = 1
+        else:
+            y = 2
+    else:
+        y = 3
+    print(y)
+    return 0
