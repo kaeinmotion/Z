@@ -1,0 +1,16 @@
+@pure
+def count_even(n: i64) -> i64:
+    requires n >= 0 and n <= 1000
+    count: i64 = 0
+    for i in range(0, n):
+        invariant 0 <= count and count <= i
+        if i % 2 != 0:
+            continue
+        count = count + 1
+    return count
+
+def main() -> i64:
+    print(count_even(0))
+    print(count_even(1))
+    print(count_even(11))
+    return 0

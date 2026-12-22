@@ -30,8 +30,9 @@ include a source location or counterexample. Some proof failures report the
 function location and have no concrete witness. Check the exit status and
 execute generated programs as well as checking proof results.
 
-Prefer `for i in range(0, n)` for bounded iteration. Use `while` with
-invariants and a decreasing measure when the iteration needs them. For bounded
+Prefer `for i in range(0, n)` for bounded iteration. Put `invariant` clauses
+first in the loop body to track updated variables against the index. Use `while`
+with invariants and a decreasing measure when the iteration needs them. For bounded
 frequency counts, build a histogram in one pass. See `stdlib/histogram.z` for
 checked bin updates. Track both a best value and its index when that avoids
 proving an indexed access
@@ -127,3 +128,5 @@ make bench-native                     # Correctness-checked benchmarks
 - Test floating-point expressions with nested groups and unary signs against an
   independent oracle. Treat unlowerable expressions as errors before emitting
   integer operations on floating-point bit patterns.
+- Check range invariants at entry and after the implicit increment, including
+  on continue paths. Derive contract indentation from the loop statement.

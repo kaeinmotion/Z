@@ -1,0 +1,8 @@
+def main() -> i64:
+    count: i64 = 0
+    for i in range(0, 10):
+        invariant 0 <= count and count <= i
+        count = count + 2
+        continue
+    print(count)
+    return 0

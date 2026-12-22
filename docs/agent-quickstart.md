@@ -71,9 +71,9 @@ their ranges explicitly when needed. See [the runnable example](agent-invariants
 For up to 100000 values in [0, 1000], import `stdlib/slices.z` and call
 `sum_checked_i64(values)`. It returns -1 if any value is outside that range.
 
-Range loops can lose bounds on updated local variables. Prefer a while loop
-with explicit invariants for counters. Alternatively, guard an increment
-with the bound it needs, as in this verified example.
+Range loops also support invariants. They are checked before the first
+iteration and after each iteration, including `continue` paths. This example
+tracks the count against the current index.
 
 ```z
 @pure
@@ -81,7 +81,8 @@ def count_even_range(n: i64) -> i64:
     requires n >= 0 and n <= 1000
     count: i64 = 0
     for i in range(0, n):
-        if i % 2 == 0 and count >= 0 and count < n:
+        invariant 0 <= count and count <= i
+        if i % 2 == 0:
             count = count + 1
     return count
 ```
