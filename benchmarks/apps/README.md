@@ -57,3 +57,21 @@ All three full workloads and six additional cases matched the independent
 references across all four compiler paths. This is one agent session with
 shared design and iterative fixes. It does not measure separate authoring
 times per language or establish general agent productivity.
+
+## Recording independent agent attempts
+
+Run each fixed task separately in each language with the same agent model,
+budget, instructions and acceptance checks. Record one JSON object per
+attempt in a JSON Lines file. Include failed attempts in the results. The
+following record illustrates the format and contains no measured result.
+
+```json
+{"language":"z","task":"histogram","run":1,"completed":true,"verified":true,"correct":true,"seconds":120,"cost_usd":null}
+```
+
+Use `verified` for compiler verification and `correct` for independent
+output checks. Use null for unavailable time or cost. Keep task prompts,
+agent versions, token usage and acceptance logs alongside the records.
+Summarize with `python3 benchmarks/agent_results.py attempts.jsonl`.
+The summary reports coverage of time and cost measurements so missing
+values cannot be mistaken for zero.
