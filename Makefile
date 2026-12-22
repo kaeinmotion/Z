@@ -21,6 +21,7 @@ test: z-test-native
 	sh tests/verify_native_stdlib.sh
 
 hardening-check: z-test-native
+	sh tests/verify_native_boundaries.sh
 	sh tests/verify_native_post_witness.sh
 	sh tests/verify_native_lex_diagnostics.sh
 	sh tests/verify_native_diagnostic.sh

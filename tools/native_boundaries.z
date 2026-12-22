@@ -1,0 +1,32 @@
+# Reject arithmetic that cannot be represented as a signed 64-bit integer.
+def boundary_case(path: str, expression: str) -> bool:
+    output: i64 = file_create(path)
+    if output < 0:
+        return False
+    written: bool = file_write_str(output, "def main() -> i64:\n    return ")
+    written = written and file_write_str(output, expression) and file_write_byte(output, 10)
+    file_close(output)
+    return written and host_run_2("tools/native_relation_case.sh", path, "rejected")
+
+def main() -> i64:
+    if arg_count() != 2:
+        return 2
+    path: str = arg_at(1)
+    if not boundary_case(path, "9223372036854775807 + 1"):
+        return 1
+    if not boundary_case(path, "-9223372036854775807 - 2"):
+        return 1
+    if not boundary_case(path, "9223372036854775807 * 2"):
+        return 1
+    if not boundary_case(path, "-9223372036854775807 * -2"):
+        return 1
+    if not boundary_case(path, "(-9223372036854775807 - 1) // -1"):
+        return 1
+    if not boundary_case(path, "(-9223372036854775807 - 1) % -1"):
+        return 1
+    if not boundary_case(path, "-(-9223372036854775807 - 1)"):
+        return 1
+    if not boundary_case(path, "1 // 0") or not boundary_case(path, "1 % 0"):
+        return 1
+    print("Passed 9 signed arithmetic boundary checks")
+    return 0
