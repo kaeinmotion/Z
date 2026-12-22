@@ -226,3 +226,56 @@ python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-guided-{1,2,3,
 
 The authoring command requires an authenticated Codex CLI, Clang and Rust.
 Each invocation launches three model sessions and may incur API charges.
+
+## Task catalog
+
+The CLI comparison supports three fixed tasks. The histogram task preserves
+the earlier reports. Increasing-run measures sequential state tracking and
+window-sum measures bounded aggregation and tie handling. Each task has an
+independent Python output oracle in the runner.
+
+Run each task with the same model and rates. Reports preserve the submitted
+source and measured usage. A nonzero exit can indicate an incorrect
+submission, so retain its report when comparing completion rates.
+
+```sh
+mkdir -p /tmp/z-agent-study
+for task in histogram increasing-run window-sum; do
+    for trial in 1 2; do
+        python3 -m benchmarks.run_agent_comparison --task "$task" \
+            --model gpt-6-luna \
+            --rates benchmarks/agent-study/gpt-6-luna-standard-rates.json \
+            --output "/tmp/z-agent-study/$task-$trial.json" > /dev/null || :
+    done
+    python3 -m benchmarks.verify_cli_study /tmp/z-agent-study/"$task"-*.json
+done
+```
+
+The runner launches three sessions per trial. Model usage may incur charges.
+Compare reports within each task before aggregating across tasks.
+
+## Additional tasks before loop-proof guidance
+
+Two trials each used the original quickstart and the same Codex model as the
+histogram study. All C and Rust submissions passed independent checks. All Z
+submissions were rejected. The reports preserve the sources and diagnostics.
+
+| Task | Language | Correct | Median seconds | Median estimated USD |
+| --- | --- | ---: | ---: | ---: |
+| Increasing run | Z | 0/2 | 28.00 | 0.00314 |
+| Increasing run | C | 2/2 | 20.35 | 0.00196 |
+| Increasing run | Rust | 2/2 | 80.69 | 0.00213 |
+| Window sum | Z | 0/2 | 32.34 | 0.00322 |
+| Window sum | C | 2/2 | 19.86 | 0.00185 |
+| Window sum | Rust | 2/2 | 31.08 | 0.00286 |
+
+The increasing-run Rust median includes a 135-second outlier. These small
+samples measure elapsed time for failed attempts as well as successful ones.
+The first reports predate guidance and compiler fingerprints. The loop-proof
+example was added after these trials.
+
+```sh
+python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-increasing-run-{1,2}.json
+python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-window-sum-{1,2}.json
+python3 -m benchmarks.summarize_agent_matrix benchmarks/agent-study/cli-increasing-run-{1,2}.json benchmarks/agent-study/cli-window-sum-{1,2}.json
+```

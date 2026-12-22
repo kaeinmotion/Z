@@ -1,0 +1,59 @@
+{
+  "task": "window-sum",
+  "model": "gpt-6-luna",
+  "codex_version": "codex-cli 0.179.0",
+  "platform": "macOS-15.1-arm64-arm-64bit-Mach-O",
+  "timing": "CLI process start through exit, including task reading and agent verification",
+  "rates": {
+    "model": "gpt-6-luna",
+    "uncached_input": "0.10",
+    "cached_input": "0.01",
+    "cache_write": "0.125",
+    "output": "0.50",
+    "long_context_threshold": 272000,
+    "long_context_input_multiplier": "2",
+    "long_context_output_multiplier": "1.5"
+  },
+  "results": {
+    "z": {
+      "completed": true,
+      "verified": false,
+      "correct": false,
+      "seconds": 30.16146208299324,
+      "usage": {
+        "input_tokens": 146636,
+        "cached_input_tokens": 135709,
+        "output_tokens": 1114
+      },
+      "source": "def main() -> i64:\n    values: mut slice[i64] = alloc_i64(2048)\n    for i in range(0, 2048):\n        values[i] = (i * i + 23 * i + 7) % 101\n    best_sum: i64 = 0\n    best_start: i64 = 0\n    for i in range(0, 9):\n        best_sum = best_sum + values[i]\n    window_sum: i64 = best_sum\n    for start in range(1, 2040):\n        window_sum = window_sum - values[start - 1] + values[start + 8]\n        if window_sum > best_sum:\n            best_sum = window_sum\n            best_start = start\n    print(best_sum)\n    print(best_start)\n    free_slice(values)\n    return 0\n",
+      "diagnostic": "{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_COMPOSED_FUNCTION\",\"phase\":1,\"line\":1,\"col\":1,\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check the function types, contracts, loop invariants and supported expressions.\",\"counterexample\":null}]}\n",
+      "estimated_cost_usd": "0.00300679"
+    },
+    "C": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 18.41787283308804,
+      "usage": {
+        "input_tokens": 66473,
+        "cached_input_tokens": 58129,
+        "output_tokens": 658
+      },
+      "source": "#include <stdio.h>\n\nint main(void) {\n    enum { COUNT = 2048, WINDOW = 9 };\n    int values[COUNT];\n    long sum = 0;\n\n    for (int i = 0; i < COUNT; ++i) {\n        values[i] = (i * i + 23 * i + 7) % 101;\n    }\n    for (int i = 0; i < WINDOW; ++i) {\n        sum += values[i];\n    }\n\n    long best_sum = sum;\n    int best_start = 0;\n    for (int start = 1; start <= COUNT - WINDOW; ++start) {\n        sum += values[start + WINDOW - 1] - values[start - 1];\n        if (sum > best_sum) {\n            best_sum = sum;\n            best_start = start;\n        }\n    }\n\n    printf(\"%ld\\n%d\\n\", best_sum, best_start);\n    return 0;\n}\n",
+      "estimated_cost_usd": "0.00174469"
+    },
+    "Rust": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 30.676882208092138,
+      "usage": {
+        "input_tokens": 119240,
+        "cached_input_tokens": 110133,
+        "output_tokens": 1217
+      },
+      "source": "fn main() {\n    const LEN: usize = 2048;\n    const WINDOW: usize = 9;\n\n    let values: Vec<u64> = (0..LEN)\n        .map(|i| ((i * i + 23 * i + 7) % 101) as u64)\n        .collect();\n    let mut sum: u64 = values[..WINDOW].iter().sum();\n    let mut best_sum = sum;\n    let mut best_start = 0;\n\n    for start in 1..=LEN - WINDOW {\n        sum = sum - values[start - 1] + values[start + WINDOW - 1];\n        if sum > best_sum {\n            best_sum = sum;\n            best_start = start;\n        }\n    }\n\n    println!(\"{best_sum}\\n{best_start}\");\n}\n",
+      "estimated_cost_usd": "0.00262053"
+    }
+  }
+}

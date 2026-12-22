@@ -40,3 +40,31 @@ sh tools/z_native.sh run.z -o run --json
 Check the JSON status and fix rejected proof obligations. Use `requires`
 for function preconditions and `ensures` for postconditions. Freeing a
 borrowed slice or aliasing a mutable slice argument is invalid.
+
+## Loop proofs
+
+A loop that updates a count or sum often needs a bound on that variable.
+State facts that hold before the first iteration and remain true after each
+update. For a count, the number of matches cannot exceed the number of items
+processed. This verified example demonstrates the pattern.
+
+```z
+@pure
+def count_even(n: i64) -> i64:
+    requires n >= 0 and n <= 1000
+    i: i64 = 0
+    count: i64 = 0
+    while i < n:
+        invariant 0 <= i and i <= n
+        invariant 0 <= count and count <= i
+        decreases n - i
+        if i % 2 == 0:
+            count = count + 1
+        i = i + 1
+    return count
+```
+
+For a running best, bound the best and current values by the number of items
+processed where possible. For sums, bound each input and the accumulated sum
+before arithmetic. Slice contents have no automatic range guarantee. Check
+their ranges explicitly when needed. See [the runnable example](agent-invariants.z).

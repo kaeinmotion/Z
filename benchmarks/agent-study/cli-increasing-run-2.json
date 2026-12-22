@@ -1,0 +1,59 @@
+{
+  "task": "increasing-run",
+  "model": "gpt-6-luna",
+  "codex_version": "codex-cli 0.179.0",
+  "platform": "macOS-15.1-arm64-arm-64bit-Mach-O",
+  "timing": "CLI process start through exit, including task reading and agent verification",
+  "rates": {
+    "model": "gpt-6-luna",
+    "uncached_input": "0.10",
+    "cached_input": "0.01",
+    "cache_write": "0.125",
+    "output": "0.50",
+    "long_context_threshold": 272000,
+    "long_context_input_multiplier": "2",
+    "long_context_output_multiplier": "1.5"
+  },
+  "results": {
+    "z": {
+      "completed": true,
+      "verified": false,
+      "correct": false,
+      "seconds": 22.867540125036612,
+      "usage": {
+        "input_tokens": 147263,
+        "cached_input_tokens": 135674,
+        "output_tokens": 737
+      },
+      "source": "def main() -> i64:\n    n: i64 = 2048\n    values: mut slice[i64] = alloc_i64(n)\n    for i in range(0, n):\n        values[i] = (37 * i + i // 7) % 97\n    best_length: i64 = 1\n    best_start: i64 = 0\n    current_length: i64 = 1\n    current_start: i64 = 0\n    for i in range(1, n):\n        if values[i] > values[i - 1]:\n            current_length = current_length + 1\n        else:\n            current_start = i\n            current_length = 1\n        if current_length > best_length:\n            best_length = current_length\n            best_start = current_start\n    print(best_length)\n    print(best_start)\n    free_slice(values)\n    return 0\n",
+      "diagnostic": "{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_COMPOSED_FUNCTION\",\"phase\":1,\"line\":1,\"col\":1,\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check the function types, contracts, loop invariants and supported expressions.\",\"counterexample\":null}]}\n",
+      "estimated_cost_usd": "0.00288414"
+    },
+    "C": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 19.975372791057453,
+      "usage": {
+        "input_tokens": 83633,
+        "cached_input_tokens": 75146,
+        "output_tokens": 728
+      },
+      "source": "#include <stdio.h>\n\nint main(void) {\n    int values[2048];\n    for (int i = 0; i < 2048; ++i) {\n        values[i] = (37 * i + i / 7) % 97;\n    }\n\n    int best_length = 1;\n    int best_start = 0;\n    int current_length = 1;\n    int current_start = 0;\n\n    for (int i = 1; i < 2048; ++i) {\n        if (values[i] > values[i - 1]) {\n            ++current_length;\n        } else {\n            current_start = i;\n            current_length = 1;\n        }\n        if (current_length > best_length) {\n            best_length = current_length;\n            best_start = current_start;\n        }\n    }\n\n    printf(\"%d\\n%d\\n\", best_length, best_start);\n    return 0;\n}\n",
+      "estimated_cost_usd": "0.00196416"
+    },
+    "Rust": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 26.399888208135962,
+      "usage": {
+        "input_tokens": 101586,
+        "cached_input_tokens": 92752,
+        "output_tokens": 1039
+      },
+      "source": "fn main() {\n    let values: Vec<usize> = (0..2048)\n        .map(|i| (37 * i + i / 7) % 97)\n        .collect();\n\n    let mut best_start = 0;\n    let mut best_length = 1;\n    let mut run_start = 0;\n\n    for i in 1..values.len() {\n        if values[i] <= values[i - 1] {\n            let length = i - run_start;\n            if length > best_length {\n                best_start = run_start;\n                best_length = length;\n            }\n            run_start = i;\n        }\n    }\n\n    let length = values.len() - run_start;\n    if length > best_length {\n        best_start = run_start;\n        best_length = length;\n    }\n\n    println!(\"{best_length}\\n{best_start}\");\n}\n",
+      "estimated_cost_usd": "0.00233042"
+    }
+  }
+}

@@ -3,6 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d "${TMPDIR:-/tmp}/z-cli.XXXXXX")
 trap 'rm -rf "$work"' EXIT
+sh tools/native_test_case.sh docs/agent-invariants.z
 compiler=tools/z_native.sh
 cat > "$work/source.z" <<'EOF'
 def main() -> i64:

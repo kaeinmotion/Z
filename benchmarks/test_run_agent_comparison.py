@@ -1,11 +1,19 @@
 import unittest
 
-from benchmarks.run_agent_comparison import estimate_cost, expected_output, usage_from_events
+from benchmarks.run_agent_comparison import TASKS, estimate_cost, expected_output, usage_from_events
 
 
 class AgentComparisonTests(unittest.TestCase):
     def test_oracle(self):
         self.assertEqual(expected_output(), "11\n34\n")
+
+    def test_task_oracles(self):
+        self.assertEqual(expected_output("increasing-run"), "3\n0\n")
+        self.assertEqual(expected_output("window-sum"), "753\n85\n")
+        for task in TASKS:
+            self.assertEqual(len(expected_output(task).splitlines()), 2)
+        with self.assertRaises(ValueError):
+            expected_output("unknown")
 
     def test_usage(self):
         events = '{"type":"turn.completed","usage":{"input_tokens":20,"cached_input_tokens":5,"output_tokens":3}}'

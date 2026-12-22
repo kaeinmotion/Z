@@ -7,7 +7,7 @@ from pathlib import Path
 import statistics
 import tempfile
 
-from benchmarks.run_agent_comparison import FILES, prepare, verify_program
+from benchmarks.run_agent_comparison import DEFAULT_TASK, FILES, prepare, verify_program
 
 
 def main():
@@ -15,6 +15,8 @@ def main():
     parser.add_argument("reports", nargs="+", type=Path)
     args = parser.parse_args()
     reports = [json.loads(path.read_text()) for path in args.reports]
+    if len({r.get("task", DEFAULT_TASK) for r in reports}) != 1:
+        parser.error("Summarize reports for one task at a time")
     if len({(r["model"], r["codex_version"]) for r in reports}) != 1:
         parser.error("Reports must use the same model and CLI version")
     for report in reports:
@@ -26,12 +28,13 @@ def main():
                 continue
             with tempfile.TemporaryDirectory(prefix="z-cli-verify-") as directory:
                 work = Path(directory) / language
-                prepare(work, language)
+                task = report.get("task", DEFAULT_TASK)
+                prepare(work, language, task)
                 (work / filename).write_text(result["source"])
                 env = os.environ.copy()
                 if language == "z":
                     env["Z_NATIVE_HOME"] = str(work / ".z-native")
-                actual = verify_program(language, work, env, 180)
+                actual = verify_program(language, work, env, 180, task)
                 if any(actual[key] != result[key] for key in ("verified", "correct")):
                     raise RuntimeError(f"{language}: saved result disagrees with verification")
     summary = {}
