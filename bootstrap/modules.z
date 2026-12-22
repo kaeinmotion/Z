@@ -47,8 +47,3 @@ def next_import(source: slice[i64], tokens: slice[i64], count: i64, start: i64, 
                             break
                     return line_end
     return -1
-
-def open_import(base: str, source: slice[i64], span: slice[i64]) -> i64:
-    if len(span) < 2:
-        return -1
-    return file_open_import(base, source, span[0], span[1])

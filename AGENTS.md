@@ -104,3 +104,7 @@ make bench        # Run z vs C vs Rust benchmarks
 - Keep grouping sentinels outside the postfix operator-code range, and assert
   each comparison's exact AST operator code; a wrong code can preserve tree
   shape while changing proof meaning.
+- Check both generated C and native output paths against every loaded module.
+  Run the same CLI tests with the modular, stage 3 and clean rebuilt compilers.
+- Use `make Z_STAGE0=/path/to/zbootstrap` for a rebuild from modular sources.
+  Keep the previous compiler capable of reading all changed Z source.

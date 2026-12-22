@@ -5,16 +5,22 @@ TARGET = zc
 SRCS = src/main.c src/lexer.c src/parser.c src/typecheck.c src/prover.c src/codegen.c src/smt2.c runtime/z_host.c
 OBJS = $(SRCS:.c=.o)
 
+ifdef Z_STAGE0
+all: zbootstrap
+
+# One checked rebuild supplies both tools, even for parallel make goals.
+zbootstrap zexport: rebuild
+else
 all: $(TARGET)
 
 zbootstrap: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
 	./$(TARGET) bootstrap/selfhost.z -o $@ --json
 
-ifdef Z_STAGE0
-bootstrap-compiler: rebuild
-else
-bootstrap-compiler: zbootstrap
+zexport: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z) tools/export_selfhost.z
+	./$(TARGET) tools/export_selfhost.z -o $@ --json
 endif
+
+bootstrap-compiler: zbootstrap
 
 # Explicit rebuilds must never fall back to compiling the C frontend.
 rebuild:
@@ -25,9 +31,6 @@ rebuild-check:
 
 zcomposed: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
 	./$(TARGET) bootstrap/composed_main.z -o $@ --json
-
-zexport: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z) tools/export_selfhost.z
-	./$(TARGET) tools/export_selfhost.z -o $@ --json
 
 export-selfhost: zexport $(wildcard bootstrap/*.z)
 	./zexport bootstrap/composed_main.z bootstrap/selfhost.z

@@ -22,6 +22,20 @@ jobs:
         run: sh tools/install.sh
       - name: Rebuild the modular compiler without the C seed
         run: make rebuild-check Z_STAGE0="$RUNNER_TEMP/z-install/zbootstrap"
+      - name: Install using the previous Z compiler
+        env:
+          Z_REPOSITORY: ${{ github.workspace }}
+          Z_STAGE0: ${{ runner.temp }}/z-install/zbootstrap
+          Z_INSTALL_PREFIX: ${{ runner.temp }}/z-only
+          Z_BIN_DIR: ${{ runner.temp }}/z-only-bin
+        run: |
+          sh tools/install.sh --from-z
+          test ! -e "$Z_INSTALL_PREFIX/zc"
+          "$Z_INSTALL_PREFIX/zexport" bootstrap/composed_main.z "$RUNNER_TEMP/rebuilt.z"
+          cmp bootstrap/selfhost.z "$RUNNER_TEMP/rebuilt.z"
+          sh tests/test_bootstrap_cli.sh "$Z_BIN_DIR/z"
+          "$Z_BIN_DIR/z" tests/valid_bootstrap_import_path.z "$RUNNER_TEMP/path.c" "$RUNNER_TEMP/path"
+          test "$("$RUNNER_TEMP/path")" = true
       - name: Compile and run a verified program
         env:
           Z_BIN_DIR: ${{ runner.temp }}/z-bin

@@ -5,6 +5,7 @@ cd "$root"
 work=$(mktemp -d "${TMPDIR:-/tmp}/z-composed.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
+sh tests/test_bootstrap_cli.sh ./zcomposed
 ./zcomposed tests/bootstrap_executable.z "$work/bootstrap.c" "$work/bootstrap"
 bootstrap_status=0
 "$work/bootstrap" || bootstrap_status=$?

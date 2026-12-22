@@ -16,12 +16,16 @@ for source in bootstrap/*.z; do
     fi
 done
 cp -R tests/modules tests/exporter "$work/tests/"
-cp tests/valid_bootstrap_import_path.z tests/fail_*.z tests/test_exporter.sh "$work/tests/"
+cp tests/valid_bootstrap_import_path.z tests/fail_*.z tests/test_exporter.sh \
+    tests/test_bootstrap_cli.sh "$work/tests/"
 (
     cd "$work"
-    make rebuild Z_STAGE0="./previous zbootstrap"
+    make -n Z_STAGE0="./previous zbootstrap" > default-build
+    grep -q 'sh tools/rebuild.sh' default-build
+    make all export-selfhost Z_STAGE0="./previous zbootstrap"
+    test ! -e zc
     sh tests/test_exporter.sh
-    ./zexport bootstrap/composed_main.z regenerated.z
+    sh tests/test_bootstrap_cli.sh ./zbootstrap
     ./zbootstrap tests/valid_bootstrap_import_path.z path.c path
     test "$(./path)" = true
     ./zbootstrap tests/modules/root.z program.c program
@@ -46,5 +50,5 @@ cp tests/valid_bootstrap_import_path.z tests/fail_*.z tests/test_exporter.sh "$w
         test ! -e rejected.c
     done
 )
-cmp bootstrap/selfhost.z "$work/regenerated.z"
+cmp bootstrap/selfhost.z "$work/bootstrap/selfhost.z"
 echo "Rebuild passed without the C seed or a prebuilt exporter."

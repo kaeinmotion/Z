@@ -75,6 +75,19 @@ test -f "$tmp/prebuilt-install/runtime/z_rt.h"
 test -x "$tmp/prebuilt-install/zbootstrap"
 test "$(cd / && "$tmp/prebuilt-user-bin/z" example.z)" = 'prebuilt cwd=/'
 
+# An explicit Z rebuild must never fall back to the available package or
+# replace the existing installation if the previous compiler is unusable.
+for previous in "$tmp/missing" "$tmp/bin/make"; do
+    if Z_STAGE0="$previous" Z_REPOSITORY="file://$repo" \
+        Z_RELEASE_BASE_URL="file://$tmp/prebuilt-assets" \
+        Z_INSTALL_PREFIX="$tmp/prebuilt-install" Z_BIN_DIR="$tmp/prebuilt-user-bin" \
+        sh "$repo/tools/install.sh" --from-z > "$tmp/from-z.log" 2>&1; then
+        echo "installer accepted an invalid previous compiler" >&2
+        exit 1
+    fi
+    test "$(cd / && "$tmp/prebuilt-user-bin/z" example.z)" = 'prebuilt cwd=/'
+done
+
 PATH="$tmp/bin:$PATH" Z_INSTALL_PREFIX="$tmp/install" Z_BIN_DIR="$tmp/user-bin" \
     sh "$repo/tools/install.sh" >/dev/null
 

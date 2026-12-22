@@ -4823,6 +4823,10 @@ def next_import(source: slice[i64], tokens: slice[i64], count: i64, start: i64, 
                             break
                     return line_end
     return -1
+
+
+# Reuse the parent path buffer up to its last slash, unless the import
+# is absolute. The platform accepts at most 4095 bytes plus a terminator.
 def module_open_child(parent: i64, source: slice[i64], start: i64, end: i64, path: mut slice[i64]) -> i64:
     if start < 0 or start >= end or end > len(source):
         return -1
@@ -4872,7 +4876,13 @@ def write_module(output: i64, source: slice[i64], tokens: slice[i64], count: i64
             if not file_write_byte(output, source[i]):
                 return False
     return file_write_str(output, "\n")
-def flatten_modules_protected(root: str, output: i64, protected_handle: i64) -> bool:
+def module_is_output(handle: i64, emitted: i64, binary: i64) -> bool:
+    if emitted >= 0 and file_same(handle, emitted):
+        return True
+    if binary >= 0 and file_same(handle, binary):
+        return True
+    return False
+def flatten_modules_outputs(root: str, output: i64, emitted: i64, binary: i64) -> bool:
     source: mut slice[i64] = alloc_i64(1000000)
     tokens: mut slice[i64] = alloc_i64(1000000)
     span: mut slice[i64] = alloc_i64(3)
@@ -4883,7 +4893,7 @@ def flatten_modules_protected(root: str, output: i64, protected_handle: i64) -> 
     cursors: mut slice[i64] = alloc_i64(192)
     root_handle: i64 = file_open(root)
     valid: bool = root_handle >= 0
-    if valid and protected_handle >= 0 and file_same(root_handle, protected_handle):
+    if valid and module_is_output(root_handle, emitted, binary):
         file_close(root_handle)
         valid = False
     used: i64 = 0
@@ -4933,7 +4943,7 @@ def flatten_modules_protected(root: str, output: i64, protected_handle: i64) -> 
             if slot >= 0 and slot < len(cursors):
                 cursors[slot] = next
             child: i64 = module_open_child(handle, source, span[0], span[1], path)
-            if child >= 0 and protected_handle >= 0 and file_same(child, protected_handle):
+            if child >= 0 and module_is_output(child, emitted, binary):
                 file_close(child)
                 valid = False
             elif child < 0:
@@ -5953,7 +5963,7 @@ def cd_scan(output: i64, source: slice[i64], tokens: slice[i64], count: i64) -> 
     free_slice(starts)
     free_slice(header)
     return valid
-def cd_report_rejection(source: slice[i64], count: i64, byte: i64) -> void:
+def cd_report_rejection(source: slice[i64], count: i64, byte: i64, json: bool) -> void:
     if count < 0 or count > 1000000 or count > len(source) or byte < 0 or byte >= count:
         print("E_COMPOSED_FUNCTION")
         return
@@ -5966,11 +5976,20 @@ def cd_report_rejection(source: slice[i64], count: i64, byte: i64) -> void:
                 column = 1
             else:
                 column = te_small_add(column, 1)
-    print("E_COMPOSED_FUNCTION")
-    print(line)
-    print(column)
-def cd_compile(output: i64, source: slice[i64], tokens: slice[i64], count: i64) -> bool:
+    if json:
+        print("{\"status\": \"rejected\", \"diagnostics\": [{\"code\": \"E_COMPOSED_FUNCTION\", \"line\":")
+        print(line)
+        print(", \"col\":")
+        print(column)
+        print(", \"message\": \"Could not verify function in flattened source\"}]}")
+    else:
+        print("E_COMPOSED_FUNCTION")
+        print(line)
+        print(column)
+def cd_compile(output: i64, source: slice[i64], tokens: slice[i64], count: i64, json: bool) -> bool:
     if not cd_scan(-1, source, tokens, count) or not ts_emit_decls(-1, source, count):
+        if json:
+            print("{\"status\": \"rejected\", \"diagnostics\": [{\"code\": \"E_COMPOSED_DECLARATION\"}]}")
         return False
     if output >= 0:
         if not file_write_str(output, "#include \"z_rt.h\"\n") or not ts_emit_decls(output, source, count):
@@ -5982,29 +6001,79 @@ def cd_compile(output: i64, source: slice[i64], tokens: slice[i64], count: i64) 
             if (i == 0 or scan_byte(source, count, i - 1) == 10) and tokens[i] == 1 and typed_def(source, count, i):
                 until: i64 = cd_next(source, tokens, count, i)
                 if not process_composed(output, source, tokens, count, i, until):
-                    cd_report_rejection(source, count, i)
+                    cd_report_rejection(source, count, i, json)
                     return False
     if output >= 0:
         return file_write_str(output, "int main(int argc, char **argv) { z_set_args(argc, argv); return (int)z_main(); }\n")
     return True
+
+# The bootstrap ABI exposes argv as opaque strings. Decode one argument
+# through the existing byte stream interface until Z has string indexing.
+def cd_option(arg: str) -> i64:
+    stream: i64 = file_temp()
+    if stream < 0:
+        return -1
+    bytes: mut slice[i64] = alloc_i64(14)
+    if not file_write_str(stream, arg):
+        file_close(stream)
+        free_slice(bytes)
+        return -1
+    size: i64 = read_module(stream, bytes)
+    file_close(stream)
+    code: i64 = 0
+    if bytes[0] == 0:
+        code = -1
+    elif bytes[0] == 45:
+        code = -1
+        if bytes[1] == 45:
+            if size == 13 and bytes[2] == 118 and bytes[3] == 101 and bytes[4] == 114 and bytes[5] == 105 and bytes[6] == 102 and bytes[7] == 121:
+                if bytes[8] == 45 and bytes[9] == 111 and bytes[10] == 110 and bytes[11] == 108 and bytes[12] == 121:
+                    code = 1
+            elif size == 6 and bytes[2] == 106 and bytes[3] == 115 and bytes[4] == 111 and bytes[5] == 110:
+                code = 2
+            elif size == 8 and bytes[2] == 101 and bytes[3] == 109 and bytes[4] == 105 and bytes[5] == 116 and bytes[6] == 45 and bytes[7] == 99:
+                code = 3
+    free_slice(bytes)
+    return code
 def composed_main() -> i64:
     if arg_count() != 3 and arg_count() != 4:
-        print("usage: zbootstrap input.z output.c [output-bin]")
+        print("usage: zbootstrap input.z output.c [output-bin] | --emit-c output.c | --verify-only [--json]")
         return 1
-    input: i64 = file_open(arg_at(1))
-    if input < 0:
+    option: i64 = cd_option(arg_at(2))
+    verify: bool = option == 1 or option == 2
+    json: bool = False
+    destination: i64 = 2
+    if verify:
+        if arg_count() == 4:
+            other: i64 = cd_option(arg_at(3))
+            json = (option == 1 and other == 2) or (option == 2 and other == 1)
+            if not json:
+                return 1
+        elif option != 1:
+            return 1
+    elif arg_count() == 4:
+        last: i64 = cd_option(arg_at(3))
+        if last != 0:
+            return 1
+        if option == 3:
+            destination = 3
+        elif option != 0:
+            return 1
+    elif option != 0:
         return 1
-    existing: i64 = file_open(arg_at(2))
-    same: bool = existing >= 0 and file_same(input, existing)
-    file_close(input)
-    if same:
-        file_close(existing)
-        return 1
+    native: bool = option == 0 and arg_count() == 4
+    existing: i64 = -1
+    binary: i64 = -1
+    if not verify:
+        existing = file_open(arg_at(destination))
+    if native:
+        binary = file_open(arg_at(3))
     merged: i64 = file_temp()
-    valid: bool = merged >= 0
+    valid: bool = merged >= 0 and not file_same(existing, binary)
     if valid:
-        valid = flatten_modules_protected(arg_at(1), merged, existing)
+        valid = flatten_modules_outputs(arg_at(1), merged, existing, binary)
     file_close(existing)
+    file_close(binary)
     source: mut slice[i64] = alloc_i64(1000000)
     tokens: mut slice[i64] = alloc_i64(1001025)
     count: i64 = 0
@@ -6013,24 +6082,32 @@ def composed_main() -> i64:
         valid = count > 0 and count < len(source)
     file_close(merged)
     if valid and count > 0 and count < len(source) and count <= len(tokens):
-        token_stream_lex_marks(source, count, tokens)
-        valid = cd_mask_inline(source, tokens, count) and mask_pure_decorators(source, tokens, count) and cd_index(source, tokens, count)
+        marked: i64 = token_stream_lex_marks(source, count, tokens)
+        valid = marked == count and cd_mask_inline(source, tokens, count) and mask_pure_decorators(source, tokens, count) and cd_index(source, tokens, count)
     else:
         valid = False
     if valid:
-        valid = cd_compile(-1, source, tokens, count)
-    output: i64 = -1
-    if valid:
-        output = file_create(arg_at(2))
+        valid = cd_compile(-1, source, tokens, count, json)
+    elif json:
+        print("{\"status\": \"rejected\", \"diagnostics\": [{\"code\": \"E_COMPOSED_SOURCE\"}]}")
+    if valid and not verify:
+        output: i64 = file_create(arg_at(destination))
         valid = output >= 0
-    if valid:
-        valid = cd_compile(output, source, tokens, count)
-    file_close(output)
+        if valid and native:
+            # Two paths can alias even when neither file existed before creation.
+            binary = file_open(arg_at(3))
+            valid = not file_same(output, binary)
+            file_close(binary)
+        if valid:
+            valid = cd_compile(output, source, tokens, count, False)
+        file_close(output)
     free_slice(tokens)
     free_slice(source)
-    if valid and arg_count() == 4:
+    if valid and native:
         valid = host_compile_c(arg_at(2), arg_at(3), arg_at(0))
     if valid:
+        if json:
+            print("{\"status\": \"proven\", \"diagnostics\": []}")
         return 0
     return 1
 def main() -> i64:

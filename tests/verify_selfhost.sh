@@ -18,6 +18,7 @@ clang -std=c11 -D_DEFAULT_SOURCE -Wno-parentheses-equality -O2 -Iruntime "$work/
 "$work/stage3" bootstrap/selfhost.z "$work/stage4.c"
 cmp "$work/stage3.c" "$work/stage4.c"
 ln -s "$root/runtime" "$work/runtime"
+sh tests/test_bootstrap_cli.sh "$work/stage3"
 "$work/stage3" tests/bootstrap_executable.z "$work/bootstrap.c" "$work/bootstrap"
 bootstrap_status=0
 "$work/bootstrap" || bootstrap_status=$?

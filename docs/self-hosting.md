@@ -10,7 +10,8 @@ With `zbootstrap` installed under `~/.local/share/z`, run `make rebuild`.
 For another location, specify the executable explicitly.
 
 ```sh
-make rebuild Z_STAGE0=/path/to/zbootstrap
+make Z_STAGE0=/path/to/zbootstrap
+make export-selfhost Z_STAGE0=./zbootstrap
 make rebuild-check Z_STAGE0=./zbootstrap
 ```
 
@@ -24,6 +25,26 @@ and `./zexport`. A missing or incompatible previous compiler fails the build.
 directory without `src/`, `zc`, `zexport`, or `bootstrap/selfhost.z`. It checks
 the rebuild, module loading, exporter behavior and rejection fixtures, then
 compares the regenerated source with the tracked copy outside that directory.
+
+## Install the Z-built tools
+
+With a previous `zbootstrap` installed, run the following from the checkout.
+
+```sh
+sh tools/install.sh --from-z
+```
+
+This replaces the selected installation with `zbootstrap`, `zexport` and
+the native runtime. The `z` launcher runs `zbootstrap` directly. The installer
+clones the repository and uses Git, Make, Clang and the previous Z executable.
+It skips binary downloads and fails if the rebuild fails. Set `Z_STAGE0`
+to select another executable. To install the current commit alongside the
+default compiler, use separate directories.
+
+```sh
+Z_REPOSITORY="$PWD" Z_INSTALL_PREFIX="$HOME/.local/share/z-dev" \
+    Z_BIN_DIR="$HOME/.local/z-dev/bin" sh tools/install.sh --from-z
+```
 
 ## Build with the C seed and check parity
 
@@ -40,12 +61,25 @@ resulting compiler to compile the same source. It compares the generated C
 across stages 2, 3 and 4, compares program output against the seed compiler,
 and checks that invalid test programs are rejected.
 
-The self-hosted compiler accepts a source path and an output C path. If a third
-path is supplied, it also builds that output as a native executable through the
-host compiler service. This mode needs `clang` on `PATH` and the `runtime/`
-directory beside the `zbootstrap` executable.
-The seed's JSON interface remains available through `zc`. The self-hosted
-frontend has implementation limits and does not expose every seed CLI option.
+## Use the Z compiler directly
+
+```sh
+./zbootstrap tests/modules/root.z --verify-only --json
+./zbootstrap tests/modules/root.z --emit-c /tmp/example.c
+./zbootstrap tests/modules/root.z /tmp/example.c /tmp/example
+```
+
+Verification and C emission work with just the executable. Verification
+returns 0 for proven input and 1 for rejection. Either order of
+`--verify-only` and `--json` works. Diagnostics distinguish source, declaration
+and function failures. Function locations point to the definition in the
+flattened source. Full proof certificates and detailed reasons still require
+`zc`.
+
+The positional form accepts a C output and an optional executable output.
+The latter needs `clang` on `PATH` and the `runtime/` directory beside
+`zbootstrap`. Both outputs are checked against the input and its imports.
+Use `./` for a relative output name that begins with a dash.
 
 ## Maintain the compiler
 
@@ -95,5 +129,5 @@ accepts the token-stream lexer, mark adapter, and interval-bounded dynamic
 allocation lengths. Both Z bootstrap drivers now use `bootstrap/token_stream.z`
 with record storage sized from the input. The fixture matches the C lexer kinds
 and locations. `zc` proves the fixture with 871 obligations, and
-`make selfhost-check` checks through stage 4. The installed `z` command still
+`make selfhost-check` checks through stage 4. The default `z` installation still
 uses the C seed for the full language and proof certificates.

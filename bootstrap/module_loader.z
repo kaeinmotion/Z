@@ -55,7 +55,14 @@ def write_module(output: i64, source: slice[i64], tokens: slice[i64], count: i64
                 return False
     return file_write_str(output, "\n")
 
-def flatten_modules_protected(root: str, output: i64, protected_handle: i64) -> bool:
+def module_is_output(handle: i64, emitted: i64, binary: i64) -> bool:
+    if emitted >= 0 and file_same(handle, emitted):
+        return True
+    if binary >= 0 and file_same(handle, binary):
+        return True
+    return False
+
+def flatten_modules_outputs(root: str, output: i64, emitted: i64, binary: i64) -> bool:
     source: mut slice[i64] = alloc_i64(1000000)
     tokens: mut slice[i64] = alloc_i64(1000000)
     span: mut slice[i64] = alloc_i64(3)
@@ -66,7 +73,7 @@ def flatten_modules_protected(root: str, output: i64, protected_handle: i64) -> 
     cursors: mut slice[i64] = alloc_i64(192)
     root_handle: i64 = file_open(root)
     valid: bool = root_handle >= 0
-    if valid and protected_handle >= 0 and file_same(root_handle, protected_handle):
+    if valid and module_is_output(root_handle, emitted, binary):
         file_close(root_handle)
         valid = False
     used: i64 = 0
@@ -116,7 +123,7 @@ def flatten_modules_protected(root: str, output: i64, protected_handle: i64) -> 
             if slot >= 0 and slot < len(cursors):
                 cursors[slot] = next
             child: i64 = module_open_child(handle, source, span[0], span[1], path)
-            if child >= 0 and protected_handle >= 0 and file_same(child, protected_handle):
+            if child >= 0 and module_is_output(child, emitted, binary):
                 file_close(child)
                 valid = False
             elif child < 0:
@@ -160,6 +167,9 @@ def flatten_modules_protected(root: str, output: i64, protected_handle: i64) -> 
     free_slice(tokens)
     free_slice(source)
     return valid
+
+def flatten_modules_protected(root: str, output: i64, protected_handle: i64) -> bool:
+    return flatten_modules_outputs(root, output, protected_handle, -1)
 
 def flatten_modules(root: str, output: i64) -> bool:
     return flatten_modules_protected(root, output, -1)
