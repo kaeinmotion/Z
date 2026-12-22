@@ -1,0 +1,17 @@
+# Limit allocations to the signed addressable range used by Z slices.
+@pure
+def runtime_allocation_bytes_8(count: i64) -> i64:
+    if count < 0 or count > 1152921504606846975:
+        return -1
+    return count * 8
+
+def main() -> i64:
+    if runtime_allocation_bytes_8(-1) != -1:
+        return 1
+    if runtime_allocation_bytes_8(0) != 0 or runtime_allocation_bytes_8(1) != 8:
+        return 1
+    if runtime_allocation_bytes_8(1152921504606846975) != 9223372036854775800:
+        return 1
+    if runtime_allocation_bytes_8(1152921504606846976) != -1:
+        return 1
+    return 0

@@ -30,7 +30,7 @@ jobs:
           arch=$(uname -m)
           mkdir -p "$RUNNER_TEMP/z-package/runtime"
           install -m 755 zc zbootstrap "$RUNNER_TEMP/z-package/"
-          cp runtime/z_host.c runtime/z_host.h runtime/z_rt.h runtime/path.z "$RUNNER_TEMP/z-package/runtime/"
+          cp runtime/z_host.c runtime/z_host.h runtime/z_rt.h runtime/path.z runtime/allocation.z runtime/allocation.inc "$RUNNER_TEMP/z-package/runtime/"
           tar -czf "$RUNNER_TEMP/z-$platform-$arch.tar.gz" -C "$RUNNER_TEMP/z-package" zc zbootstrap runtime
       - uses: actions/upload-artifact@v4
         with:

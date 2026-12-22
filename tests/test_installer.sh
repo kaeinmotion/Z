@@ -16,6 +16,7 @@ if [ "${Z_TEST_OMIT_RUNTIME:-}" = 1 ]; then
 fi
 printf 'runtime fixture\n' > "$destination/runtime/z_rt.h"
 touch "$destination/runtime/z_host.c" "$destination/runtime/z_host.h"
+touch "$destination/runtime/allocation.inc"
 cat > "$destination/zc" <<'INNER'
 #!/bin/sh
 printf 'cwd=%s\n' "$PWD"
@@ -51,6 +52,7 @@ arch=$(uname -m)
 mkdir -p "$tmp/prebuilt-package/runtime" "$tmp/prebuilt-assets" "$tmp/prebuilt-bin"
 printf 'prebuilt runtime\n' > "$tmp/prebuilt-package/runtime/z_rt.h"
 touch "$tmp/prebuilt-package/runtime/z_host.c" "$tmp/prebuilt-package/runtime/z_host.h"
+touch "$tmp/prebuilt-package/runtime/allocation.inc"
 cat > "$tmp/prebuilt-package/zc" <<'EOF'
 #!/bin/sh
 printf 'prebuilt cwd=%s\n' "$PWD"

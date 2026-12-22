@@ -164,6 +164,8 @@ static inline void z_file_close(int64_t handle) {
 #define Z_ASSUME_ALIGNED(ptr, align) (ptr)
 #endif
 
+#include "allocation.inc"
+
 /* Overflow-safe, OOM-safe, 64-byte cache-line aligned zeroed allocation */
 Z_INLINE void *z_alloc_aligned_zero(int64_t count, size_t elem_size) {
     if (Z_UNLIKELY(count < 0)) {
@@ -178,7 +180,17 @@ Z_INLINE void *z_alloc_aligned_zero(int64_t count, size_t elem_size) {
         fprintf(stderr, "[z runtime panic] allocation size overflow\n");
         abort();
     }
-    size_t total = ucount * elem_size;
+    size_t total;
+    if (elem_size == 8) {
+        int64_t bytes = z_rt_allocation_bytes_8(count);
+        if (Z_UNLIKELY(bytes < 0 || (uint64_t)bytes > SIZE_MAX)) {
+            fprintf(stderr, "[z runtime panic] allocation size overflow\n");
+            abort();
+        }
+        total = (size_t)bytes;
+    } else {
+        total = ucount * elem_size;
+    }
     void *ptr = NULL;
     if (Z_UNLIKELY(posix_memalign(&ptr, 64, total) != 0 || !ptr)) {
         fprintf(stderr, "[z runtime panic] out of memory (%zu bytes)\n", total);

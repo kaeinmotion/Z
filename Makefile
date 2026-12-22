@@ -14,10 +14,10 @@ zbootstrap zexport: rebuild
 else
 all: $(TARGET)
 
-zbootstrap: $(TARGET) runtime/z_rt.h $(Z_MODULES)
+zbootstrap: $(TARGET) runtime/z_rt.h runtime/allocation.inc $(Z_MODULES)
 	./$(TARGET) bootstrap/selfhost.z -o $@ --json
 
-zexport: $(TARGET) runtime/z_rt.h $(Z_MODULES) tools/export_selfhost.z
+zexport: $(TARGET) runtime/z_rt.h runtime/allocation.inc $(Z_MODULES) tools/export_selfhost.z
 	./$(TARGET) tools/export_selfhost.z -o $@ --json
 endif
 
@@ -30,11 +30,20 @@ rebuild:
 rebuild-check:
 	LC_ALL=C sh tests/verify_rebuild.sh
 
-zcomposed: $(TARGET) runtime/z_rt.h $(Z_MODULES)
+zcomposed: $(TARGET) runtime/z_rt.h runtime/allocation.inc $(Z_MODULES)
 	./$(TARGET) bootstrap/composed_main.z -o $@ --json
 
 export-selfhost: zexport $(Z_MODULES)
 	./zexport bootstrap/composed_main.z bootstrap/selfhost.z
+
+export-runtime: $(TARGET)
+	sh tools/export_runtime.sh
+
+runtime-check: $(TARGET)
+	sh tools/export_runtime.sh --check
+	mkdir -p tests/bin
+	./$(TARGET) runtime/allocation.z -o tests/bin/runtime-allocation --json
+	./tests/bin/runtime-allocation
 
 composed-check: zcomposed
 	LC_ALL=C bash tests/verify_composed.sh
@@ -52,6 +61,7 @@ $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 test: $(TARGET) zexport
+	$(MAKE) runtime-check
 	./tests/run_tests.sh
 	python3 tests/verify_hardening.py
 	sh tests/test_installer.sh
@@ -79,4 +89,4 @@ clean:
 	rm -f $(OBJS) $(TARGET) zbootstrap zcomposed zexport
 	rm -rf benchmarks/bin tests/bin
 
-.PHONY: all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench clean export-selfhost
+.PHONY: export-runtime runtime-check all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench clean export-selfhost
