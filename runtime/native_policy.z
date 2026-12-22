@@ -3,3 +3,13 @@
 @pure
 def z_native_allocation_valid(count: i64) -> bool:
     return count >= 0 and count <= 2305843009213693950
+
+# A platform path has at most 4095 non-NUL bytes.
+@pure
+def z_native_path_valid(bytes: slice[i64], length: i64) -> bool:
+    if length < 1 or length >= 4096 or length > len(bytes):
+        return False
+    for i in range(0, length):
+        if bytes[i] <= 0 or bytes[i] > 255:
+            return False
+    return True

@@ -424,8 +424,8 @@ def native_x64_stack_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -
         return native_x64_store(output, native_x64_word(ir, pc * 2 + 5))
     return file_write_str(output, " pushq %rax\n")
 
-def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy: i64) -> bool:
-    if count < 1 or count > 262144 or count > len(ir) // 2 or locals < 0 or locals > 128 or output < 0 or policy < 0 or policy >= count:
+def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy: i64, path_policy: i64) -> bool:
+    if count < 1 or count > 262144 or count > len(ir) // 2 or locals < 0 or locals > 128 or output < 0 or policy < 0 or policy >= count or path_policy < 0 or path_policy >= count:
         return False
     # Validate before writing assembly.
     for i in range(0, count):
@@ -469,7 +469,10 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy
     skip: i64 = 0
     for i in range(0, count):
         if valid and i >= skip and i >= 0 and i < 262144:
-            valid = native_x64_label(output, i) and file_write_str(output, ":\n")
+            if i == path_policy:
+                valid = file_write_str(output, ".Lz_native_path_valid:\n")
+            if valid:
+                valid = native_x64_label(output, i) and file_write_str(output, ":\n")
         if valid and i >= skip and i >= 0 and i < 262144:
             op: i64 = native_x64_word(ir, i * 2)
             operand: i64 = native_x64_word(ir, i * 2 + 1)

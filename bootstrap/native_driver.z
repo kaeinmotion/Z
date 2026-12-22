@@ -44,10 +44,10 @@ def native_read_source(handle: i64, source: mut slice[i64]) -> i64:
 
 # Keep this literal identical to runtime/native_policy.z for installed compilers.
 def native_append_policy(output: i64) -> bool:
-    return file_write_str(output, "\n# A slice has an eight-byte header and eight-byte elements. The total\n# allocation must fit in an unsigned 64-bit size.\n@pure\ndef z_native_allocation_valid(count: i64) -> bool:\n    return count >= 0 and count <= 2305843009213693950\n")
+    return file_write_str(output, "\n# A slice has an eight-byte header and eight-byte elements. The total\n# allocation must fit in an unsigned 64-bit size.\n@pure\ndef z_native_allocation_valid(count: i64) -> bool:\n    return count >= 0 and count <= 2305843009213693950\n\n# A platform path has at most 4095 non-NUL bytes.\n@pure\ndef z_native_path_valid(bytes: slice[i64], length: i64) -> bool:\n    if length < 1 or length >= 4096 or length > len(bytes):\n        return False\n    for i in range(0, length):\n        if bytes[i] <= 0 or bytes[i] > 255:\n            return False\n    return True\n")
 
 def native_prepare(input: str, assembly_output: str, protected_output: str, ir: mut slice[i64], info: mut slice[i64]) -> bool:
-    if len(ir) < 524288 or len(info) < 5:
+    if len(ir) < 524288 or len(info) < 6:
         return False
     slice_ir_set(info, 2, 1)
     slice_ir_set(info, 3, 0)

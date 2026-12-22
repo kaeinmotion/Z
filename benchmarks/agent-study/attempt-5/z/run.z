@@ -1,0 +1,21 @@
+def main() -> i64:
+    previous: i64 = 7
+    run: i64 = 1
+    best: i64 = 1
+    start: i64 = 0
+    best_start: i64 = 0
+    for i in range(1, 1000):
+        value: i64 = (i * i + 3 * i + 7) % 97
+        if value > previous:
+            if run >= 0 and run < 1000:
+                run = run + 1
+        else:
+            run = 1
+            start = i
+        if run > best:
+            best = run
+            best_start = start
+        previous = value
+    print(best)
+    print(best_start)
+    return 0

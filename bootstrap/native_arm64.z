@@ -554,8 +554,8 @@ def arm64_stack_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> boo
         return file_write_str(output, "    stur x9, [x29, #-") and arm64_decimal(output, (slot + 1) * 8) and file_write_str(output, "]\n")
     return arm64_local(output, slot) and file_write_str(output, "    str x9, [x11]\n")
 
-def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy: i64) -> bool:
-    if count < 1 or count > 262144 or output < 0 or policy < 0 or policy >= count or not arm64_valid_ir(ir, count, locals):
+def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy: i64, path_policy: i64) -> bool:
+    if count < 1 or count > 262144 or output < 0 or policy < 0 or policy >= count or path_policy < 0 or path_policy >= count or not arm64_valid_ir(ir, count, locals):
         return False
     if not file_write_str(output, ".section __TEXT,__text,regular,pure_instructions\n.globl _main\n.p2align 2\n_main:\n    adrp x9, Lz_argc@PAGE\n    str x0, [x9, Lz_argc@PAGEOFF]\n    adrp x9, Lz_argv@PAGE\n    str x1, [x9, Lz_argv@PAGEOFF]\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    sub sp, sp, #1024\n"):
         return False
@@ -579,7 +579,10 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, poli
         if valid and i >= skip and i < 262144:
             op: i64 = arm64_get(ir, i * 2)
             arg: i64 = arm64_get(ir, i * 2 + 1)
-            valid = arm64_label(output, i) and file_write_str(output, ":\n")
+            if i == path_policy:
+                valid = file_write_str(output, "Lz_native_path_valid:\n")
+            if valid:
+                valid = arm64_label(output, i) and file_write_str(output, ":\n")
             if valid:
                 if arm64_update_match(ir, targets, count, i):
                     valid = arm64_update_emit(output, ir, i)

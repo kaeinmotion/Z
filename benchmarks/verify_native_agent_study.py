@@ -25,7 +25,7 @@ def oracle():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--trial", type=int, choices=(2, 3, 4), default=2)
+    parser.add_argument("--trial", type=int, choices=(2, 3, 4, 5), default=2)
     args = parser.parse_args()
     study = ROOT / f"benchmarks/agent-study/attempt-{args.trial}"
     rust = shutil.which("rustc") or str(Path.home() / ".cargo/bin/rustc")

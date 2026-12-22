@@ -19,11 +19,11 @@ requires Xcode Command Line Tools and the SDK. Linux requires GNU binutils and
 glibc. The macOS system assembler uses the platform toolchain. No C frontend
 compiles the compiler or user programs in the native path.
 
-The allocator's size validation is implemented in
+The allocator's size validation and byte-path validation are implemented in
 [`runtime/native_policy.z`](../runtime/native_policy.z). The compiler embeds
-and compiles that Z function into each native executable. The platform
-allocator still supplies the memory. The default tests check the embedded
-source against the policy file and exercise its boundary values.
+and compiles those Z functions into each native executable. Platform interfaces
+still supply memory and file access. The default tests check the embedded source
+against the policy file and exercise its boundary values.
 
 The initial shell bootstrap expands the assembly seed and links the exporter
 and z build coordinator. `tools/native_build.z` then runs the compiler,

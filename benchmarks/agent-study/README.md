@@ -96,3 +96,23 @@ boundaries. Concurrent execution and a single trial limit comparisons.
 
 Authoring costs were unavailable. Recheck correctness with
 `python3 benchmarks/verify_native_agent_study.py --trial 4`.
+
+## Attempt 5
+
+Three independent agents repeated the increasing-run task from
+`attempt-3/task.md`. All submissions compiled and matched the oracle.
+The agents ran concurrently while native compiler development was in progress.
+Elapsed times include task reading, authoring, compilation and verification.
+
+| Language | Correct | Elapsed seconds |
+| --- | ---: | ---: |
+| z native | 1/1 | 45.10 |
+| C | 1/1 | 26.34 |
+| Rust | 1/1 | 31.16 |
+
+Costs were unavailable. These single attempts do not establish a general
+productivity ranking. The timing records are in `attempt-5/`.
+
+```sh
+python3 benchmarks/verify_native_agent_study.py --trial 5
+```

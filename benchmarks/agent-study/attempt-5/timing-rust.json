@@ -1,0 +1,6 @@
+{
+  "language": "Rust",
+  "elapsed_seconds": 31.157699,
+  "scope": "Task reading, authoring, rustc compilation, execution and independent oracle verification",
+  "cost": null
+}

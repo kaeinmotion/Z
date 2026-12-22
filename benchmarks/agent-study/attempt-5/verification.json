@@ -1,0 +1,17 @@
+{
+  "z": {
+    "compiler_accepted": true,
+    "correct": true,
+    "build_seconds": 1.8149480840656906
+  },
+  "C": {
+    "compiler_accepted": true,
+    "correct": true,
+    "build_seconds": 1.1182194161228836
+  },
+  "Rust": {
+    "compiler_accepted": true,
+    "correct": true,
+    "build_seconds": 4.558174250181764
+  }
+}
