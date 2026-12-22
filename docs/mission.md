@@ -1,7 +1,23 @@
 # z Project Mission
 
-Build z into a practical, hardened programming language that AI agents can use
-reliably and people can install with one command.
+Build z around practical, sound verification contracts and reliable AI-agent
+development. Aim to outperform optimized Rust on repeatable workloads while
+keeping installation and self-hosting reliable.
+
+## Priorities
+
+1. **Verification contracts.** Make `requires`, `ensures`, `invariant`,
+   `decreases` and `assert` useful for everyday programs. Test accepted and
+   rejected programs against independent oracles. Improve counterexamples and
+   hints while documenting conservative proof limits.
+2. **AI-agent performance.** Reduce failed proof attempts and repair time.
+   Evaluate equivalent fixed tasks with the same model, prompts, budgets and
+   verification criteria. Record completion, proof acceptance, correctness,
+   elapsed time and cost across multiple trials.
+3. **Native runtime performance.** Target repeatable wins over optimized Rust
+   on fixed, correctness-checked workloads. Record C and Rust baselines,
+   compiler versions, flags and individual samples. Publish losses as well
+   as wins.
 
 ## Goals
 
@@ -25,13 +41,13 @@ reliably and people can install with one command.
 
 ## Current work
 
-1. Maintain the native bootstrap and check both target seeds after compiler
+1. Prioritize proof soundness and actionable diagnostics with positive,
+   negative and differential tests.
+2. Use agent trial failures to improve contracts, library helpers and guidance.
+3. Measure optimizer changes against the fixed C and Rust workloads.
+4. Maintain the native bootstrap and check both target seeds after compiler
    changes. See [self-hosting](self-hosting.md).
-2. Expand language coverage and improve diagnostic witnesses with positive
-   and negative tests.
-3. Improve generated code and agent workflows using the published C and Rust
-   comparisons. Preserve task definitions, correctness checks and timing data.
-4. Maintain one-command installation and test source fallback on both targets.
+5. Maintain one-command installation and test source fallback on both targets.
 
 ## Completion checks
 
@@ -40,8 +56,10 @@ sources without a C compiler implementation, successive compiler stages agree,
 and the test suite passes. The installation goal is complete when the documented
 single command works on each supported platform in a clean environment.
 
-The performance goals are complete only when published, repeatable benchmarks
-show the results. No performance or correctness advantage is assumed in advance.
+The verification goal requires passing native and independent reference
+checks, including rejection tests. The performance targets require published,
+repeatable comparisons showing whether z meets or exceeds the baselines.
+No performance or correctness advantage is assumed in advance.
 
 Run the relevant checks for each change. A fixed point establishes agreement
 for the compiler source and does not establish correctness for every program.
