@@ -19,6 +19,7 @@ exit 0
 INNER
 chmod 755 "$destination/zc"
 cp "$destination/zc" "$destination/zbootstrap"
+cp "$destination/zc" "$destination/zexport"
 EOF
 for command in make clang; do
     cat > "$tmp/bin/$command" <<'EOF'

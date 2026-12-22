@@ -1,11 +1,12 @@
 #!/bin/sh
 set -eu
 
-compiler=zc
+compiler=zbootstrap
+from_z=0
 case "$#:${1:-}" in
     0:) ;;
     1:--from-z)
-        compiler=zbootstrap
+        from_z=1
         stage0=${Z_STAGE0:-"$HOME/.local/share/z/zbootstrap"}
         case "$stage0" in
             /*) ;;
@@ -39,10 +40,8 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 complete_package() {
-    if [ "$compiler" = zbootstrap ]; then
+    if [ "$from_z" -eq 1 ]; then
         [ -x "$staged/zexport" ] || return 1
-    else
-        [ -x "$staged/zc" ] || return 1
     fi
     [ -x "$staged/zbootstrap" ] &&
         [ -f "$staged/runtime/z_rt.h" ] && [ -f "$staged/runtime/z_host.h" ] &&
@@ -56,7 +55,7 @@ case $(uname -s) in
     Linux) platform=linux ;;
 esac
 arch=$(uname -m)
-if [ "$compiler" = zc ] && [ -n "$platform" ] && command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
+if [ "$from_z" -eq 0 ] && [ -n "$platform" ] && command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1; then
     archive="$work/z-$platform-$arch.tar.gz"
     if curl -fsSL "$release_base/z-$platform-$arch.tar.gz" -o "$archive" >/dev/null 2>&1 &&
         LC_ALL=C tar -xzf "$archive" -C "$staged" &&
@@ -76,14 +75,19 @@ if [ "$prebuilt" -eq 0 ]; then
     done
 
     git clone --depth 1 "$repo" "$work/source"
-    if [ "$compiler" = zbootstrap ]; then
+    if [ "$from_z" -eq 1 ]; then
         make -C "$work/source" rebuild Z_STAGE0="$stage0"
-        install -m 755 "$work/source/zexport" "$staged/zexport"
+    elif [ -x "${Z_STAGE0:-$prefix/zbootstrap}" ]; then
+        make -C "$work/source" rebuild Z_STAGE0="${Z_STAGE0:-$prefix/zbootstrap}"
+    elif [ -n "${Z_STAGE0:-}" ]; then
+        echo "z installer: Z_STAGE0 is not an executable compiler" >&2
+        exit 1
     else
-        make -C "$work/source" zbootstrap Z_STAGE0=
-        install -m 755 "$work/source/zc" "$staged/zc"
+        # Recovery for platforms without a published package or previous Z.
+        make -C "$work/source" zbootstrap zexport Z_STAGE0=
     fi
     install -m 755 "$work/source/zbootstrap" "$staged/zbootstrap"
+    install -m 755 "$work/source/zexport" "$staged/zexport"
     cp -R "$work/source/runtime" "$staged/runtime"
 fi
 
@@ -110,17 +114,41 @@ mkdir -p "$bin_dir"
 
 cat > "$bin_dir/z" <<EOF
 #!/bin/sh
-exec "$prefix/$compiler" "\$@"
+compiler="$prefix/$compiler"
+EOF
+cat >> "$bin_dir/z" <<'EOF'
+set -eu
+if [ "$#" -ge 3 ] && [ "$2" = -o ]; then
+    case "$#:${4:-}" in
+        3:) json=0 ;;
+        4:--json) json=1 ;;
+        *) echo "usage: z input.z -o output [--json]" >&2; exit 2 ;;
+    esac
+    work=$(mktemp -d "${TMPDIR:-/tmp}/z-compile.XXXXXX")
+    trap 'rm -rf "$work"' EXIT
+    trap 'exit 1' HUP INT TERM
+    if [ "$json" -eq 1 ]; then
+        if ! "$compiler" "$1" --verify-only --json > "$work/proof.json"; then
+            cat "$work/proof.json"
+            exit 1
+        fi
+    fi
+    "$compiler" "$1" "$work/program.c" "$3"
+    if [ "$json" -eq 1 ]; then
+        cat "$work/proof.json"
+    fi
+    exit
+fi
+if [ "$#" -eq 4 ] && [ "$2" = --emit-c ] && [ "$4" = --json ]; then
+    "$compiler" "$1" --verify-only --json
+    exec "$compiler" "$1" --emit-c "$3"
+fi
+exec "$compiler" "$@"
 EOF
 chmod 755 "$bin_dir/z"
 
 printf 'Installed z at %s\n' "$prefix"
-if [ "$compiler" = zbootstrap ]; then
-    printf 'Verify with %s/z <file.z> --verify-only --json\n' "$bin_dir"
-    printf 'Build with %s/z <file.z> <output.c> <program>\n' "$bin_dir"
-else
-    printf 'Run programs with %s/z <file.z> -o <program> --json\n' "$bin_dir"
-fi
+printf 'Run programs with %s/z <file.z> -o <program> --json\n' "$bin_dir"
 case ":${PATH}:" in
     *":${bin_dir}:"*) ;;
     *)

@@ -36,7 +36,8 @@ sh tools/install.sh --from-z
 ```
 
 This replaces the selected installation with `zbootstrap`, `zexport` and
-the native runtime. The `z` launcher runs `zbootstrap` directly. The installer
+the native runtime. The `z` launcher runs the Z compiler and translates the
+usual `-o` form into its positional native-build interface. The installer
 clones the repository and uses Git, Make, Clang and the previous Z executable.
 It skips binary downloads and fails if the rebuild fails. Set `Z_STAGE0`
 to select another executable. To install the current commit alongside the
@@ -140,5 +141,6 @@ accepts the token-stream lexer, mark adapter, and interval-bounded dynamic
 allocation lengths. Both Z bootstrap drivers now use `bootstrap/token_stream.z`
 with record storage sized from the input. The fixture matches the C lexer kinds
 and locations. `zc` proves the fixture with 871 obligations, and
-`make selfhost-check` checks through stage 4. The default `z` installation still
-uses the C seed for the full language and proof certificates.
+`make selfhost-check` checks through stage 4. The default `z` installation
+uses the Z compiler. Full proof certificates and language parity still require
+the C seed for comparison.

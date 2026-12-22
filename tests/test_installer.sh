@@ -24,6 +24,7 @@ printf 'arg=%s\n' "$1"
 INNER
 chmod 755 "$destination/zc"
 cp "$destination/zc" "$destination/zbootstrap"
+cp "$destination/zc" "$destination/zexport"
 EOF
 
 for command in make clang; do
@@ -93,7 +94,7 @@ done
 PATH="$tmp/bin:$PATH" Z_INSTALL_PREFIX="$tmp/install" Z_BIN_DIR="$tmp/user-bin" \
     sh "$repo/tools/install.sh" >/dev/null
 
-result=$(cd / && "$tmp/user-bin/z" sample.z -o sample --json)
+result=$(cd / && "$tmp/user-bin/z" sample.z)
 expected=$(printf 'cwd=/\narg=sample.z')
 if [ "$result" != "$expected" ]; then
     printf 'unexpected launcher output\nexpected:\n%s\nactual:\n%s\n' "$expected" "$result" >&2
@@ -101,6 +102,7 @@ if [ "$result" != "$expected" ]; then
 fi
 test -f "$tmp/install/runtime/z_rt.h"
 test -x "$tmp/install/zbootstrap"
+test ! -e "$tmp/install/zc"
 
 mkdir -p "$tmp/preserved-install/runtime"
 printf 'previous compiler\n' > "$tmp/preserved-install/zc"
@@ -142,6 +144,19 @@ grep -q '"status": "proven"' "$tmp/install.json"
 probe_status=0
 (cd "$tmp" && ./install-probe) || probe_status=$?
 test "$probe_status" -eq 42
+(
+    cd "$tmp"
+    "$tmp/real-bin/z" install-probe.z --emit-c emitted.c --json > emit.json
+    grep -q '"status": "proven"' emit.json
+    test -s emitted.c
+    printf 'def main() -> i64:\n    return 1 // 0\n' > invalid.z
+    if "$tmp/real-bin/z" invalid.z -o invalid --json > invalid.json; then
+        echo "installer launcher accepted invalid input" >&2
+        exit 1
+    fi
+    grep -q '"status": "rejected"' invalid.json
+    test ! -e invalid
+)
 (cd "$tmp" && "$tmp/real-install/zbootstrap" install-probe.z bootstrap.c bootstrap)
 probe_status=0
 "$tmp/bootstrap" || probe_status=$?
