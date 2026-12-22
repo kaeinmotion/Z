@@ -88,6 +88,10 @@ verify-smt: $(TARGET)
 
 bench: $(TARGET) zbootstrap
 	./benchmarks/run_bench.sh
+	python3 benchmarks/apps/verify_cases.py --include-seed
+	python3 benchmarks/apps/compare.py --runs 7 --include-seed
+
+bench-z: zbootstrap
 	python3 benchmarks/apps/verify_cases.py
 	python3 benchmarks/apps/compare.py --runs 7
 
@@ -95,4 +99,4 @@ clean:
 	rm -f $(OBJS) $(TARGET) zbootstrap zcomposed zexport
 	rm -rf benchmarks/bin tests/bin
 
-.PHONY: export-runtime runtime-check z-test all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench clean export-selfhost
+.PHONY: export-runtime runtime-check z-test all bootstrap-compiler rebuild rebuild-check composed-check selfhost-check core-selfhost-check test verify-san hardening-check verify-smt bench bench-z clean export-selfhost

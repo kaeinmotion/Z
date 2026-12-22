@@ -13,14 +13,17 @@ The programs use fixed workloads and checked arithmetic guards where needed.
 ## Reproduce
 
 ```bash
-make bootstrap-compiler
+make Z_STAGE0=/path/to/previous/zbootstrap
 python3 benchmarks/apps/verify_cases.py
 python3 benchmarks/apps/compare.py --runs 7 --output /tmp/z-app-results.json
 ```
 
+The default comparison uses the Z compiler, C and Rust. To include the C seed,
+build it with `make zc` and pass `--include-seed` to both Python commands.
+
 The comparison checks every output against an independent Python reference.
 The additional case suite checks two sizes per application, including
-single-pixel and one-cell inputs. All four compiler paths must agree.
+single-pixel and one-cell inputs. All selected compiler paths must agree.
 
 The benchmark builds with Clang or Rust optimization level 3, native CPU
 targeting and thin LTO. z build time includes proof, C emission and native

@@ -9,6 +9,8 @@ class RunMetadataTests(unittest.TestCase):
         metadata = compare.run_metadata(7, "rustc")
 
         self.assertEqual(metadata["runs"], 7)
+        self.assertEqual(metadata["implementations"], ["z-selfhost", "C", "Rust"])
+        self.assertIn("z", compare.run_metadata(7, "rustc", include_seed=True)["implementations"])
         self.assertEqual(set(metadata["platform"]), {"system", "release", "machine", "python"})
         self.assertEqual(set(metadata["tools"]), {"clang", "rustc", "z_revision"})
         self.assertIn("version", metadata["tools"]["clang"])

@@ -80,7 +80,7 @@ def repository_revision():
         return {"revision": None, "dirty": None}
 
 
-def run_metadata(runs, rustc):
+def run_metadata(runs, rustc, include_seed=False):
     clang = shutil.which("clang") or "clang"
     return {
         "platform": {
@@ -107,6 +107,7 @@ def run_metadata(runs, rustc):
             "timing": "one correctness run, then the requested timed runs per implementation; timed order is seeded and shuffled",
         },
         "runs": runs,
+        "implementations": ["z-selfhost", "C", "Rust"] + (["z"] if include_seed else []),
     }
 
 
@@ -114,12 +115,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=7)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--include-seed", action="store_true", help="also benchmark the C seed compiler")
     args = parser.parse_args()
     if args.runs < 1:
         parser.error("--runs must be positive")
     rustc = shutil.which("rustc") or str(Path.home() / ".cargo/bin/rustc")
-    if not (ROOT / "zc").exists() or not (ROOT / "zbootstrap").exists():
-        raise SystemExit("Run make bootstrap-compiler first.")
+    if not (ROOT / "zbootstrap").exists() or (args.include_seed and not (ROOT / "zc").exists()):
+        raise SystemExit("Build zbootstrap first. Use make zc for the optional seed comparison.")
     clang = ["clang", *CLANG_FLAGS]
     results = {}
     rng = random.Random(42)
@@ -129,7 +131,8 @@ def main():
             expected = reference(name)
             binaries = {}
             build_times = {}
-            for language in ("z", "z-selfhost", "C", "Rust"):
+            languages = ["z-selfhost", "C", "Rust"] + (["z"] if args.include_seed else [])
+            for language in languages:
                 binary = work / f"{name}-{language}"
                 start = time.perf_counter()
                 if language in ("z", "z-selfhost"):
@@ -166,7 +169,7 @@ def main():
                 "median_run_seconds": {k: statistics.median(v) for k, v in samples.items()},
                 "samples_seconds": samples,
             }
-    report = {"metadata": run_metadata(args.runs, rustc), "applications": results}
+    report = {"metadata": run_metadata(args.runs, rustc, args.include_seed), "applications": results}
     encoded = json.dumps(report, indent=2)
     if args.output:
         args.output.write_text(encoded + "\n")

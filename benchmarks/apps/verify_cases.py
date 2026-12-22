@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check all implementations on smaller and boundary-sized workloads."""
+import argparse
 import json
 import math
 from pathlib import Path
@@ -60,6 +61,9 @@ def scenario(name, value):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--include-seed", action="store_true")
+    args = parser.parse_args()
     rustc = shutil.which("rustc") or str(Path.home() / ".cargo/bin/rustc")
     cases = {"prime_count": (2, 10000), "histogram": (1, 12345),
              "grid_path": ((1, 1), (37, 3))}
@@ -73,7 +77,8 @@ def main():
                     source = (APPS / f"{name}.{extension}").read_text()
                     source = pattern.sub(lambda m: replacements[m.group()], source)
                     (work / f"input.{extension}").write_text(source)
-                for compiler in ("z", "z-selfhost", "C", "Rust"):
+                compilers = ["z-selfhost", "C", "Rust"] + (["z"] if args.include_seed else [])
+                for compiler in compilers:
                     binary = work / "program"
                     generated = work / "generated.c"
                     if compiler in ("z", "z-selfhost"):
@@ -92,7 +97,7 @@ def main():
                     output, _ = run([binary])
                     if output != expected:
                         raise RuntimeError(f"{name} {value} {compiler} disagreed with oracle")
-                print(f"PASS {name} {value}: all four compilers")
+                print(f"PASS {name} {value}: {len(compilers)} compilers")
 
 
 if __name__ == "__main__":
