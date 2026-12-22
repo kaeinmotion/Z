@@ -24,6 +24,36 @@ def sum_checked_i64(values: slice[i64]) -> i64:
         return total
     return -1
 
+# Sum a window of up to 1000 values in [0, 1000]. Return -1 if the
+# window extends past the slice or contains an out-of-range value.
+@pure
+def sum_window_checked_i64(values: slice[i64], start: i64, width: i64) -> i64:
+    requires len(values) <= 100000
+    requires start >= 0 and start <= len(values)
+    requires width >= 0 and width <= 1000
+    ensures result >= -1 and result <= 1000000
+    n: i64 = len(values)
+    i: i64 = start
+    remaining: i64 = width
+    total: i64 = 0
+    value: i64 = 0
+    valid: bool = True
+    while remaining > 0 and i < n:
+        invariant 0 <= i and i <= n
+        invariant 0 <= remaining and remaining <= width
+        invariant 0 <= total and total <= 1000000
+        decreases remaining
+        value = values[i]
+        if value >= 0 and value <= 1000 and total <= 999000:
+            total = total + value
+        else:
+            valid = False
+        i = i + 1
+        remaining = remaining - 1
+    if valid and remaining == 0:
+        return total
+    return -1
+
 @pure
 def index_of_i64(values: slice[i64], needle: i64) -> i64:
     for i in range(0, len(values)):

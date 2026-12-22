@@ -1,0 +1,64 @@
+{
+  "task": "window-sum",
+  "fingerprints": {
+    "guidance_sha256": "98ce92981736c93a58001cd1ed3497a4b81de4d2a326c909120405b0563d1f4b",
+    "compiler_sha256": "3cdb2ef94468033c72972a939cb0aadab8767651a2a96c2a4c53065391fefeb0",
+    "task_sha256": "1b0b364677983631fcc550523e365d55c1713f445daac83d30a004522d317459"
+  },
+  "model": "gpt-6-luna",
+  "codex_version": "codex-cli 0.179.0",
+  "platform": "macOS-15.1-arm64-arm-64bit-Mach-O",
+  "timing": "CLI process start through exit, including task reading and agent verification",
+  "rates": {
+    "model": "gpt-6-luna",
+    "uncached_input": "0.10",
+    "cached_input": "0.01",
+    "cache_write": "0.125",
+    "output": "0.50",
+    "long_context_threshold": 272000,
+    "long_context_input_multiplier": "2",
+    "long_context_output_multiplier": "1.5"
+  },
+  "results": {
+    "z": {
+      "completed": true,
+      "verified": false,
+      "correct": false,
+      "seconds": 22.20137466583401,
+      "usage": {
+        "input_tokens": 130529,
+        "cached_input_tokens": 119203,
+        "output_tokens": 729
+      },
+      "source": "def main() -> i64:\n    values: mut slice[i64] = alloc_i64(2048)\n    for i in range(0, 2048):\n        values[i] = (i * i + 23 * i + 7) % 101\n\n    best_sum: i64 = 0\n    best_start: i64 = 0\n    window_sum: i64 = 0\n    for i in range(0, 9):\n        window_sum = window_sum + values[i]\n    best_sum = window_sum\n\n    for start in range(1, 2040):\n        window_sum = window_sum - values[start - 1] + values[start + 8]\n        if window_sum > best_sum:\n            best_sum = window_sum\n            best_start = start\n\n    print(best_sum)\n    print(best_start)\n    free_slice(values)\n    return 0\n",
+      "diagnostic": "{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_COMPOSED_FUNCTION\",\"phase\":1,\"line\":1,\"col\":1,\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check types and contracts. Add loop invariants or guard increments with a bound. Use // for integer division.\",\"counterexample\":null}]}\n",
+      "estimated_cost_usd": "0.00268913"
+    },
+    "C": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 18.92851679190062,
+      "usage": {
+        "input_tokens": 66545,
+        "cached_input_tokens": 58147,
+        "output_tokens": 670
+      },
+      "source": "#include <stdio.h>\n\nint main(void) {\n    enum { VALUE_COUNT = 2048, WINDOW_SIZE = 9 };\n    int values[VALUE_COUNT];\n\n    for (int i = 0; i < VALUE_COUNT; i++) {\n        values[i] = (i * i + 23 * i + 7) % 101;\n    }\n\n    int window_sum = 0;\n    for (int i = 0; i < WINDOW_SIZE; i++) {\n        window_sum += values[i];\n    }\n\n    int best_sum = window_sum;\n    int best_start = 0;\n    for (int start = 1; start <= VALUE_COUNT - WINDOW_SIZE; start++) {\n        window_sum += values[start + WINDOW_SIZE - 1] - values[start - 1];\n        if (window_sum > best_sum) {\n            best_sum = window_sum;\n            best_start = start;\n        }\n    }\n\n    printf(\"%d\\n%d\\n\", best_sum, best_start);\n    return 0;\n}\n",
+      "estimated_cost_usd": "0.00175627"
+    },
+    "Rust": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 28.410097333136946,
+      "usage": {
+        "input_tokens": 102556,
+        "cached_input_tokens": 92887,
+        "output_tokens": 1163
+      },
+      "source": "fn main() {\n    let values: Vec<i64> = (0..2048)\n        .map(|i| (i * i + 23 * i + 7) % 101)\n        .collect();\n\n    let mut sum: i64 = values[..9].iter().sum();\n    let (mut best_sum, mut best_start) = (sum, 0usize);\n    for start in 1..=values.len() - 9 {\n        sum += values[start + 8] - values[start - 1];\n        if sum > best_sum {\n            best_sum = sum;\n            best_start = start;\n        }\n    }\n\n    println!(\"{best_sum}\\n{best_start}\");\n}\n",
+      "estimated_cost_usd": "0.00247727"
+    }
+  }
+}

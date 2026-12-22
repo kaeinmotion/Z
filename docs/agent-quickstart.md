@@ -70,6 +70,9 @@ before arithmetic. Slice contents have no automatic range guarantee. Check
 their ranges explicitly when needed. See [the runnable example](agent-invariants.z).
 For up to 100000 values in [0, 1000], import `stdlib/slices.z` and call
 `sum_checked_i64(values)`. It returns -1 if any value is outside that range.
+For a window, use `sum_window_checked_i64(values, start, width)` with
+0 <= start <= len(values) and 0 <= width <= 1000. It also returns -1 if
+the window extends past the end of the slice.
 
 Range loops also support invariants. They are checked before the first
 iteration and after each iteration, including `continue` paths. This example

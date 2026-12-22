@@ -8,8 +8,12 @@ def main() -> i64:
     for i in range(0, 1000):
         values[i] = 1000
     valid: bool = sum_checked_i64(values) == 1000000
+    valid = valid and sum_window_checked_i64(values, 1, 9) == 9000
+    valid = valid and sum_window_checked_i64(values, 999, 2) == -1
+    valid = valid and sum_window_checked_i64(values, 1000, 0) == 0
     values[0] = -1
     valid = valid and sum_checked_i64(values) == -1
+    valid = valid and sum_window_checked_i64(values, 0, 1) == -1
     values[0] = 1001
     valid = valid and sum_checked_i64(values) == -1
     free_slice(values)

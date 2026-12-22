@@ -325,3 +325,26 @@ slice. These trials precede the more specific diagnostic hint for counters.
 python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-range-guide-increasing-run-1.json
 python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-range-guide-window-sum-1.json
 ```
+
+## Verified range invariants
+
+The compiler now checks range invariants at entry and after each iteration.
+One concurrent trial per task used this support and the updated quickstart.
+Z passed increasing-run and failed window-sum. C and Rust passed both.
+
+| Task | Language | Correct | Seconds | Estimated USD |
+| --- | --- | ---: | ---: | ---: |
+| Increasing run | Z | 1/1 | 27.84 | 0.00320 |
+| Increasing run | C | 1/1 | 25.72 | 0.00229 |
+| Increasing run | Rust | 1/1 | 30.80 | 0.00265 |
+| Window sum | Z | 0/1 | 22.20 | 0.00269 |
+| Window sum | C | 1/1 | 18.93 | 0.00176 |
+| Window sum | Rust | 1/1 | 28.41 | 0.00248 |
+
+The window submission lacked bounds on slice contents. The checked window
+helper was added after these trials.
+
+```sh
+python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-range-invariants-increasing-run-1.json
+python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-range-invariants-window-sum-1.json
+```
