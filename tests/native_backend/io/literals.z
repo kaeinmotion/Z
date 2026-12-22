@@ -1,0 +1,11 @@
+def main() -> i64:
+    output: i64 = file_create("literal.bin")
+    if output < 0:
+        return 1
+    written: bool = file_write_str(output, "z native")
+    if not written:
+        file_close(output)
+        return 2
+    file_write_byte(output, 10)
+    file_close(output)
+    return 0

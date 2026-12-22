@@ -1,0 +1,10 @@
+def update(values: mut slice[i64]) -> void:
+    requires len(values) > 0
+    values[0] = 81
+
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1)
+    update(values)
+    print(values[0])
+    free_slice(values)
+    return 0

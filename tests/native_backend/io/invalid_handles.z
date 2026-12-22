@@ -1,0 +1,11 @@
+def main() -> i64:
+    print(arg_count())
+    print(file_read_byte(-1))
+    print(file_read_byte(256))
+    if file_write_byte(-1, 65):
+        return 1
+    if file_write_byte(256, 255):
+        return 2
+    file_close(-1)
+    file_close(256)
+    return 0

@@ -1,0 +1,11 @@
+def main() -> i64:
+    yes: bool = True
+    no: bool = False
+    print(yes)
+    print(no)
+    print(2 < 3)
+    print(2 > 3)
+    result: bool = 1 > 0
+    print(result)
+    print(123)
+    return 0

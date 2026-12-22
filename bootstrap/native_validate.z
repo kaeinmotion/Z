@@ -36,6 +36,69 @@ def native_stack_depth(op: i64, depth: i64) -> i64:
         return depth
     if op == 16:
         return depth
+    # File handles and argument paths occupy one machine word in native IR.
+    if op == 22 or op == 23 or op == 24 or op == 25 or op == 27:
+        if depth < 1:
+            return -1
+        return depth
+    if op == 26:
+        if depth < 2:
+            return -1
+        return depth - 1
+    if op == 28:
+        if depth >= 256:
+            return -1
+        return depth + 1
+    if op == 29 or op == 30 or op == 31:
+        if depth < 1:
+            return -1
+        return depth
+    if op == 32:
+        if depth < 2:
+            return -1
+        return depth - 1
+    if op == 33:
+        if depth < 3:
+            return -1
+        return depth - 2
+    if op == 34:
+        if depth >= 256:
+            return -1
+        return depth + 1
+    if op == 37:
+        if depth < 2:
+            return -1
+        return depth - 1
+    if op == 38:
+        if depth < 1:
+            return -1
+        return depth - 1
+    if op >= 39 and op <= 48:
+        if depth < 2:
+            return -1
+        return depth - 1
+    if op == 49 or op == 50 or op == 57:
+        if depth < 1:
+            return -1
+        if op == 50 or op == 57:
+            return depth - 1
+        return depth
+    if op == 51 or op == 54 or op == 55:
+        if depth < 2:
+            return -1
+        return depth - 1
+    if op == 52:
+        if depth < 1:
+            return -1
+        return depth
+    if op == 53:
+        if depth >= 256:
+            return -1
+        return depth + 1
+    if op == 56:
+        if depth < 3:
+            return -1
+        return depth - 2
     return -1
 
 def native_enqueue(depths: mut slice[i64], queue: mut slice[i64], count: i64, tail: i64, target: i64, depth: i64) -> i64:
@@ -58,8 +121,34 @@ def native_same_region(regions: slice[i64], count: i64, from: i64, target: i64) 
         return False
     return native_vget(regions, from) == native_vget(regions, target)
 
+def native_literal_layout(ir: slice[i64], count: i64) -> bool:
+    if count < 1 or count > 4096 or count > len(ir) // 2:
+        return False
+    literal_end: i64 = -1
+    for i in range(0, count):
+        op: i64 = native_vget(ir, i * 2)
+        operand: i64 = native_vget(ir, i * 2 + 1)
+        if literal_end >= 0:
+            if i == literal_end:
+                if op != 36 or operand != 0:
+                    return False
+                literal_end = -1
+            elif op != 35 or operand < 0 or operand > 255:
+                return False
+        elif op == 34:
+            if operand <= i or operand >= count - 1:
+                return False
+            literal_end = operand
+        elif op == 35 or op == 36:
+            return False
+    if literal_end >= 0:
+        return False
+    return True
+
 def native_validate(ir: slice[i64], count: i64, locals: i64) -> bool:
     if count < 1 or count > 4096 or count > len(ir) // 2 or locals < 0 or locals > 128:
+        return False
+    if not native_literal_layout(ir, count):
         return False
     depths: mut slice[i64] = alloc_i64(count)
     queue: mut slice[i64] = alloc_i64(count)
@@ -102,6 +191,12 @@ def native_validate(ir: slice[i64], count: i64, locals: i64) -> bool:
                                 else:
                                     after = -1
                 valid = after >= 0
+                if op == 34:
+                    if operand < 0 or operand >= 4095:
+                        valid = False
+                    else:
+                        operand += 1
+                        op = 16
                 if valid and op == 18:
                     returns = True
                 if valid and (op == 2 or op == 3):

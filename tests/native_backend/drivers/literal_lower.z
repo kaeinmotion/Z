@@ -1,0 +1,27 @@
+import "../../../bootstrap/native_literal_ir.z"
+
+def main() -> i64:
+    source: mut slice[i64] = alloc_i64(5)
+    source[0] = 34
+    source[1] = 65
+    source[2] = 92
+    source[3] = 110
+    source[4] = 34
+    ir: mut slice[i64] = alloc_i64(32)
+    state: mut slice[i64] = alloc_i64(3)
+    valid: bool = native_literal_ir(source, 5, 0, ir, state)
+    correct: bool = ir[0] == 34 and ir[1] == 3 and ir[2] == 35 and ir[3] == 65
+    correct = correct and ir[4] == 35 and ir[5] == 10 and ir[6] == 36 and ir[7] == 0
+    correct = correct and state[0] == 4
+    state[0] = 0
+    source[3] = 120
+    invalid: bool = native_literal_ir(source, 5, 0, ir, state)
+    state[0] = 0
+    source[3] = 110
+    unterminated: bool = native_literal_ir(source, 4, 0, ir, state)
+    free_slice(state)
+    free_slice(ir)
+    free_slice(source)
+    if not valid or not correct or invalid or unterminated:
+        return 1
+    return 0

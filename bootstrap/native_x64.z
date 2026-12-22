@@ -1,3 +1,6 @@
+import "native_memory_x64.z"
+import "native_float_x64.z"
+import "native_file_extra_x64.z"
 # Linux x86-64 SysV stack IR emitter.
 @pure
 def native_x64_digit(n: i64) -> i64:
@@ -85,6 +88,54 @@ def native_x64_entry(output: i64, locals: i64, argc: i64) -> bool:
                 return False
     return True
 
+def native_x64_file(output: i64, op: i64) -> bool:
+    valid: bool = False
+    if op == 22 or op == 25:
+        valid = file_write_str(output, " popq %rdi\n")
+    elif op == 23 or op == 24:
+        valid = file_write_str(output, " popq %rdi\n")
+    elif op == 26:
+        valid = file_write_str(output, " popq %rsi\n popq %rdi\n")
+    if not valid:
+        return False
+    if not file_write_str(output, " movq %rsp,-8(%rbp)\n andq $-16,%rsp\n call .Lz_file_"):
+        return False
+    if op == 22:
+        valid = file_write_str(output, "open")
+    elif op == 25:
+        valid = file_write_str(output, "create")
+    elif op == 23:
+        valid = file_write_str(output, "read")
+    elif op == 24:
+        valid = file_write_str(output, "close")
+    elif op == 26:
+        valid = file_write_str(output, "write")
+    return valid and file_write_str(output, "\n movq -8(%rbp),%rsp\n pushq %rax\n")
+
+def native_x64_file_helpers(output: i64) -> bool:
+    if not file_write_str(output, ".section .rodata\n.Lz_mode_r: .asciz \"rb\"\n.Lz_mode_w: .asciz \"wb\"\n.bss\n.balign 8\n.Lz_files: .zero 2048\n.text\n.Lz_file_open:\n pushq %rbp\n movq %rsp,%rbp\n subq $16,%rsp\n movq %rdi,-8(%rbp)\n leaq .Lz_mode_r(%rip),%rsi\n call .Lz_file_acquire\n movq %rax,%rdi\n movq -8(%rbp),%rsi\n call .Lz_file_open_record\n leave\n ret\n.Lz_file_create:\n leaq .Lz_mode_w(%rip),%rsi\n.Lz_file_acquire:\n testq %rdi,%rdi\n jz .Lz_open_bad\n pushq %rbp\n movq %rsp,%rbp\n subq $16,%rsp\n movq %rdi,-8(%rbp)\n movq %rsi,-16(%rbp)\n movq $4096,%rsi\n call strnlen@PLT\n movq -8(%rbp),%rdi\n movq -16(%rbp),%rsi\n leave\n cmpq $4096,%rax\n jae .Lz_open_bad\n pushq %rbp\n movq %rsp,%rbp\n subq $16,%rsp\n leaq .Lz_files(%rip),%rcx\n xorl %eax,%eax\n1: cmpq $256,%rax\n jae 3f\n cmpq $0,(%rcx,%rax,8)\n je 2f\n incq %rax\n jmp 1b\n2: movq %rax,-8(%rbp)\n call fopen@PLT\n testq %rax,%rax\n je 3f\n movq -8(%rbp),%rcx\n leaq .Lz_files(%rip),%rdx\n movq %rax,(%rdx,%rcx,8)\n movq %rcx,%rax\n leave\n ret\n3: movq $-1,%rax\n leave\n ret\n.Lz_open_bad:\n movq $-1,%rax\n ret\n"):
+        return False
+    if not file_write_str(output, ".Lz_file_read:\n cmpq $255,%rdi\n ja .Lz_read_bad\n leaq .Lz_files(%rip),%rax\n movq (%rax,%rdi,8),%rdi\n testq %rdi,%rdi\n je .Lz_read_bad\n pushq %rbp\n movq %rsp,%rbp\n subq $16,%rsp\n movq %rdi,-8(%rbp)\n call fgetc@PLT\n cmpl $-1,%eax\n jne .Lz_read_done\n movq -8(%rbp),%rdi\n call ferror@PLT\n testl %eax,%eax\n jne .Lz_io_abort\n movq $-1,%rax\n jmp .Lz_read_return\n.Lz_read_done:\n cltq\n.Lz_read_return:\n leave\n ret\n.Lz_read_bad:\n movq $-1,%rax\n ret\n.Lz_file_close:\n cmpq $255,%rdi\n ja .Lz_close_done\n pushq %rbp\n movq %rsp,%rbp\n call .Lz_file_clear_path\n movq %rax,%rdi\n leave\n leaq .Lz_files(%rip),%rax\n movq (%rax,%rdi,8),%rcx\n movq $0,(%rax,%rdi,8)\n testq %rcx,%rcx\n je .Lz_close_done\n pushq %rbp\n movq %rsp,%rbp\n movq %rcx,%rdi\n call fclose@PLT\n testl %eax,%eax\n jne .Lz_io_abort\n leave\n.Lz_close_done:\n xorl %eax,%eax\n ret\n"):
+        return False
+    return file_write_str(output, ".Lz_file_write:\n cmpq $255,%rdi\n ja .Lz_write_bad\n cmpq $255,%rsi\n ja .Lz_write_bad\n movq %rsi,%rdx\n leaq .Lz_files(%rip),%rax\n movq (%rax,%rdi,8),%rsi\n testq %rsi,%rsi\n je .Lz_write_bad\n movl %edx,%edi\n pushq %rbp\n movq %rsp,%rbp\n # byte is supplied separately\n call fputc@PLT\n cmpl $-1,%eax\n setne %al\n movzbq %al,%rax\n leave\n ret\n.Lz_write_bad:\n xorl %eax,%eax\n ret\n.Lz_io_abort:\n call abort@PLT\n")
+
+def native_x64_literal(output: i64, op: i64, operand: i64, pc: i64) -> bool:
+    if operand < 0 or operand >= 4096 or pc < 0 or pc >= 4096:
+        return False
+    if op == 34:
+        return file_write_str(output, " leaq ") and native_x64_label(output, pc + 1) and file_write_str(output, "(%rip),%rax\n pushq %rax\n jmp ") and native_x64_label(output, operand + 1) and file_write_str(output, "\n")
+    if op == 35 and operand <= 255:
+        return file_write_str(output, " .byte ") and native_x64_number(output, operand) and file_write_str(output, "\n")
+    if op == 36:
+        return file_write_str(output, " .byte 0\n")
+    return False
+
+def native_x64_string_helper(output: i64) -> bool:
+    return file_write_str(output, ".text\n.Lz_file_string:\n cmpq $255,%rdi\n ja .Lz_string_bad\n testq %rsi,%rsi\n je .Lz_string_bad\n leaq .Lz_files(%rip),%rax\n movq (%rax,%rdi,8),%rdx\n testq %rdx,%rdx\n je .Lz_string_bad\n movq %rsi,%rdi\n movq %rdx,%rsi\n pushq %rbp\n movq %rsp,%rbp\n call fputs@PLT\n cmpl $-1,%eax\n setne %al\n movzbq %al,%rax\n leave\n ret\n.Lz_string_bad:\n xorl %eax,%eax\n ret\n")
+
+def native_x64_bool_data(output: i64) -> bool:
+    return file_write_str(output, ".section .rodata\n.Lz_true: .asciz \"true\"\n.Lz_false: .asciz \"false\"\n.text\n")
+
 def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> bool:
     if count < 1 or count > 4096 or count > len(ir) // 2 or locals < 0 or locals > 128 or output < 0:
         return False
@@ -94,7 +145,7 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> boo
             return False
         op: i64 = native_x64_word(ir, i * 2)
         operand: i64 = native_x64_word(ir, i * 2 + 1)
-        if op < 1 or op > 21:
+        if op < 1 or op > 57:
             return False
         if (op == 2 or op == 3) and (operand < 0 or operand >= locals):
             return False
@@ -111,7 +162,7 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> boo
                 return False
             if native_x64_word(ir, target * 2) != 21 or native_x64_word(ir, target * 2 + 1) != argc:
                 return False
-    valid: bool = file_write_str(output, ".section .rodata\n.Lz_fmt: .string \"%ld\\n\"\n.text\n.globl main\n.type main,@function\nmain:\n")
+    valid: bool = file_write_str(output, ".section .rodata\n.Lz_fmt: .string \"%ld\\n\"\n.Lz_empty: .byte 0\n.bss\n.balign 8\n.Lz_argc: .zero 8\n.Lz_argv: .zero 8\n.text\n.globl _start\n.type _start,@function\n_start:\n xorl %ebp,%ebp\n movq %rdx,%r9\n popq %rsi\n movq %rsp,%rdx\n andq $-16,%rsp\n pushq %rax\n pushq %rsp\n xorl %r8d,%r8d\n xorl %ecx,%ecx\n leaq main(%rip),%rdi\n call *__libc_start_main@GOTPCREL(%rip)\n hlt\n.globl main\n.type main,@function\nmain:\n movq %rdi,.Lz_argc(%rip)\n movq %rsi,.Lz_argv(%rip)\n")
     if valid:
         valid = native_x64_frame(output, locals)
     for i in range(0, count):
@@ -124,7 +175,19 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> boo
                 return False
             op: i64 = native_x64_word(ir, i * 2)
             operand: i64 = native_x64_word(ir, i * 2 + 1)
-            if op == 1:
+            if op == 57:
+                valid = file_write_str(output, " popq %rax\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n leaq .Lz_true(%rip),%rdi\n leaq .Lz_false(%rip),%rcx\n testq %rax,%rax\n cmovz %rcx,%rdi\n call puts@PLT\n movq -8(%rbp),%rsp\n")
+            elif op >= 51 and op <= 56:
+                valid = native_x64_file_extra_instruction(output, op)
+            elif op >= 39 and op <= 50:
+                valid = native_x64_float_instruction(output, op)
+            elif op == 37:
+                valid = file_write_str(output, " popq %rsi\n popq %rdi\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n call .Lz_file_string\n movq -8(%rbp),%rsp\n pushq %rax\n")
+            elif op == 38:
+                valid = file_write_str(output, " popq %rdi\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n call puts@PLT\n movq -8(%rbp),%rsp\n")
+            elif op >= 34 and op <= 36:
+                valid = native_x64_literal(output, op, operand, i)
+            elif op == 1:
                 valid = file_write_str(output, " movabsq $") and native_x64_number(output, operand) and file_write_str(output, ",%rax\n pushq %rax\n")
             elif op == 2 or op == 3:
                 if op == 2:
@@ -181,6 +244,28 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> boo
                 valid = valid and native_x64_number(output, native_x64_argument_bytes(operand)) and file_write_str(output, ",%rsp\n pushq %rax\n")
             elif op == 21:
                 valid = native_x64_entry(output, locals, operand)
+            elif op >= 22 and op <= 26:
+                valid = native_x64_file(output, op)
+            elif op == 27:
+                valid = file_write_str(output, " popq %rax\n leaq .Lz_empty(%rip),%rcx\n cmpq $0,%rax\n cmovl %rcx,%rax\n cmpq .Lz_argc(%rip),%rax\n jae ") and native_x64_label(output, i) and file_write_str(output, "_empty\n movq .Lz_argv(%rip),%rcx\n movq (%rcx,%rax,8),%rax\n jmp ") and native_x64_label(output, i) and file_write_str(output, "_arg\n") and native_x64_label(output, i) and file_write_str(output, "_empty:\n leaq .Lz_empty(%rip),%rax\n") and native_x64_label(output, i) and file_write_str(output, "_arg:\n pushq %rax\n")
+            elif op >= 29 and op <= 33:
+                valid = native_x64_memory_instruction(output, op)
+            elif op == 28:
+                valid = file_write_str(output, " pushq .Lz_argc(%rip)\n")
     if valid:
-        valid = file_write_str(output, " xorl %eax,%eax\n leave\n ret\n.size main,.-main\n.section .note.GNU-stack,\"\",@progbits\n")
+        valid = file_write_str(output, " xorl %eax,%eax\n leave\n ret\n.size main,.-main\n")
+    if valid:
+        valid = native_x64_memory_runtime(output)
+    if valid:
+        valid = native_x64_file_helpers(output)
+    if valid:
+        valid = native_x64_string_helper(output)
+    if valid:
+        valid = native_x64_file_extra_runtime(output)
+    if valid:
+        valid = native_x64_float_runtime(output)
+    if valid:
+        valid = native_x64_bool_data(output)
+    if valid:
+        valid = file_write_str(output, ".section .note.GNU-stack,\"\",@progbits\n")
     return valid

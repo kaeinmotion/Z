@@ -1,0 +1,39 @@
+# Floating-point stack values contain IEEE-754 binary64 bits.
+def native_x64_float_instruction(output: i64, op: i64) -> bool:
+    if op < 39 or op > 50:
+        return False
+    if op == 49:
+        return file_write_str(output, " popq %rax\n cvtsi2sdq %rax,%xmm0\n movq %xmm0,%rax\n pushq %rax\n")
+    if op == 50:
+        return file_write_str(output, " movq (%rsp),%xmm0\n addq $8,%rsp\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n leaq .Lz_float_fmt(%rip),%rdi\n movl $1,%eax\n call printf@PLT\n movq -8(%rbp),%rsp\n")
+    if not file_write_str(output, " popq %rax\n movq %rax,%xmm1\n popq %rax\n movq %rax,%xmm0\n"):
+        return False
+    valid: bool = False
+    if op == 39:
+        valid = file_write_str(output, " addsd %xmm1,%xmm0\n")
+    elif op == 40:
+        valid = file_write_str(output, " subsd %xmm1,%xmm0\n")
+    elif op == 41:
+        valid = file_write_str(output, " mulsd %xmm1,%xmm0\n")
+    elif op == 42:
+        valid = file_write_str(output, " divsd %xmm1,%xmm0\n")
+    else:
+        if not file_write_str(output, " ucomisd %xmm1,%xmm0\n"):
+            return False
+        if op == 43:
+            valid = file_write_str(output, " setb %al\n setnp %cl\n andb %cl,%al\n")
+        elif op == 44:
+            valid = file_write_str(output, " setbe %al\n setnp %cl\n andb %cl,%al\n")
+        elif op == 45:
+            valid = file_write_str(output, " seta %al\n")
+        elif op == 46:
+            valid = file_write_str(output, " setae %al\n")
+        elif op == 47:
+            valid = file_write_str(output, " sete %al\n setnp %cl\n andb %cl,%al\n")
+        elif op == 48:
+            valid = file_write_str(output, " setne %al\n setp %cl\n orb %cl,%al\n")
+        return valid and file_write_str(output, " movzbq %al,%rax\n pushq %rax\n")
+    return valid and file_write_str(output, " movq %xmm0,%rax\n pushq %rax\n")
+
+def native_x64_float_runtime(output: i64) -> bool:
+    return file_write_str(output, ".section .rodata\n.Lz_float_fmt: .asciz \"%.15g\\n\"\n.text\n")

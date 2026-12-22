@@ -1,0 +1,14 @@
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(4)
+    print(len(values))
+    print(values[0])
+    print(values[3])
+    values[0] = 17
+    values[3] = -9
+    print(values[0])
+    print(values[3])
+    free_slice(values)
+    empty: mut slice[i64] = alloc_i64(0)
+    print(len(empty))
+    free_slice(empty)
+    return 0

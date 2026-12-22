@@ -1,0 +1,126 @@
+import "../../../bootstrap/native_arm64.z"
+import "../../../bootstrap/native_x64.z"
+
+def main() -> i64:
+    if arg_count() != 3:
+        return 1
+    ir: mut slice[i64] = alloc_i64(104)
+    ir[0] = 34
+    ir[1] = 3
+    ir[2] = 35
+    ir[3] = 72
+    ir[4] = 35
+    ir[5] = 105
+    ir[6] = 36
+    ir[7] = 0
+    ir[8] = 38
+    ir[9] = 0
+    ir[10] = 1
+    ir[11] = 1
+    ir[12] = 27
+    ir[13] = 0
+    ir[14] = 25
+    ir[15] = 0
+    ir[16] = 34
+    ir[17] = 11
+    ir[18] = 35
+    ir[19] = 79
+    ir[20] = 35
+    ir[21] = 75
+    ir[22] = 36
+    ir[23] = 0
+    ir[24] = 37
+    ir[25] = 0
+    ir[26] = 19
+    ir[27] = 0
+    ir[28] = 1
+    ir[29] = 0
+    ir[30] = 24
+    ir[31] = 0
+    ir[32] = 3
+    ir[33] = 0
+    ir[34] = 1
+    ir[35] = 7
+    ir[36] = 49
+    ir[37] = 0
+    ir[38] = 1
+    ir[39] = 2
+    ir[40] = 49
+    ir[41] = 0
+    ir[42] = 42
+    ir[43] = 0
+    ir[44] = 50
+    ir[45] = 0
+    ir[46] = 53
+    ir[47] = 0
+    ir[48] = 3
+    ir[49] = 0
+    ir[50] = 2
+    ir[51] = 0
+    ir[52] = 1
+    ir[53] = 65
+    ir[54] = 26
+    ir[55] = 0
+    ir[56] = 19
+    ir[57] = 0
+    ir[58] = 2
+    ir[59] = 0
+    ir[60] = 52
+    ir[61] = 0
+    ir[62] = 19
+    ir[63] = 0
+    ir[64] = 2
+    ir[65] = 0
+    ir[66] = 23
+    ir[67] = 0
+    ir[68] = 19
+    ir[69] = 0
+    ir[70] = 2
+    ir[71] = 0
+    ir[72] = 2
+    ir[73] = 0
+    ir[74] = 51
+    ir[75] = 0
+    ir[76] = 19
+    ir[77] = 0
+    ir[78] = 2
+    ir[79] = 0
+    ir[80] = 24
+    ir[81] = 0
+    ir[82] = 3
+    ir[83] = 0
+    ir[84] = 1
+    ir[85] = 2
+    ir[86] = 27
+    ir[87] = 0
+    ir[88] = 1
+    ir[89] = 1
+    ir[90] = 27
+    ir[91] = 0
+    ir[92] = 1
+    ir[93] = 1
+    ir[94] = 27
+    ir[95] = 0
+    ir[96] = 56
+    ir[97] = 0
+    ir[98] = 19
+    ir[99] = 0
+    ir[100] = 1
+    ir[101] = 0
+    ir[102] = 18
+    ir[103] = 0
+    ok: bool = True
+    a: i64 = file_create(arg_at(1))
+    b: i64 = file_create(arg_at(2))
+    if a < 0 or b < 0:
+        ok = False
+    if ok:
+        ok = native_arm64_emit(ir, 52, 1, a)
+    if ok:
+        ok = native_x64_emit(ir, 52, 1, b)
+    file_close(a)
+    file_close(b)
+    free_slice(ir)
+    if not ok:
+        return 1
+    return 0

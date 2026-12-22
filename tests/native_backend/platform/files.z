@@ -1,0 +1,16 @@
+def main() -> i64:
+    print(arg_count())
+    input: i64 = file_open(arg_at(1))
+    if input < 0:
+        return 1
+    byte: i64 = file_read_byte(input)
+    print(byte)
+    file_close(input)
+    output: i64 = file_create(arg_at(2))
+    if output < 0:
+        return 2
+    written: bool = file_write_byte(output, byte)
+    file_close(output)
+    if not written:
+        return 3
+    return 0

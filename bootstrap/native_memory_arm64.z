@@ -1,0 +1,23 @@
+# Native slices store their element count immediately before the data.
+# Both i64 and f64 elements occupy one eight-byte word.
+def native_arm64_memory_instruction(output: i64, op: i64) -> bool:
+    if op == 29:
+        return file_write_str(output, "    ldr x0, [sp], #16\n    bl Lz_mem_alloc\n    str x0, [sp, #-16]!\n")
+    if op == 30:
+        return file_write_str(output, "    ldr x0, [sp], #16\n    bl Lz_mem_free\n    str x0, [sp, #-16]!\n")
+    if op == 31:
+        return file_write_str(output, "    ldr x0, [sp], #16\n    bl Lz_mem_len\n    str x0, [sp, #-16]!\n")
+    if op == 32:
+        return file_write_str(output, "    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    bl Lz_mem_get\n    str x0, [sp, #-16]!\n")
+    if op == 33:
+        return file_write_str(output, "    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    bl Lz_mem_set\n    str x0, [sp, #-16]!\n")
+    return False
+
+def native_arm64_memory_runtime(output: i64) -> bool:
+    if not file_write_str(output, ".section __TEXT,__text,regular,pure_instructions\n.p2align 2\nLz_mem_alloc:\n    tbnz x0, #63, Lz_mem_abort\n    lsr x9, x0, #61\n    cbnz x9, Lz_mem_abort\n    stp x0, x30, [sp, #-16]!\n    add x0, x0, #1\n    mov x1, #8\n    bl _calloc\n    ldp x9, x30, [sp], #16\n    cbz x0, Lz_mem_abort\n    str x9, [x0]\n    ret\n"):
+        return False
+    if not file_write_str(output, "Lz_mem_free:\n    stp x29, x30, [sp, #-16]!\n    bl _free\n    ldp x29, x30, [sp], #16\n    mov x0, #0\n    ret\nLz_mem_len:\n    cbz x0, Lz_mem_abort\n    ldr x0, [x0]\n    ret\n"):
+        return False
+    if not file_write_str(output, "Lz_mem_get:\n    cbz x0, Lz_mem_abort\n    ldr x9, [x0]\n    cmp x1, x9\n    b.hs Lz_mem_abort\n    add x0, x0, #8\n    ldr x0, [x0, x1, lsl #3]\n    ret\n"):
+        return False
+    return file_write_str(output, "Lz_mem_set:\n    cbz x0, Lz_mem_abort\n    ldr x9, [x0]\n    cmp x1, x9\n    b.hs Lz_mem_abort\n    add x0, x0, #8\n    str x2, [x0, x1, lsl #3]\n    mov x0, #0\n    ret\nLz_mem_abort:\n    b _abort\n")

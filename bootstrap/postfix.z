@@ -11,7 +11,7 @@ def postfix_precedence(op: i64) -> i64:
         return 3
     if op == -15 or op == -16:
         return 7
-    if op == -3 or op == -4 or op == -5:
+    if op == -3 or op == -4 or op == -5 or op == -17:
         return 6
     if op == -1 or op == -2:
         return 5

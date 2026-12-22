@@ -1193,7 +1193,7 @@ def postfix_precedence(op: i64) -> i64:
         return 3
     if op == -15 or op == -16:
         return 7
-    if op == -3 or op == -4 or op == -5:
+    if op == -3 or op == -4 or op == -5 or op == -17:
         return 6
     if op == -1 or op == -2:
         return 5
@@ -2518,7 +2518,7 @@ def te_binary(nodes: mut slice[i64], state: mut slice[i64], matrix: slice[i64], 
     xo: i64 = te_field(nodes, left, 3)
     yo: i64 = te_field(nodes, right, 3)
     if a == 7 and b == 7:
-        if op == -1 or op == -2 or op == -3:
+        if op == -1 or op == -2 or op == -3 or op == -17:
             return te_node(nodes, state, op, 7, -1, 0, left, right, -1)
         if op <= -6 and op >= -11:
             return te_node(nodes, state, op, 2, -1, 0, left, right, -1)
@@ -2580,7 +2580,7 @@ def te_binary(nodes: mut slice[i64], state: mut slice[i64], matrix: slice[i64], 
             id = -1
         else:
             return -1
-    elif op == -4 or op == -5:
+    elif op == -4 or op == -5 or op == -17:
         if x < 0 or y < 0:
             bounds: mut slice[i64] = alloc_i64(5)
             te_bounds(nodes, left, matrix, size, bounds)
@@ -3280,6 +3280,8 @@ def te_parse(source: slice[i64], tokens: slice[i64], count: i64, first: i64, las
                     operand = True
             else:
                 op: i64 = te_operator(source, tokens, count, i, operand)
+                if op == -4 and not (i < last - 1 and scan_byte(source, count, i + 1) == 47):
+                    op = -17
                 if op == 0:
                     valid = False
                 else:
@@ -3305,7 +3307,7 @@ def te_emit_operator(output: i64, op: i64) -> bool:
         return file_write_str(output, " - ")
     if op == -3:
         return file_write_str(output, " * ")
-    if op == -4:
+    if op == -4 or op == -17:
         return file_write_str(output, " / ")
     if op == -5:
         return file_write_str(output, " % ")

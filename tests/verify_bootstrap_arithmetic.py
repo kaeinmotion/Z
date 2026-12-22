@@ -164,6 +164,26 @@ def main() -> None:
             if result.returncode or json.loads(result.stdout)["status"] != "proven":
                 raise SystemExit(f"Expected proof for {condition}: {expression}")
         remainders = verify_remainders(source)
+        source.write_text(
+            "def main() -> i64:\n    a: f64 = 7.5\n    b: f64 = 2.0\n"
+            "    print(a / b)\n    return 0\n"
+        )
+        result = subprocess.run(
+            ["./zbootstrap", str(source), "--verify-only", "--json"],
+            capture_output=True, check=False,
+        )
+        if result.returncode or json.loads(result.stdout)["status"] != "proven":
+            raise SystemExit("Expected floating-point division to verify")
+        source.write_text(
+            "def main() -> i64:\n    a: f64 = 7.5\n    b: f64 = 2.0\n"
+            "    print(a // b)\n    return 0\n"
+        )
+        result = subprocess.run(
+            ["./zbootstrap", str(source), "--verify-only", "--json"],
+            capture_output=True, check=False,
+        )
+        if result.returncode == 0 or json.loads(result.stdout)["status"] != "rejected":
+            raise SystemExit("Expected floating-point integer division to be rejected")
     print(f"Z verifier rejected all {checked} arithmetic counterexamples")
     print(f"Z verifier checked {remainders} signed remainder assertions")
 

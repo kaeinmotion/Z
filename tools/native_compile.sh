@@ -32,5 +32,5 @@ if ! "$driver" "$work/input.z" "$work/program.s" "$root/zbootstrap"; then
     echo "native compiler: verification failed or source uses an unsupported feature" >&2
     exit 1
 fi
-clang -x assembler "$work/program.s" -o "$work/program"
+sh "$root/tools/link_native.sh" "$work/program.s" "$work/program"
 mv "$work/program" "$2"

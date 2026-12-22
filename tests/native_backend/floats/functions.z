@@ -1,0 +1,8 @@
+@pure
+def scale(value: f64, factor: f64) -> f64:
+    return value * factor
+
+def main() -> i64:
+    result: f64 = scale(3.5, 2.0)
+    print(result)
+    return 0

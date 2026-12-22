@@ -104,7 +104,7 @@ def main():
                 checked([compiler, source, "--verify-only", "--json"])
                 checked([compiler, source, ref_c, reference])
                 checked([driver, source, assembly, compiler])
-                checked(["clang", "-x", "assembler", assembly, "-o", native])
+                checked(["sh", ROOT / "tools/link_native.sh", assembly, native])
                 expected, actual = run([reference]), run([native])
                 if (expected.returncode, expected.stdout) != (actual.returncode, actual.stdout):
                     raise RuntimeError(f"reference {expected.returncode} {expected.stdout!r}, native {actual.returncode} {actual.stdout!r}")

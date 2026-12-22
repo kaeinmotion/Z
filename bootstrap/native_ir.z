@@ -1,6 +1,7 @@
 import "typed_lookahead.z"
 import "state_facts.z"
 import "expression.z"
+import "native_literal_ir.z"
 
 @pure
 def native_token_offset(pos: i64) -> i64:
@@ -218,6 +219,8 @@ def native_slot(source: slice[i64], count: i64, pos: i64, names: mut slice[i64],
         slice_ir_set(names, slot, native_token_offset(pos))
     else:
         slice_ir_set(names, slot, 0)
+    if len(state) >= 263:
+        slice_ir_set(state, 135 + slot, 0)
     slice_ir_set(state, 1, native_token_offset(slot))
     return slot
 
@@ -249,12 +252,27 @@ def native_operator(op: i64) -> i64:
         return 15
     return -1
 
+@pure
+def native_bool_literal(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 1 or count > 65536 or count > len(source) or pos < 0 or pos >= count:
+        return -1
+    size: i64 = token_length(source, count, pos)
+    if size == 4 and pos <= count - 4:
+        if scan_byte(source, count, pos) == 84 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 117 and scan_byte(source, count, pos + 3) == 101:
+            return 1
+    if size == 5 and pos <= count - 5:
+        if scan_byte(source, count, pos) == 70 and scan_byte(source, count, pos + 1) == 97 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 115 and scan_byte(source, count, pos + 4) == 101:
+            return 0
+    return -1
+
 def native_expr_item(source: slice[i64], tokens: slice[i64], count: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64], item: i64, depth: i64) -> i64:
     if depth < 0 or depth >= 256:
         return -1
     if item > 0:
         pos: i64 = item - 1
         literal: i64 = fact_literal(source, tokens, count, pos)
+        if literal < 0:
+            literal = native_bool_literal(source, count, pos)
         valid: bool = False
         if literal >= 0:
             valid = native_push(ir, state, 1, literal)
@@ -371,6 +389,35 @@ def native_function_base(index: i64) -> i64:
         return -1
     return 5 + index * 4
 
+def native_param_width(source: slice[i64], count: i64, positions: slice[i64], cursor: i64) -> i64:
+    if cursor < 3 or cursor > 35:
+        return -1
+    kind: i64 = signature_word(source, count, typed_position(positions, cursor + 2))
+    if kind == 1 or kind == 3 or kind == 4 or kind == 6:
+        return 3
+    bracket: i64 = cursor + 3
+    width: i64 = 6
+    if kind == 5:
+        if signature_word(source, count, typed_position(positions, cursor + 3)) != 8:
+            return -1
+        bracket = cursor + 4
+        width = 7
+    elif kind != 8:
+        return -1
+    if not scalar_range_punct(source, count, positions, bracket, 91):
+        return -1
+    if signature_word(source, count, typed_position(positions, bracket + 1)) != 1:
+        return -1
+    if not scalar_range_punct(source, count, positions, bracket + 2, 93):
+        return -1
+    return width
+
+@pure
+def native_param_next(cursor: i64, width: i64) -> i64:
+    if cursor < 3 or cursor > 35 or width < 3 or width > 7:
+        return -1
+    return cursor + width
+
 def native_header(source: slice[i64], count: i64, positions: slice[i64], width: i64, names: mut slice[i64], state: mut slice[i64], bind: bool) -> i64:
     if width < 8 or width > 40 or count < 1 or count > 65536 or count > len(source):
         return -1
@@ -387,14 +434,23 @@ def native_header(source: slice[i64], count: i64, positions: slice[i64], width: 
         if not scalar_range_punct(source, count, positions, cursor, 41):
             if cursor < 3 or cursor > 35 or argc < 0:
                 return -1
-            if argc >= 8 or cursor > width - 4 or not scalar_range_punct(source, count, positions, cursor + 1, 58) or signature_word(source, count, typed_position(positions, cursor + 2)) != 1:
+            if argc >= 8 or cursor > width - 4 or not scalar_range_punct(source, count, positions, cursor + 1, 58):
+                return -1
+            step_width: i64 = native_param_width(source, count, positions, cursor)
+            if step_width < 3 or step_width > 7:
                 return -1
             if bind:
                 slot: i64 = native_slot(source, count, typed_position(positions, cursor), names, state, False)
                 if slot != argc:
                     return -1
+                if len(state) >= 263:
+                    slice_ir_set(state, 135 + slot, signature_word(source, count, typed_position(positions, cursor + 2)))
+            if cursor < 3 or cursor > 35:
+                return -1
             argc += 1
-            cursor += 3
+            cursor = native_param_next(cursor, step_width)
+            if cursor < 3 or cursor > 39:
+                return -1
             if scalar_range_punct(source, count, positions, cursor, 44):
                 cursor += 1
             elif not scalar_range_punct(source, count, positions, cursor, 41):
@@ -405,7 +461,10 @@ def native_header(source: slice[i64], count: i64, positions: slice[i64], width: 
         return -1
     if width != cursor + 5:
         return -1
-    if not scalar_range_punct(source, count, positions, cursor + 1, 45) or not scalar_range_punct(source, count, positions, cursor + 2, 62) or signature_word(source, count, typed_position(positions, cursor + 3)) != 1 or not scalar_range_punct(source, count, positions, cursor + 4, 58):
+    return_type: i64 = signature_word(source, count, typed_position(positions, cursor + 3))
+    if return_type != 1 and return_type != 3 and return_type != 6 and return_type != 7:
+        return -1
+    if not scalar_range_punct(source, count, positions, cursor + 1, 45) or not scalar_range_punct(source, count, positions, cursor + 2, 62) or not scalar_range_punct(source, count, positions, cursor + 4, 58):
         return -1
     return argc
 
@@ -422,6 +481,166 @@ def native_function_lookup(source: slice[i64], count: i64, pos: i64, state: slic
                 if scalar_name_matches(source, count, pos, size, candidate, token_end(source, count, candidate)):
                     return index
     return -1
+
+@pure
+def native_float_kind(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: slice[i64]) -> bool:
+    if first < 0 or first > 253 or end <= first or end > 256 or len(state) < 263:
+        return False
+    if typed_word(source, count, typed_position(positions, first), 10):
+        return True
+    if end >= first + 3 and scalar_range_punct(source, count, positions, first + 1, 46):
+        return True
+    if end >= first + 4 and scalar_range_punct(source, count, positions, first, 45) and scalar_range_punct(source, count, positions, first + 2, 46):
+        return True
+    slot: i64 = native_lookup(source, count, typed_position(positions, first), names, slice_ir_get(state, 1))
+    if slot < 0 or slot >= 128:
+        return False
+    return slice_ir_get(state, 135 + slot) == 3
+
+@pure
+def native_decimal_append(value: i64, byte: i64) -> i64:
+    if value < 0 or value > 99999999 or byte < 48 or byte > 57:
+        return -1
+    return value * 10 + (byte - 48)
+
+@pure
+def native_decimal_scale(digits: i64) -> i64:
+    if digits == 1:
+        return 10
+    if digits == 2:
+        return 100
+    if digits == 3:
+        return 1000
+    if digits == 4:
+        return 10000
+    if digits == 5:
+        return 100000
+    if digits == 6:
+        return 1000000
+    if digits == 7:
+        return 10000000
+    if digits == 8:
+        return 100000000
+    return -1
+
+@pure
+def native_decimal_value(source: slice[i64], count: i64, start: i64, dot: i64, finish: i64) -> i64:
+    if count < 1 or count > 65536 or count > len(source) or start < 0 or start >= count:
+        return -1
+    if finish <= start or finish > count or dot <= start or dot >= finish:
+        return -1
+    if finish - start > 10:
+        return -1
+    value: i64 = 0
+    for offset in range(0, 10):
+        if offset < finish - start:
+            byte: i64 = scan_byte(source, count, start + offset)
+            if start + offset == dot:
+                if byte != 46:
+                    return -1
+            else:
+                value = native_decimal_append(value, byte)
+                if value < 0:
+                    return -1
+    return value
+
+def native_float_literal(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, ir: mut slice[i64], state: mut slice[i64]) -> bool:
+    if count < 1 or count > 65536 or count > len(source) or first < 0 or first > 253 or end < 1 or end > 256:
+        return False
+    start: i64 = typed_position(positions, first)
+    if start < 0 or start >= count:
+        return False
+    last: i64 = typed_position(positions, end - 1)
+    dot: i64 = typed_position(positions, first + 1)
+    if last < 0 or dot < 0 or last <= dot or dot <= start or last >= count or start > count - 3:
+        return False
+    finish: i64 = token_end(source, count, last)
+    if finish <= last or finish > count or finish <= dot:
+        return False
+    if finish - start > 10:
+        return False
+    value: i64 = native_decimal_value(source, count, start, dot, finish)
+    divisor: i64 = native_decimal_scale(finish - dot - 1)
+    if value < 0 or divisor < 1:
+        return False
+    if not native_push(ir, state, 1, value) or not native_push(ir, state, 49, 0):
+        return False
+    if not native_push(ir, state, 1, divisor) or not native_push(ir, state, 49, 0):
+        return False
+    return native_push(ir, state, 42, 0)
+
+def native_float_positive_atom(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if count < 1 or count > 65536 or count > len(source) or first < 0 or first > 253 or end < 1 or end > 256:
+        return False
+    start: i64 = typed_position(positions, first)
+    if start < 0 or start >= count:
+        return False
+    if end == first + 1:
+        slot: i64 = native_lookup(source, count, start, names, slice_ir_get(state, 1))
+        if slot < 0 or slot >= 128 or len(state) < 263:
+            return False
+        if slice_ir_get(state, 135 + slot) != 3:
+            return False
+        return native_push(ir, state, 2, slot)
+    if end != first + 3 or not scalar_range_punct(source, count, positions, first + 1, 46):
+        return False
+    return native_float_literal(source, count, positions, first, end, ir, state)
+
+def native_float_atom(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if first < 0 or first > 252 or end < 2 or end > 256:
+        return False
+    if scalar_range_punct(source, count, positions, first, 45):
+        if end != first + 2 and end != first + 4:
+            return False
+        if not native_push(ir, state, 1, -1) or not native_push(ir, state, 49, 0):
+            return False
+        if not native_float_positive_atom(source, count, positions, first + 1, end, names, state, ir):
+            return False
+        return native_push(ir, state, 41, 0)
+    return native_float_positive_atom(source, count, positions, first, end, names, state, ir)
+
+@pure
+def native_float_opcode(source: slice[i64], count: i64, pos: i64) -> i64:
+    op: i64 = native_token_operator(source, count, pos, False)
+    if op == -1:
+        return 39
+    if op == -2:
+        return 40
+    if op == -3:
+        return 41
+    if op == -4:
+        return 42
+    if op <= -6 and op >= -11:
+        return 37 - op
+    return -1
+
+def native_float_span(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if first < 0 or first > 253 or end <= first or end > 256:
+        return False
+    if native_float_atom(source, count, positions, first, end, names, state, ir):
+        return True
+    split: i64 = -1
+    op: i64 = -1
+    for p in range(0, 256):
+        if p > first and p < end:
+            pos: i64 = typed_position(positions, p)
+            candidate: i64 = native_float_opcode(source, count, pos)
+            if candidate >= 39 and split < 0:
+                split = p
+                op = candidate
+    if split <= first or split > 253:
+        return False
+    right: i64 = split + 1
+    if op == 44 or op == 46 or op == 47 or op == 48:
+        if not scalar_range_punct(source, count, positions, right, 61):
+            return False
+        right += 1
+    if not native_float_atom(source, count, positions, first, split, names, state, ir):
+        return False
+    if not native_float_atom(source, count, positions, right, end, names, state, ir):
+        return False
+    return native_push(ir, state, op, 0)
+
 
 def native_call_span(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64], function_index: i64) -> bool:
     if count < 1 or count > 65536 or count > len(source) or count > len(tokens):
@@ -455,7 +674,15 @@ def native_call_span(source: slice[i64], tokens: slice[i64], count: i64, positio
                     return False
                 if b < 0 or b > 65535:
                     return False
-                if not native_expr(source, tokens, count, a, token_end(source, count, b), names, state, ir):
+                if start < 0 or start > 255:
+                    return False
+                if p == start + 1 and scan_byte(source, count, a) == 34:
+                    if typed_string_end(source, count, a) < 0 or not native_literal_ir(source, count, a, ir, state):
+                        return False
+                elif native_float_kind(source, count, positions, start, p, names, state):
+                    if not native_float_span(source, count, positions, start, p, names, state, ir):
+                        return False
+                elif not native_expr(source, tokens, count, a, token_end(source, count, b), names, state, ir):
                     return False
                 argc += 1
                 start = p + 1
@@ -463,11 +690,206 @@ def native_call_span(source: slice[i64], tokens: slice[i64], count: i64, positio
         return False
     return native_push(ir, state, 20, 0 - (function_index * 16 + argc + 1))
 
-def native_span(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
-    if count < 1 or count > 65536 or count > len(source) or first < 0 or first >= end or end < 1 or end > 256:
+@pure
+def native_builtin(source: slice[i64], count: i64, pos: i64) -> i64:
+    if count < 1 or count > 65536 or count > len(source) or pos < 0 or pos >= count:
+        return 0
+    if range_word(source, count, pos, 2):
+        return 31
+    size: i64 = token_length(source, count, pos)
+    if size == 9 and pos <= count - 9:
+        if scan_byte(source, count, pos) == 97 and scan_byte(source, count, pos + 1) == 108 and scan_byte(source, count, pos + 2) == 108 and scan_byte(source, count, pos + 3) == 111 and scan_byte(source, count, pos + 4) == 99 and scan_byte(source, count, pos + 5) == 95 and scan_byte(source, count, pos + 6) == 105 and scan_byte(source, count, pos + 7) == 54 and scan_byte(source, count, pos + 8) == 52:
+            return 29
+    if size == 10 and pos <= count - 10:
+        if scan_byte(source, count, pos) == 102 and scan_byte(source, count, pos + 1) == 114 and scan_byte(source, count, pos + 2) == 101 and scan_byte(source, count, pos + 3) == 101 and scan_byte(source, count, pos + 4) == 95 and scan_byte(source, count, pos + 5) == 115 and scan_byte(source, count, pos + 6) == 108 and scan_byte(source, count, pos + 7) == 105 and scan_byte(source, count, pos + 8) == 99 and scan_byte(source, count, pos + 9) == 101:
+            return 30
+    if typed_word(source, count, pos, 12):
+        return 51
+    if typed_word(source, count, pos, 11):
+        return 52
+    if typed_word(source, count, pos, 13):
+        return 53
+    if typed_word(source, count, pos, 18):
+        return 54
+    if typed_word(source, count, pos, 17):
+        return 55
+    if typed_word(source, count, pos, 19):
+        return 56
+    if typed_word(source, count, pos, 1):
+        return 22
+    if typed_word(source, count, pos, 3):
+        return 23
+    if typed_word(source, count, pos, 6):
+        return 24
+    if typed_word(source, count, pos, 2):
+        return 25
+    if typed_word(source, count, pos, 5):
+        return 37
+    if typed_word(source, count, pos, 4):
+        return 26
+    if typed_word(source, count, pos, 9):
+        return 27
+    if typed_word(source, count, pos, 8):
+        return 28
+    return 0
+
+def native_index_span(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64], store: bool) -> bool:
+    if count < 1 or count > 65536 or count > len(source):
+        return False
+    if first < 0 or first > 252 or end < 4 or end > 256:
+        return False
+    if end <= first + 3 or not scalar_range_punct(source, count, positions, first + 1, 91) or not scalar_range_punct(source, count, positions, end - 1, 93):
+        return False
+    pos: i64 = typed_position(positions, first)
+    slot: i64 = native_lookup(source, count, pos, names, slice_ir_get(state, 1))
+    if slot < 0 or not native_push(ir, state, 2, slot):
+        return False
+    start: i64 = typed_position(positions, first + 2)
+    last: i64 = typed_position(positions, end - 2)
+    if start < 0 or last < start or last >= count:
+        return False
+    if not native_expr(source, tokens, count, start, token_end(source, count, last), names, state, ir):
+        return False
+    if store:
+        return True
+    return native_push(ir, state, 32, 0)
+
+def native_arg_at(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if count < 1 or count > 65536 or count > len(source):
+        return False
+    if first < 0 or first > 252 or end < 4 or end > 256:
+        return False
+    if end <= first + 3 or not scalar_range_punct(source, count, positions, first + 1, 40) or not scalar_range_punct(source, count, positions, end - 1, 41):
+        return False
+    start: i64 = typed_position(positions, first + 2)
+    last: i64 = typed_position(positions, end - 2)
+    if start < 0 or last < start or last >= count:
+        return False
+    if not native_expr(source, tokens, count, start, token_end(source, count, last), names, state, ir):
+        return False
+    return native_push(ir, state, 27, 0)
+
+def native_builtin_arg(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if count < 1 or count > 65536 or count > len(source):
+        return False
+    if first < 0 or first > 253 or first >= end or end > 256:
         return False
     start: i64 = typed_position(positions, first)
+    if end == first + 1 and scan_byte(source, count, start) == 34:
+        if typed_string_end(source, count, start) < 0:
+            return False
+        return native_literal_ir(source, count, start, ir, state)
+    if end >= 4 and scalar_range_punct(source, count, positions, end - 1, 93):
+        return native_index_span(source, tokens, count, positions, first, end, names, state, ir, False)
+    if native_builtin(source, count, start) == 27:
+        return native_arg_at(source, tokens, count, positions, first, end, names, state, ir)
+    last_pos: i64 = typed_position(positions, end - 1)
+    if start < 0 or last_pos < start or last_pos >= count:
+        return False
+    return native_expr(source, tokens, count, start, token_end(source, count, last_pos), names, state, ir)
+
+def native_platform_span(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64], op: i64) -> bool:
+    if first < 0 or first > 253 or end < 3 or end > 256:
+        return False
+    if end < first + 3 or not scalar_range_punct(source, count, positions, first + 1, 40) or not scalar_range_punct(source, count, positions, end - 1, 41):
+        return False
+    if op == 53:
+        if end != first + 3:
+            return False
+        return native_push(ir, state, op, 0)
+    start: i64 = first + 2
+    argc: i64 = 0
+    for p in range(0, 256):
+        if p >= start and p < end:
+            if p == end - 1 or scalar_range_punct(source, count, positions, p, 44):
+                if argc >= 3 or not native_builtin_arg(source, tokens, count, positions, start, p, names, state, ir):
+                    return False
+                argc = native_token_offset(argc)
+                start = p + 1
+    expected: i64 = 1
+    if op == 51 or op == 54 or op == 55:
+        expected = 2
+    elif op == 56:
+        expected = 3
+    if argc != expected:
+        return False
+    return native_push(ir, state, op, 0)
+
+def native_builtin_span(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64], op: i64) -> bool:
+    if first < 0 or first > 253 or end < 3 or end > 256:
+        return False
+    if end < first + 3:
+        return False
+    if not scalar_range_punct(source, count, positions, first + 1, 40) or not scalar_range_punct(source, count, positions, end - 1, 41):
+        return False
+    if op == 28:
+        if end != first + 3:
+            return False
+        return native_push(ir, state, op, 0)
+    split: i64 = -1
+    for p in range(0, 256):
+        if p >= first + 2 and p < end - 1:
+            if scalar_range_punct(source, count, positions, p, 44):
+                if split >= 0:
+                    return False
+                split = p
+    if op == 26 or op == 37:
+        if split < first + 3 or split >= end - 2:
+            return False
+        if not native_builtin_arg(source, tokens, count, positions, first + 2, split, names, state, ir):
+            return False
+        if not native_builtin_arg(source, tokens, count, positions, split + 1, end - 1, names, state, ir):
+            return False
+    else:
+        if split >= 0 or not native_builtin_arg(source, tokens, count, positions, first + 2, end - 1, names, state, ir):
+            return False
+    return native_push(ir, state, op, 0)
+
+def native_to_float(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if count < 1 or count > 65536 or count > len(source) or first < 0 or first > 252 or end < 4 or end > 256:
+        return False
+    if end < first + 4 or not scalar_range_punct(source, count, positions, first + 1, 40) or not scalar_range_punct(source, count, positions, end - 1, 41):
+        return False
+    start: i64 = typed_position(positions, first + 2)
+    last: i64 = typed_position(positions, end - 2)
+    if start < 0 or last < start or last >= count:
+        return False
+    if not native_expr(source, tokens, count, start, token_end(source, count, last), names, state, ir):
+        return False
+    return native_push(ir, state, 49, 0)
+
+def native_span(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if count < 1 or count > 65536 or count > len(source) or first < 0 or first > 253 or first >= end or end < 1 or end > 256:
+        return False
+    start: i64 = typed_position(positions, first)
+    if start < 0 or start >= count:
+        return False
+    if typed_word(source, count, start, 10):
+        return native_to_float(source, tokens, count, positions, first, end, names, state, ir)
+    if native_float_kind(source, count, positions, first, end, names, state):
+        return native_float_span(source, count, positions, first, end, names, state, ir)
+    if scan_byte(source, count, start) == 34:
+        if end != first + 1 or typed_string_end(source, count, start) < 0:
+            return False
+        return native_literal_ir(source, count, start, ir, state)
+    if end == first + 2 and token_length(source, count, start) == 3:
+        if scan_byte(source, count, start) == 110 and scan_byte(source, count, start + 1) == 111 and scan_byte(source, count, start + 2) == 116:
+            last_not: i64 = typed_position(positions, first + 1)
+            if last_not < 0 or last_not >= count:
+                return False
+            if not native_expr(source, tokens, count, last_not, token_end(source, count, last_not), names, state, ir):
+                return False
+            if not native_push(ir, state, 1, 0):
+                return False
+            return native_push(ir, state, 13, 0)
+    if scalar_range_punct(source, count, positions, end - 1, 93):
+        return native_index_span(source, tokens, count, positions, first, end, names, state, ir, False)
     if end >= first + 3 and scalar_range_punct(source, count, positions, first + 1, 40):
+        builtin: i64 = native_builtin(source, count, start)
+        if builtin >= 51 and builtin <= 56:
+            return native_platform_span(source, tokens, count, positions, first, end, names, state, ir, builtin)
+        if builtin >= 22 and builtin <= 37:
+            return native_builtin_span(source, tokens, count, positions, first, end, names, state, ir, builtin)
         function_index: i64 = native_function_lookup(source, count, start, state)
         if function_index >= 0:
             return native_call_span(source, tokens, count, positions, first, end, names, state, ir, function_index)
@@ -535,6 +957,183 @@ def native_for(source: slice[i64], tokens: slice[i64], count: i64, positions: sl
         return False
     return native_open(state, frames, indent, 4, pc - 1, start, slot)
 
+def native_index_store(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, names: mut slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if width < 6 or width > 256:
+        return False
+    close: i64 = -1
+    for p in range(2, 254):
+        if p < width - 2 and scalar_range_punct(source, count, positions, p, 93):
+            close = p
+            break
+    if close < 3 or close > 253:
+        return False
+    if not scalar_range_punct(source, count, positions, close + 1, 61):
+        return False
+    if not native_index_span(source, tokens, count, positions, 0, close + 1, names, state, ir, True):
+        return False
+    if not native_span(source, tokens, count, positions, close + 2, width, names, state, ir):
+        return False
+    if not native_push(ir, state, 33, 0):
+        return False
+    discard: i64 = native_slot(source, count, -1, names, state, True)
+    if discard < 0:
+        return False
+    return native_push(ir, state, 3, discard)
+
+def native_declaration(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, names: mut slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    first: i64 = typed_position(positions, 0)
+    if width < 5 or not scalar_range_punct(source, count, positions, 1, 58):
+        return False
+    local_type: i64 = signature_word(source, count, typed_position(positions, 2))
+    value_start: i64 = 4
+    if local_type == 5 or local_type == 8:
+        if local_type == 5:
+            if width < 9 or signature_word(source, count, typed_position(positions, 3)) != 8:
+                return False
+            value_start = 8
+        else:
+            if width < 8 or not scalar_range_punct(source, count, positions, 3, 91) or signature_word(source, count, typed_position(positions, 4)) != 1 or not scalar_range_punct(source, count, positions, 5, 93):
+                return False
+            value_start = 7
+        if local_type == 5:
+            if not scalar_range_punct(source, count, positions, 4, 91) or signature_word(source, count, typed_position(positions, 5)) != 1 or not scalar_range_punct(source, count, positions, 6, 93) or not scalar_range_punct(source, count, positions, 7, 61):
+                return False
+    elif local_type != 1 and local_type != 3 and local_type != 4 and local_type != 6:
+        return False
+    elif not scalar_range_punct(source, count, positions, 3, 61):
+        return False
+    slot: i64 = native_slot(source, count, first, names, state, False)
+    if slot < 0 or slot >= 128:
+        return False
+    if len(state) >= 263:
+        slice_ir_set(state, 135 + slot, local_type)
+    if not native_span(source, tokens, count, positions, value_start, width, names, state, ir):
+        return False
+    return native_push(ir, state, 3, slot)
+
+def native_assignment(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, names: mut slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    first: i64 = typed_position(positions, 0)
+    if scalar_range_punct(source, count, positions, 1, 91):
+        return native_index_store(source, tokens, count, positions, width, names, state, ir)
+    assigned_slot: i64 = native_lookup(source, count, first, names, slice_ir_get(state, 1))
+    if assigned_slot < 0:
+        return False
+    eq: i64 = 1
+    if not scalar_range_punct(source, count, positions, eq, 61):
+        if width < 4 or not scalar_range_punct(source, count, positions, 2, 61):
+            return False
+        eq = 2
+        if not native_push(ir, state, 2, assigned_slot):
+            return False
+    if not native_span(source, tokens, count, positions, eq + 1, width, names, state, ir):
+        return False
+    if eq == 2:
+        operator: i64 = scan_byte(source, count, typed_position(positions, 1))
+        if operator == 43:
+            if not native_push(ir, state, 4, 0):
+                return False
+        elif operator == 45:
+            if not native_push(ir, state, 5, 0):
+                return False
+        else:
+            return False
+    return native_push(ir, state, 3, assigned_slot)
+
+def native_statement_call(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, names: mut slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    if width < 2 or width > 256:
+        return False
+    first: i64 = typed_position(positions, 0)
+    if not scalar_range_punct(source, count, positions, 1, 40):
+        return False
+    if not native_span(source, tokens, count, positions, 0, width, names, state, ir):
+        return False
+    slot: i64 = native_slot(source, count, -1, names, state, True)
+    if slot < 0:
+        return False
+    return native_push(ir, state, 3, slot)
+
+def native_bool_result(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: slice[i64]) -> bool:
+    if first < 0 or first > 253 or end <= first or end > 256:
+        return False
+    pos: i64 = typed_position(positions, first)
+    if count < 1 or count > 65536 or count > len(source) or pos < 0 or pos >= count:
+        return False
+    if native_bool_literal(source, count, pos) >= 0:
+        return True
+    if end == first + 1:
+        slot: i64 = native_lookup(source, count, pos, names, slice_ir_get(state, 1))
+        if slot >= 0 and slot < 128 and len(state) >= 263:
+            return slice_ir_get(state, 135 + slot) == 6
+        return False
+    if token_length(source, count, pos) == 3:
+        if scan_byte(source, count, pos) == 110 and scan_byte(source, count, pos + 1) == 111 and scan_byte(source, count, pos + 2) == 116:
+            return True
+    if scalar_range_punct(source, count, positions, first + 1, 40):
+        builtin: i64 = native_builtin(source, count, pos)
+        if builtin == 26 or builtin == 37 or builtin == 51 or builtin == 52 or builtin == 56:
+            return True
+        if len(state) >= 295:
+            index: i64 = native_function_lookup(source, count, pos, state)
+            if index >= 0 and index < 32:
+                return slice_ir_get(state, 263 + index) == 6
+    for p in range(0, 256):
+        if p > first and p < end:
+            op: i64 = native_token_operator(source, count, typed_position(positions, p), False)
+            if op <= -6 and op >= -11:
+                return True
+    return False
+
+def native_float_result(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: slice[i64]) -> bool:
+    if first < 0 or first > 253:
+        return False
+    if not native_float_kind(source, count, positions, first, end, names, state):
+        if len(state) >= 295 and scalar_range_punct(source, count, positions, first + 1, 40):
+            index: i64 = native_function_lookup(source, count, typed_position(positions, first), state)
+            if index >= 0 and index < 32:
+                return slice_ir_get(state, 263 + index) == 3
+        return False
+    for p in range(0, 256):
+        if p > first and p < end:
+            op: i64 = native_float_opcode(source, count, typed_position(positions, p))
+            if op >= 43 and op <= 48:
+                return False
+    return True
+
+@pure
+def native_string_kind(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: slice[i64]) -> bool:
+    if first < 0 or first > 253 or len(state) < 263:
+        return False
+    if end != first + 1:
+        return False
+    pos: i64 = typed_position(positions, first)
+    if scan_byte(source, count, pos) == 34:
+        return True
+    slot: i64 = native_lookup(source, count, pos, names, slice_ir_get(state, 1))
+    if slot < 0 or slot >= 128:
+        return False
+    return slice_ir_get(state, 135 + slot) == 4
+
+def native_print_or_call(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, names: mut slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    first: i64 = typed_position(positions, 0)
+    if typed_word(source, count, first, 7):
+        if width < 4:
+            return False
+        if not scalar_range_punct(source, count, positions, 1, 40) or not scalar_range_punct(source, count, positions, width - 1, 41):
+            return False
+        is_bool: bool = native_bool_result(source, count, positions, 2, width - 1, names, state)
+        is_float: bool = native_float_result(source, count, positions, 2, width - 1, names, state)
+        is_string: bool = native_string_kind(source, count, positions, 2, width - 1, names, state)
+        if not native_span(source, tokens, count, positions, 2, width - 1, names, state, ir):
+            return False
+        if is_bool:
+            return native_push(ir, state, 57, 0)
+        if is_float:
+            return native_push(ir, state, 50, 0)
+        if is_string:
+            return native_push(ir, state, 38, 0)
+        return native_push(ir, state, 19, 0)
+    return native_statement_call(source, tokens, count, positions, width, names, state, ir)
+
 def native_simple(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], width: i64, kind: i64, names: mut slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
     if width < 2 or width > 256:
         return False
@@ -543,45 +1142,12 @@ def native_simple(source: slice[i64], tokens: slice[i64], count: i64, positions:
         if not native_span(source, tokens, count, positions, 1, width, names, state, ir):
             return False
         return native_push(ir, state, 18, 0)
-    if typed_word(source, count, first, 7):
-        if width < 4 or not scalar_range_punct(source, count, positions, 1, 40) or not scalar_range_punct(source, count, positions, width - 1, 41):
-            return False
-        if not native_span(source, tokens, count, positions, 2, width - 1, names, state, ir):
-            return False
-        return native_push(ir, state, 19, 0)
+    if kind == 17:
+        return native_print_or_call(source, tokens, count, positions, width, names, state, ir)
     if kind == 15:
-        if width < 5 or not scalar_range_punct(source, count, positions, 1, 58) or signature_word(source, count, typed_position(positions, 2)) != 1 or not scalar_range_punct(source, count, positions, 3, 61):
-            return False
-        slot: i64 = native_slot(source, count, first, names, state, False)
-        if slot < 0:
-            return False
-        if not native_span(source, tokens, count, positions, 4, width, names, state, ir):
-            return False
-        return native_push(ir, state, 3, slot)
+        return native_declaration(source, tokens, count, positions, width, names, state, ir)
     if kind == 16:
-        assigned_slot: i64 = native_lookup(source, count, first, names, slice_ir_get(state, 1))
-        if assigned_slot < 0:
-            return False
-        eq: i64 = 1
-        if not scalar_range_punct(source, count, positions, eq, 61):
-            if width < 4 or not scalar_range_punct(source, count, positions, 2, 61):
-                return False
-            eq = 2
-            if not native_push(ir, state, 2, assigned_slot):
-                return False
-        if not native_span(source, tokens, count, positions, eq + 1, width, names, state, ir):
-            return False
-        if eq == 2:
-            operator: i64 = scan_byte(source, count, typed_position(positions, 1))
-            if operator == 43:
-                if not native_push(ir, state, 4, 0):
-                    return False
-            elif operator == 45:
-                if not native_push(ir, state, 5, 0):
-                    return False
-            else:
-                return False
-        return native_push(ir, state, 3, assigned_slot)
+        return native_assignment(source, tokens, count, positions, width, names, state, ir)
     return False
 
 @pure
@@ -708,6 +1274,8 @@ def native_collect_header(source: slice[i64], tokens: slice[i64], count: i64, fi
     encoded: i64 = name + 1
     slice_ir_set(state, dest, encoded)
     slice_ir_set(state, next_dest, argc)
+    if len(state) >= 295 and width >= 8 and width <= 40:
+        slice_ir_set(state, 263 + index, signature_word(source, count, typed_position(positions, width - 2)))
     slice_ir_set(state, 4, next_index)
     return True
 
@@ -780,6 +1348,10 @@ def native_switch_function(source: slice[i64], tokens: slice[i64], count: i64, f
     argc: i64 = native_header(source, count, positions, width, names, state, True)
     if argc < 0:
         return False
+    if width < 8 or width > 40:
+        return False
+    if signature_word(source, count, typed_position(positions, width - 2)) == 7:
+        slice_ir_set(state, 132, 1)
     return native_push(ir, state, 21, argc)
 
 def native_start(ir: mut slice[i64], state: mut slice[i64]) -> bool:
@@ -800,7 +1372,7 @@ def native_lower(source: slice[i64], tokens: slice[i64], count: i64, ir: mut sli
     records: mut slice[i64] = alloc_i64(1024)
     positions: mut slice[i64] = alloc_i64(256)
     names: mut slice[i64] = alloc_i64(128)
-    state: mut slice[i64] = alloc_i64(135)
+    state: mut slice[i64] = alloc_i64(295)
     frames: mut slice[i64] = alloc_i64(160)
     rows: i64 = scan_statements(source, tokens, count, 0, count, records)
     valid: bool = rows >= 2 and rows <= 256

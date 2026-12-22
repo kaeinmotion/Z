@@ -1,5 +1,60 @@
 import "../../../bootstrap/native_validate.z"
 
+def validate_literals() -> bool:
+    ir: mut slice[i64] = alloc_i64(16)
+    # A jump to a literal start is valid. Its bytes and end marker are data.
+    ir[0] = 16
+    ir[1] = 1
+    ir[2] = 34
+    ir[3] = 4
+    ir[4] = 35
+    ir[5] = 65
+    ir[6] = 35
+    ir[7] = 255
+    ir[8] = 36
+    ir[9] = 0
+    ir[10] = 18
+    ir[11] = 0
+    valid: bool = native_validate(ir, 6, 0)
+    ir[1] = 2
+    into_byte: bool = native_validate(ir, 6, 0)
+    ir[1] = 3
+    into_end: bool = native_validate(ir, 6, 0)
+    ir[1] = 1
+    ir[5] = 256
+    large_byte: bool = native_validate(ir, 6, 0)
+    ir[5] = -1
+    negative_byte: bool = native_validate(ir, 6, 0)
+    ir[5] = 65
+    ir[4] = 34
+    nested: bool = native_validate(ir, 6, 0)
+    ir[4] = 35
+    ir[8] = 1
+    missing_end: bool = native_validate(ir, 6, 0)
+    ir[8] = 36
+    ir[9] = 1
+    bad_end: bool = native_validate(ir, 6, 0)
+    ir[9] = 0
+    ir[3] = 2
+    early_end: bool = native_validate(ir, 6, 0)
+    ir[3] = 6
+    past_end: bool = native_validate(ir, 6, 0)
+    ir[0] = 35
+    ir[1] = 0
+    stray_byte: bool = native_validate(ir, 6, 0)
+    ir[0] = 36
+    stray_end: bool = native_validate(ir, 6, 0)
+    # Empty literals are valid too.
+    ir[0] = 34
+    ir[1] = 1
+    ir[2] = 36
+    ir[3] = 0
+    ir[4] = 18
+    ir[5] = 0
+    empty: bool = native_validate(ir, 3, 0)
+    free_slice(ir)
+    return valid and empty and not into_byte and not into_end and not large_byte and not negative_byte and not nested and not missing_end and not bad_end and not early_end and not past_end and not stray_byte and not stray_end
+
 def main() -> i64:
     ir: mut slice[i64] = alloc_i64(32)
     ir[0] = 1
@@ -71,7 +126,33 @@ def main() -> i64:
     ir[12] = 18
     ir[13] = 0
     recursive: bool = native_validate(ir, 7, 1)
+    io_valid: bool = True
+    for op in range(22, 34):
+        if op == 28:
+            ir[0] = op
+            ir[1] = 0
+            ir[2] = 18
+            ir[3] = 0
+            io_valid = io_valid and native_validate(ir, 2, 0) and native_stack_depth(op, 256) < 0
+        else:
+            needed: i64 = 1
+            if op == 26 or op == 32:
+                needed = 2
+            elif op == 33:
+                needed = 3
+            for j in range(0, 3):
+                if j < needed:
+                    native_vset(ir, j * 2, 1)
+                    native_vset(ir, j * 2 + 1, 1)
+            native_vset(ir, needed * 2, op)
+            native_vset(ir, needed * 2 + 1, 0)
+            native_vset(ir, (needed + 1) * 2, 18)
+            native_vset(ir, (needed + 1) * 2 + 1, 0)
+            io_valid = io_valid and native_validate(ir, needed + 2, 0) and native_stack_depth(op, needed - 1) < 0
+            native_vset(ir, (needed - 1) * 2, op)
+            native_vset(ir, needed * 2, 18)
+            io_valid = io_valid and not native_validate(ir, needed + 1, 0)
     free_slice(ir)
-    if not valid or mismatch or underflow or target or slot or not slot_ok or not call_ok or arity or nonentry or cross or not recursive:
+    if not valid or mismatch or underflow or target or slot or not slot_ok or not call_ok or arity or nonentry or cross or not recursive or not io_valid or not validate_literals():
         return 1
     return 0

@@ -1,0 +1,11 @@
+def first(values: slice[i64]) -> i64:
+    requires len(values) > 0
+    return values[0]
+
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(1)
+    values[0] = 42
+    result: i64 = first(values)
+    print(result)
+    free_slice(values)
+    return 0

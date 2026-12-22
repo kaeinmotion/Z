@@ -1,0 +1,35 @@
+def main() -> i64:
+    source: i64 = file_open(arg_at(1))
+    if source < 0:
+        return 1
+    output: i64 = file_create(arg_at(2))
+    if output < 0:
+        file_close(source)
+        return 2
+    first: i64 = file_read_byte(source)
+    print(first)
+    if first >= 0:
+        written: bool = file_write_byte(output, first)
+        if not written:
+            file_close(source)
+            file_close(output)
+            return 3
+    second: i64 = file_read_byte(source)
+    print(second)
+    if second >= 0:
+        file_write_byte(output, second)
+    third: i64 = file_read_byte(source)
+    print(third)
+    if third >= 0:
+        file_write_byte(output, third)
+    fourth: i64 = file_read_byte(source)
+    print(fourth)
+    if fourth >= 0:
+        file_write_byte(output, fourth)
+    fifth: i64 = file_read_byte(source)
+    print(fifth)
+    if fifth >= 0:
+        file_write_byte(output, fifth)
+    file_close(source)
+    file_close(output)
+    return 0

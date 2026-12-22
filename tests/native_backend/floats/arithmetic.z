@@ -1,0 +1,9 @@
+def main() -> i64:
+    a: f64 = 7.5
+    b: f64 = 2.0
+    print(a + b)
+    print(a - b)
+    print(a * b)
+    print(a / b)
+    print(to_f64(-12))
+    return 0

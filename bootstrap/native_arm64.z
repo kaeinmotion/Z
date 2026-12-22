@@ -1,3 +1,6 @@
+import "native_memory_arm64.z"
+import "native_float_arm64.z"
+import "native_file_extra_arm64.z"
 # Mach-O ARM64 scalar stack IR emitter. The frontend validates stack and types.
 # Labels use instruction indices. Locals are eight-byte slots below x29.
 @pure
@@ -109,7 +112,7 @@ def arm64_valid_ir(ir: slice[i64], count: i64, locals: i64) -> bool:
     for i in range(0, count):
         op: i64 = arm64_get(ir, i * 2)
         arg: i64 = arm64_get(ir, i * 2 + 1)
-        if op < 1 or op > 21:
+        if op < 1 or op > 57:
             return False
         if op == 20:
             if arg < 0 or arg > 1600008:
@@ -126,11 +129,73 @@ def arm64_valid_ir(ir: slice[i64], count: i64, locals: i64) -> bool:
             return False
     return True
 
-def arm64_instruction(output: i64, op: i64, arg: i64) -> bool:
+def arm64_file(output: i64, op: i64) -> bool:
+    if op == 26:
+        if not file_write_str(output, "    ldr x1, [sp], #16\n"):
+            return False
+    if not file_write_str(output, "    ldr x0, [sp], #16\n    bl "):
+        return False
+    valid: bool = False
+    if op == 22:
+        valid = file_write_str(output, "Lz_file_open")
+    elif op == 23:
+        valid = file_write_str(output, "Lz_file_read")
+    elif op == 24:
+        valid = file_write_str(output, "Lz_file_close")
+    elif op == 25:
+        valid = file_write_str(output, "Lz_file_create")
+    elif op == 26:
+        valid = file_write_str(output, "Lz_file_write")
+    return valid and file_write_str(output, "\n    str x0, [sp, #-16]!\n")
+
+def arm64_arg_at(output: i64, arg: i64) -> bool:
+    if not file_write_str(output, "    ldr x9, [sp], #16\n    adrp x10, Lz_argc@PAGE\n    ldr x10, [x10, Lz_argc@PAGEOFF]\n    cmp x9, x10\n    b.hs 1f\n    adrp x10, Lz_argv@PAGE\n    ldr x10, [x10, Lz_argv@PAGEOFF]\n    ldr x9, [x10, x9, lsl #3]\n    b 2f\n1:  adrp x9, Lz_empty@PAGE\n    add x9, x9, Lz_empty@PAGEOFF\n2:  str x9, [sp, #-16]!\n"):
+        return False
+    return True
+
+def arm64_file_helpers(output: i64) -> bool:
+    if not file_write_str(output, ".zerofill __DATA,__bss,Lz_files,2048,3\n.zerofill __DATA,__bss,Lz_argc,8,3\n.zerofill __DATA,__bss,Lz_argv,8,3\n.section __TEXT,__text,regular,pure_instructions\nLz_file_open:\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    str x0, [sp, #-16]!\n    adrp x1, Lz_mode_r@PAGE\n    add x1, x1, Lz_mode_r@PAGEOFF\n    bl Lz_file_acquire\n    ldr x1, [sp], #16\n    bl Lz_file_open_record\n    ldp x29, x30, [sp], #16\n    ret\nLz_file_create:\n    adrp x1, Lz_mode_w@PAGE\n    add x1, x1, Lz_mode_w@PAGEOFF\nLz_file_acquire:\n    cbz x0, 3f\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    stp x0, x1, [sp, #-16]!\n    mov x1, #4096\n    bl _strnlen\n    mov x9, x0\n    ldp x0, x1, [sp], #16\n    ldp x29, x30, [sp], #16\n    cmp x9, #1, lsl #12\n    b.hs 3f\n    adrp x10, Lz_files@PAGE\n    add x10, x10, Lz_files@PAGEOFF\n    mov x9, #0\n1:  cmp x9, #256\n    b.hs 3f\n    ldr x11, [x10, x9, lsl #3]\n    cbz x11, 2f\n    add x9, x9, #1\n    b 1b\n2:  stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    str x9, [sp, #-16]!\n    bl _fopen\n    ldr x9, [sp], #16\n    ldp x29, x30, [sp], #16\n    cbz x0, 3f\n    adrp x10, Lz_files@PAGE\n    add x10, x10, Lz_files@PAGEOFF\n    str x0, [x10, x9, lsl #3]\n    mov x0, x9\n    ret\n3:  mov x0, #-1\n    ret\n"):
+        return False
+    if not file_write_str(output, "Lz_file_read:\n    cmp x0, #255\n    b.hi Lz_read_bad\n    adrp x9, Lz_files@PAGE\n    add x9, x9, Lz_files@PAGEOFF\n    ldr x0, [x9, x0, lsl #3]\n    cbz x0, Lz_read_bad\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    str x0, [sp, #-16]!\n    bl _fgetc\n    cmn w0, #1\n    b.ne Lz_read_done\n    ldr x0, [sp]\n    bl _ferror\n    cbnz w0, Lz_io_abort\n    mov x0, #-1\n    b Lz_read_return\nLz_read_done:\n    sxtw x0, w0\nLz_read_return:\n    add sp, sp, #16\n    ldp x29, x30, [sp], #16\n    ret\nLz_read_bad:\n    mov x0, #-1\n    ret\nLz_file_close:\n    cmp x0, #255\n    b.hi Lz_close_done\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    bl Lz_file_clear_path\n    ldp x29, x30, [sp], #16\n    adrp x9, Lz_files@PAGE\n    add x9, x9, Lz_files@PAGEOFF\n    ldr x10, [x9, x0, lsl #3]\n    str xzr, [x9, x0, lsl #3]\n    cbz x10, Lz_close_done\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    mov x0, x10\n    bl _fclose\n    cbnz w0, Lz_io_abort\n    ldp x29, x30, [sp], #16\nLz_close_done:\n    mov x0, #0\n    ret\n"):
+        return False
+    return file_write_str(output, "Lz_file_write:\n    cmp x0, #255\n    b.hi Lz_write_bad\n    cmp x1, #255\n    b.hi Lz_write_bad\n    adrp x9, Lz_files@PAGE\n    add x9, x9, Lz_files@PAGEOFF\n    ldr x10, [x9, x0, lsl #3]\n    cbz x10, Lz_write_bad\n    mov x0, x1\n    mov x1, x10\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    bl _fputc\n    cmp w0, #-1\n    cset x0, ne\n    ldp x29, x30, [sp], #16\n    ret\nLz_write_bad:\n    mov x0, #0\n    ret\nLz_io_abort:\n    b _abort\n.section __TEXT,__cstring,cstring_literals\nLz_mode_r: .asciz \"rb\"\nLz_mode_w: .asciz \"wb\"\nLz_empty: .byte 0\n")
+
+def arm64_literal(output: i64, op: i64, arg: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 4096 or arg < 0 or arg >= 4096:
+        return False
+    if op == 34:
+        return file_write_str(output, "    adr x9, ") and arm64_label(output, pc + 1) and file_write_str(output, "\n    str x9, [sp, #-16]!\n    b ") and arm64_label(output, arg + 1) and file_write_str(output, "\n")
+    if op == 35 and arg >= 0 and arg <= 255:
+        return file_write_str(output, "    .byte ") and arm64_decimal(output, arg) and file_write_str(output, "\n")
+    if op == 36:
+        return file_write_str(output, "    .byte 0\n    .p2align 2\n")
+    return False
+
+def arm64_instruction(output: i64, op: i64, arg: i64, pc: i64) -> bool:
+    if op == 57:
+        return file_write_str(output, "    ldr x9, [sp], #16\n    adrp x10, Lz_true@PAGE\n    add x10, x10, Lz_true@PAGEOFF\n    adrp x11, Lz_false@PAGE\n    add x11, x11, Lz_false@PAGEOFF\n    cmp x9, #0\n    csel x0, x10, x11, ne\n    bl _puts\n")
+    if op >= 51 and op <= 56:
+        return native_arm64_file_extra_instruction(output, op)
+    if op >= 39 and op <= 50:
+        return native_arm64_float_instruction(output, op)
+    if op == 37:
+        return file_write_str(output, "    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    bl Lz_file_string\n    str x0, [sp, #-16]!\n")
+    if op == 38:
+        return file_write_str(output, "    ldr x0, [sp], #16\n    bl _puts\n")
+    if op >= 34 and op <= 36:
+        return arm64_literal(output, op, arg, pc)
+    if op >= 29 and op <= 33:
+        return native_arm64_memory_instruction(output, op)
     if op == 20:
         return arm64_call(output, arg)
     if op == 21:
         return arm64_entry(output, arg)
+    if op >= 22 and op <= 26:
+        return arm64_file(output, op)
+    if op == 27:
+        return arm64_arg_at(output, arg)
+    if op == 28:
+        return file_write_str(output, "    adrp x9, Lz_argc@PAGE\n    ldr x9, [x9, Lz_argc@PAGEOFF]\n    str x9, [sp, #-16]!\n")
     valid: bool = True
     if valid and op == 1:
         valid = arm64_constant(output, arg)
@@ -180,10 +245,16 @@ def arm64_instruction(output: i64, op: i64, arg: i64) -> bool:
         valid = file_write_str(output, "    ldr x9, [sp], #16\n    str x9, [sp, #-16]!\n    str x9, [sp]\n    adrp x0, Lz_fmt@PAGE\n    add x0, x0, Lz_fmt@PAGEOFF\n    bl _printf\n    add sp, sp, #16\n")
     return valid
 
+def arm64_string_helper(output: i64) -> bool:
+    return file_write_str(output, ".section __TEXT,__text,regular,pure_instructions\nLz_file_string:\n    cmp x0, #255\n    b.hi Lz_string_bad\n    cbz x1, Lz_string_bad\n    adrp x9, Lz_files@PAGE\n    add x9, x9, Lz_files@PAGEOFF\n    ldr x10, [x9, x0, lsl #3]\n    cbz x10, Lz_string_bad\n    mov x0, x1\n    mov x1, x10\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    bl _fputs\n    cmn w0, #1\n    cset x0, ne\n    ldp x29, x30, [sp], #16\n    ret\nLz_string_bad:\n    mov x0, #0\n    ret\n")
+
+def arm64_bool_data(output: i64) -> bool:
+    return file_write_str(output, ".section __TEXT,__cstring,cstring_literals\nLz_true: .asciz \"true\"\nLz_false: .asciz \"false\"\n")
+
 def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> bool:
     if output < 0 or not arm64_valid_ir(ir, count, locals):
         return False
-    if not file_write_str(output, ".section __TEXT,__text,regular,pure_instructions\n.globl _main\n.p2align 2\n_main:\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    sub sp, sp, #1024\n"):
+    if not file_write_str(output, ".section __TEXT,__text,regular,pure_instructions\n.globl _main\n.p2align 2\n_main:\n    adrp x9, Lz_argc@PAGE\n    str x0, [x9, Lz_argc@PAGEOFF]\n    adrp x9, Lz_argv@PAGE\n    str x1, [x9, Lz_argv@PAGEOFF]\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    sub sp, sp, #1024\n"):
         return False
     valid: bool = True
     for i in range(0, count):
@@ -194,7 +265,19 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> b
             arg: i64 = arm64_get(ir, i * 2 + 1)
             valid = arm64_label(output, i) and file_write_str(output, ":\n")
             if valid:
-                valid = arm64_instruction(output, op, arg)
+                valid = arm64_instruction(output, op, arg, i)
+    if valid:
+        valid = native_arm64_memory_runtime(output)
+    if valid:
+        valid = arm64_file_helpers(output)
+    if valid:
+        valid = arm64_string_helper(output)
+    if valid:
+        valid = native_arm64_file_extra_runtime(output)
+    if valid:
+        valid = native_arm64_float_runtime(output)
+    if valid:
+        valid = arm64_bool_data(output)
     if valid:
         valid = file_write_str(output, ".section __TEXT,__cstring,cstring_literals\nLz_fmt:\n    .asciz \"%lld\\n\"\n.subsections_via_symbols\n")
     return valid

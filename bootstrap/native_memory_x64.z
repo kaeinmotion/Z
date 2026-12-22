@@ -1,0 +1,33 @@
+# Native slices use an eight-byte length followed by eight-byte elements.
+def native_x64_memory_instruction(output: i64, op: i64) -> bool:
+    valid: bool = False
+    if op >= 29 and op <= 33:
+        valid = True
+    if not valid:
+        return False
+    if op == 33 and not file_write_str(output, " popq %rdx\n"):
+        return False
+    if (op == 32 or op == 33) and not file_write_str(output, " popq %rsi\n"):
+        return False
+    if not file_write_str(output, " popq %rdi\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n"):
+        return False
+    if op == 29:
+        valid = file_write_str(output, " call .Lz_mem_alloc\n")
+    elif op == 30:
+        valid = file_write_str(output, " call .Lz_mem_free\n")
+    elif op == 31:
+        valid = file_write_str(output, " call .Lz_mem_len\n")
+    elif op == 32:
+        valid = file_write_str(output, " call .Lz_mem_get\n")
+    else:
+        valid = file_write_str(output, " call .Lz_mem_set\n")
+    return valid and file_write_str(output, " movq -8(%rbp),%rsp\n pushq %rax\n")
+
+def native_x64_memory_runtime(output: i64) -> bool:
+    if not file_write_str(output, ".text\n.Lz_mem_alloc:\n testq %rdi,%rdi\n js .Lz_mem_abort\n movq %rdi,%rax\n shrq $61,%rax\n jnz .Lz_mem_abort\n pushq %rdi\n addq $1,%rdi\n movq $8,%rsi\n call calloc@PLT\n popq %rdx\n testq %rax,%rax\n jz .Lz_mem_abort\n movq %rdx,(%rax)\n ret\n"):
+        return False
+    if not file_write_str(output, ".Lz_mem_free:\n subq $8,%rsp\n call free@PLT\n addq $8,%rsp\n xorl %eax,%eax\n ret\n.Lz_mem_len:\n testq %rdi,%rdi\n jz .Lz_mem_abort\n movq (%rdi),%rax\n ret\n"):
+        return False
+    if not file_write_str(output, ".Lz_mem_get:\n testq %rdi,%rdi\n jz .Lz_mem_abort\n cmpq (%rdi),%rsi\n jae .Lz_mem_abort\n movq 8(%rdi,%rsi,8),%rax\n ret\n"):
+        return False
+    return file_write_str(output, ".Lz_mem_set:\n testq %rdi,%rdi\n jz .Lz_mem_abort\n cmpq (%rdi),%rsi\n jae .Lz_mem_abort\n movq %rdx,8(%rdi,%rsi,8)\n xorl %eax,%eax\n ret\n.Lz_mem_abort:\n jmp abort@PLT\n")

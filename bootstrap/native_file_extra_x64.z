@@ -1,0 +1,34 @@
+# Native file and process platform helpers. Instruction operands use the stack IR.
+def native_x64_file_extra_instruction(output: i64, op: i64) -> bool:
+    if op == 51:
+        return file_write_str(output, " popq %rsi\n popq %rdi\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n call .Lz_file_same\n movq -8(%rbp),%rsp\n pushq %rax\n")
+    if op == 52:
+        return file_write_str(output, " popq %rdi\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n call .Lz_file_rewind\n movq -8(%rbp),%rsp\n pushq %rax\n")
+    if op == 53:
+        return file_write_str(output, " movq %rsp,-8(%rbp)\n andq $-16,%rsp\n call .Lz_file_temp\n movq -8(%rbp),%rsp\n pushq %rax\n")
+    if op == 56:
+        return file_write_str(output, " popq %rdx\n popq %rsi\n popq %rdi\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n call .Lz_host_run_2\n movq -8(%rbp),%rsp\n pushq %rax\n")
+    if op == 54:
+        return file_write_str(output, " popq %rsi\n popq %rdi\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n call .Lz_file_path\n movq -8(%rbp),%rsp\n pushq %rax\n")
+    if op == 55:
+        return file_write_str(output, " popq %rsi\n popq %rdi\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n call .Lz_file_open_bytes\n movq -8(%rbp),%rsp\n pushq %rax\n")
+    return False
+
+def native_x64_file_path_runtime(output: i64) -> bool:
+    if not file_write_str(output, ".bss\n.balign 8\n.Lz_file_paths: .zero 1048576\n.text\n# rdi is the handle, rsi is a validated NUL-terminated path.\n.Lz_file_open_record:\n cmpq $255,%rdi\n ja .Lz_record_done\n movq %rdi,%rax\n shlq $12,%rax\n leaq .Lz_file_paths(%rip),%r8\n addq %rax,%r8\n movb $0,(%r8)\n testq %rsi,%rsi\n je .Lz_record_done\n xorl %ecx,%ecx\n.Lz_record_loop:\n cmpq $4096,%rcx\n jae .Lz_record_overflow\n movb (%rsi,%rcx),%al\n movb %al,(%r8,%rcx)\n testb %al,%al\n je .Lz_record_done\n incq %rcx\n jmp .Lz_record_loop\n.Lz_record_overflow:\n movb $0,(%r8)\n.Lz_record_done:\n movq %rdi,%rax\n ret\n.Lz_file_clear_path:\n cmpq $255,%rdi\n ja .Lz_clear_done\n movq %rdi,%rax\n shlq $12,%rax\n leaq .Lz_file_paths(%rip),%rcx\n movb $0,(%rcx,%rax)\n.Lz_clear_done:\n movq %rdi,%rax\n ret\n"):
+        return False
+    if not file_write_str(output, ".text\n.Lz_file_path:\n cmpq $255,%rdi\n ja .Lz_path_bad\n testq %rsi,%rsi\n je .Lz_path_bad\n leaq .Lz_files(%rip),%rax\n cmpq $0,(%rax,%rdi,8)\n je .Lz_path_bad\n movq %rdi,%rax\n shlq $12,%rax\n leaq .Lz_file_paths(%rip),%r8\n addq %rax,%r8\n cmpb $0,(%r8)\n je .Lz_path_bad\n movq (%rsi),%r9\n xorl %ecx,%ecx\n.Lz_path_length:\n cmpq $4096,%rcx\n jae .Lz_path_bad\n cmpb $0,(%r8,%rcx)\n je .Lz_path_copy\n incq %rcx\n jmp .Lz_path_length\n.Lz_path_copy:\n cmpq %rcx,%r9\n jb .Lz_path_bad\n xorl %edx,%edx\n.Lz_path_copy_loop:\n cmpq %rcx,%rdx\n jae .Lz_path_done\n movzbq (%r8,%rdx),%rax\n movq %rax,8(%rsi,%rdx,8)\n incq %rdx\n jmp .Lz_path_copy_loop\n.Lz_path_done:\n movq %rcx,%rax\n ret\n.Lz_path_bad:\n movq $-1,%rax\n ret\n"):
+        return False
+    if not file_write_str(output, ".text\n.Lz_file_open_bytes:\n testq %rdi,%rdi\n je .Lz_open_bytes_bad\n cmpq $1,%rsi\n jl .Lz_open_bytes_bad\n cmpq $4096,%rsi\n jae .Lz_open_bytes_bad\n cmpq (%rdi),%rsi\n ja .Lz_open_bytes_bad\n pushq %rbp\n movq %rsp,%rbp\n subq $4096,%rsp\n movq %rdi,%r8\n xorl %ecx,%ecx\n.Lz_open_bytes_loop:\n cmpq %rsi,%rcx\n jae .Lz_open_bytes_ready\n movq 8(%r8,%rcx,8),%rax\n cmpq $1,%rax\n jl .Lz_open_bytes_fail\n cmpq $255,%rax\n ja .Lz_open_bytes_fail\n movb %al,(%rsp,%rcx)\n incq %rcx\n jmp .Lz_open_bytes_loop\n.Lz_open_bytes_ready:\n movb $0,(%rsp,%rcx)\n movq %rsp,%rdi\n call .Lz_file_open\n movq %rax,%rdi\n movq %rsp,%rsi\n call .Lz_file_open_record\n leave\n ret\n.Lz_open_bytes_fail:\n movq $-1,%rax\n leave\n ret\n.Lz_open_bytes_bad:\n movq $-1,%rax\n ret\n"):
+        return False
+    return True
+def native_x64_file_extra_runtime(output: i64) -> bool:
+    if not file_write_str(output, ".text\n.Lz_file_temp:\n pushq %rbp\n movq %rsp,%rbp\n subq $16,%rsp\n leaq .Lz_files(%rip),%rcx\n xorl %eax,%eax\n1: cmpq $256,%rax\n jae 3f\n cmpq $0,(%rcx,%rax,8)\n je 2f\n incq %rax\n jmp 1b\n2: movq %rax,-8(%rbp)\n call tmpfile@PLT\n testq %rax,%rax\n je 3f\n movq -8(%rbp),%rcx\n leaq .Lz_files(%rip),%rdx\n movq %rax,(%rdx,%rcx,8)\n movq %rcx,%rdi\n call .Lz_file_clear_path\n leave\n ret\n3: movq $-1,%rax\n leave\n ret\n"):
+        return False
+    if not file_write_str(output, ".text\n.Lz_file_rewind:\n cmpq $255,%rdi\n ja .Lz_rewind_bad\n leaq .Lz_files(%rip),%rax\n movq (%rax,%rdi,8),%rdi\n testq %rdi,%rdi\n je .Lz_rewind_bad\n pushq %rbp\n movq %rsp,%rbp\n xorl %esi,%esi\n xorl %edx,%edx\n call fseek@PLT\n testl %eax,%eax\n sete %al\n movzbq %al,%rax\n leave\n ret\n.Lz_rewind_bad:\n xorl %eax,%eax\n ret\n"):
+        return False
+    if not file_write_str(output, ".text\n.Lz_file_same:\n cmpq $255,%rdi\n ja .Lz_same_bad\n cmpq $255,%rsi\n ja .Lz_same_bad\n leaq .Lz_files(%rip),%rax\n movq (%rax,%rdi,8),%rdi\n movq (%rax,%rsi,8),%rsi\n testq %rdi,%rdi\n je .Lz_same_bad\n testq %rsi,%rsi\n je .Lz_same_bad\n pushq %rbp\n movq %rsp,%rbp\n subq $544,%rsp\n movq %rsi,-8(%rbp)\n call fileno@PLT\n testl %eax,%eax\n js .Lz_same_fail\n movl %eax,%edi\n leaq -544(%rbp),%rsi\n call fstat@PLT\n testl %eax,%eax\n jne .Lz_same_fail\n movq -8(%rbp),%rdi\n call fileno@PLT\n testl %eax,%eax\n js .Lz_same_fail\n movl %eax,%edi\n leaq -272(%rbp),%rsi\n call fstat@PLT\n testl %eax,%eax\n jne .Lz_same_fail\n movq -544(%rbp),%rax\n cmpq -272(%rbp),%rax\n jne .Lz_same_fail\n movq -536(%rbp),%rax\n cmpq -264(%rbp),%rax\n sete %al\n movzbq %al,%rax\n leave\n ret\n.Lz_same_fail:\n xorl %eax,%eax\n leave\n ret\n.Lz_same_bad:\n xorl %eax,%eax\n ret\n"):
+        return False
+    if not file_write_str(output, ".text\n.Lz_host_run_2:\n testq %rdi,%rdi\n je .Lz_host_bad\n testq %rsi,%rsi\n je .Lz_host_bad\n testq %rdx,%rdx\n je .Lz_host_bad\n pushq %rbp\n movq %rsp,%rbp\n subq $48,%rsp\n movq %rdi,-48(%rbp)\n movq %rsi,-40(%rbp)\n movq %rdx,-32(%rbp)\n movq $0,-24(%rbp)\n call fork@PLT\n testl %eax,%eax\n js .Lz_host_fail\n je .Lz_host_child\n movl %eax,-8(%rbp)\n.Lz_host_wait:\n movl -8(%rbp),%edi\n leaq -12(%rbp),%rsi\n xorl %edx,%edx\n call waitpid@PLT\n cmpl $-1,%eax\n jne .Lz_host_status\n call __errno_location@PLT\n cmpl $4,(%rax)\n je .Lz_host_wait\n jmp .Lz_host_fail\n.Lz_host_status:\n cmpl $0,-12(%rbp)\n sete %al\n movzbq %al,%rax\n leave\n ret\n.Lz_host_child:\n movq -48(%rbp),%rdi\n leaq -48(%rbp),%rsi\n call execv@PLT\n movl $127,%edi\n call _exit@PLT\n ud2\n.Lz_host_fail:\n xorl %eax,%eax\n leave\n ret\n.Lz_host_bad:\n xorl %eax,%eax\n ret\n"):
+        return False
+    return native_x64_file_path_runtime(output)
