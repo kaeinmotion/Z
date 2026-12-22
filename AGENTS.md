@@ -100,6 +100,8 @@ make bench                   # Compare z, C and Rust
   Include tabs, invalid indentation, numeric overflow and mismatched delimiters.
 - Package the Z diagnostic formatter with every native compiler and exercise
   both prebuilt and source installs. Test phase-only diagnostic streams.
+- Preserve callee-saved registers in both generated function frames and the
+  native process entry frame. Exercise recursive calls and runtime helpers.
 - Run `make native-selfhost-check` after exporter or import changes.
 - Size lexer parity buffers for the full generated self-host source; its size
   can grow beyond the original 200 KB fixture allocation.
