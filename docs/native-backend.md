@@ -18,6 +18,9 @@ The native compiler uses platform allocation and I/O interfaces. macOS
 requires Xcode Command Line Tools and the SDK. Linux requires GNU binutils and
 glibc. The macOS system assembler uses the platform toolchain. No C frontend
 compiles the compiler or user programs in the native path.
+On macOS the system assembler can invoke Xcode's integrated assembler through
+the Clang driver. Source installation is tested with a restricted PATH that
+excludes C compilers, Git, Make and Python.
 
 The allocator's size validation and byte-path validation are implemented in
 [`runtime/native_policy.z`](../runtime/native_policy.z). The compiler embeds

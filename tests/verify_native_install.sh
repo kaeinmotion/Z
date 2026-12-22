@@ -69,9 +69,23 @@ if [ "${Z_TEST_NATIVE_SOURCE_INSTALL:-0}" = 1 ]; then
     mkdir "$work/source"
     cp -R "$root/bootstrap" "$root/runtime" "$root/tools" "$root/stdlib" "$work/source/"
     tar -czf "$work/source.tar.gz" -C "$work" source
-    Z_RELEASE_BASE_URL="file://$work/missing" Z_SOURCE_ARCHIVE="$work/source.tar.gz" \
-        Z_INSTALL_PREFIX="$work/from-source" Z_BIN_DIR="$work/source-bin" sh tools/install.sh >/dev/null
-    "$work/source-bin/z" "$work/example.z" -o "$work/source-example"
+    # The macOS system assembler may invoke its integrated assembler through
+    # the Xcode driver. No C frontend is invoked by the Z build.
+    mkdir "$work/platform-bin"
+    for tool in sh dirname uname mktemp rm mv mkdir cp tar gzip grep sed chmod tr cat; do
+        location=$(command -v "$tool")
+        ln -s "$location" "$work/platform-bin/$tool"
+    done
+    if [ "$platform" = darwin ]; then
+        for tool in xcrun sw_vers realpath; do
+            location=$(command -v "$tool")
+            ln -s "$location" "$work/platform-bin/$tool"
+        done
+    fi
+    PATH="$work/platform-bin" Z_RELEASE_BASE_URL="file://$work/missing" \
+        Z_SOURCE_ARCHIVE="$work/source.tar.gz" Z_INSTALL_PREFIX="$work/from-source" \
+        Z_BIN_DIR="$work/source-bin" sh tools/install.sh >/dev/null
+    PATH="$work/platform-bin" "$work/source-bin/z" "$work/example.z" -o "$work/source-example"
     test "$("$work/source-example")" = 42
 fi
 echo "Native installation passed"
