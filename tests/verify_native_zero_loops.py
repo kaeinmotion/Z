@@ -50,7 +50,7 @@ def main():
     args = parser.parse_args()
     if args.check_fixture:
         source, expected = cases(48)
-        fixture = ROOT / "tests/native_backend/zero_loop_signed.z"
+        fixture = ROOT / "tests/zero_loop_signed.z"
         golden = fixture.with_suffix(".z.out")
         prefix = "# Signed remainder and bounded scalar loop regression cases.\n"
         if fixture.read_text() != prefix + source or golden.read_text() != "".join(f"{x}\n" for x in expected):
