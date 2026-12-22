@@ -20,6 +20,7 @@ test: z-test-native
 
 hardening-check: z-test-native
 	sh tests/verify_native_post_witness.sh
+	sh tests/verify_native_lex_diagnostics.sh
 	@echo "Native hardening fixtures passed"
 
 native-selfhost-check: native-tools

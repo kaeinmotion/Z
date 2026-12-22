@@ -77,7 +77,7 @@ if ! "$home/driver-$arch" "$input" "$work/program.s" "$protected" > "$work/diagn
                     esac
                     case "$magnitude" in ''|*[!0-9]*|0[0-9]*) witness= ;; esac
                     ;;
-                E_COMPOSED_FUNCTION|E_COMPOSED_DECLARATION|E_COMPOSED_SOURCE)
+                E_COMPOSED_FUNCTION|E_COMPOSED_DECLARATION|E_COMPOSED_SOURCE|E_LEX_TAB|E_LEX_INDENT|E_LEX_LIMIT|E_LEX_STRING|E_LEX_NUMBER|E_LEX_DELIMITER|E_LEX_TOKEN)
                     code=$first
                     IFS= read -r line || :
                     IFS= read -r column || :
@@ -116,6 +116,13 @@ if ! "$home/driver-$arch" "$input" "$work/program.s" "$protected" > "$work/diagn
             E_COMPOSED_FUNCTION) hint='Check the function types, contracts, loop invariants and supported expressions.' ;;
             E_COMPOSED_DECLARATION) hint='Check declaration syntax and explicit type annotations.' ;;
             E_COMPOSED_SOURCE) hint='Check source syntax and imports.' ;;
+            E_LEX_TAB) hint='Replace indentation tabs with spaces.' ;;
+            E_LEX_INDENT) hint='Align indentation with an enclosing block and check nesting depth.' ;;
+            E_LEX_LIMIT) hint='Reduce expression size or nesting depth.' ;;
+            E_LEX_STRING) hint='Check the string literal and its escape sequences.' ;;
+            E_LEX_NUMBER) hint='Use a valid numeric literal within the supported range.' ;;
+            E_LEX_DELIMITER) hint='Match each opening delimiter with its closing delimiter.' ;;
+            E_LEX_TOKEN) hint='Replace the unexpected character with a valid token.' ;;
             E_NATIVE_SCAN) hint='Check statement structure and native source limits.' ;;
             E_NATIVE_LOWER) hint='Check the indicated statement for unsupported native syntax.' ;;
             E_NATIVE_CALL) hint='Check function calls and native function limits.' ;;

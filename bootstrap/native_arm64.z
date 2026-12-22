@@ -581,7 +581,7 @@ def arm64_short_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) 
         return False
     return arm64_get(ir, pc * 2 + 10) == 17
 
-def arm64_short_emit(output: i64, ir: slice[i64], pc: i64) -> bool:
+def arm64_short_emit(output: i64, ir: slice[i64], pc: i64, direct: bool) -> bool:
     if pc < 0 or pc >= 262137:
         return False
     if not arm64_operand(output, arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1), False):
@@ -590,6 +590,8 @@ def arm64_short_emit(output: i64, ir: slice[i64], pc: i64) -> bool:
         return False
     if not arm64_fast_branch(output, arm64_get(ir, pc * 2 + 4), arm64_get(ir, pc * 2 + 11)):
         return False
+    if direct:
+        return True
     return file_write_str(output, "    b ") and arm64_label(output, pc + 6) and file_write_str(output, "\n")
 
 def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy: i64, path_policy: i64) -> bool:
@@ -610,7 +612,10 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, poli
             if op == 34 and arg >= 0 and arg < 262144:
                 target = arg + 1
             if op == 16 or op == 17 or op == 20 or op == 34:
-                arm64_set(targets, target, 1)
+                if arm64_get(targets, target) == 0:
+                    arm64_set(targets, target, 1)
+                else:
+                    arm64_set(targets, target, 2)
     valid: bool = True
     skip: i64 = 0
     for i in range(0, count):
@@ -623,8 +628,11 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, poli
                 valid = arm64_label(output, i) and file_write_str(output, ":\n")
             if valid:
                 if arm64_short_match(ir, targets, count, i):
-                    valid = arm64_short_emit(output, ir, i)
+                    direct: bool = arm64_get(targets, i + 4) == 0 and arm64_get(targets, i + 5) == 1
+                    valid = arm64_short_emit(output, ir, i, direct)
                     skip = i + 4
+                    if direct:
+                        skip = i + 6
                 elif arm64_update_match(ir, targets, count, i):
                     valid = arm64_update_emit(output, ir, i)
                     skip = i + 4

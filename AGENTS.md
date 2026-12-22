@@ -92,9 +92,12 @@ make bench                   # Compare z, C and Rust
   becomes able to compile itself. A restricted compiler fixed point alone
   does not establish full language verification.
 
-- Regenerate `bootstrap/selfhost.z` with `make export-selfhost` after changing
-  the modular compiler. `make selfhost-check` verifies byte-for-byte exporter
-  parity before checking successive compiler stages.
+- Regenerate both native seeds after changing compiler sources. Run
+  `sh tools/refresh_native_seed.sh` and, on macOS ARM64,
+  `sh tools/refresh_x64_seed_from_arm64.sh`. Verify both targets in CI.
+- Count incoming branch edges before removing short-circuit blocks.
+- Test lexical diagnostics against byte offsets in the flattened source.
+  Include tabs, invalid indentation, numeric overflow and mismatched delimiters.
 - Run `make native-selfhost-check` after exporter or import changes.
 - Size lexer parity buffers for the full generated self-host source; its size
   can grow beyond the original 200 KB fixture allocation.

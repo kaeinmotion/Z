@@ -1,5 +1,22 @@
 import "composed_driver.z"
 
+# Report byte-based locations from the source rather than lexer state.
+def native_lex_location(source: slice[i64], count: i64, offset: i64) -> void:
+    if count < 0 or count > 1000000 or count > len(source) or offset < 0 or offset > count:
+        print(0)
+        print(0)
+        return
+    line: i64 = 1
+    column: i64 = 1
+    for i in range(0, offset):
+        if source[i] == 10:
+            line = te_small_add(line, 1)
+            column = 1
+        else:
+            column = te_small_add(column, 1)
+    print(line)
+    print(column)
+
 # Verify a flattened source snapshot using the Z proof checker. Restore the
 # lexer tokens afterwards because native lowering uses the unmarked stream.
 def native_verify_flat(source: slice[i64], tokens: mut slice[i64], count: i64) -> bool:
@@ -7,7 +24,26 @@ def native_verify_flat(source: slice[i64], tokens: mut slice[i64], count: i64) -
         return False
     if len(tokens) < count or len(tokens) - count < 1025:
         return False
-    marked: i64 = token_stream_lex_marks(source, count, tokens)
+    error: mut slice[i64] = alloc_i64(4)
+    marked: i64 = token_stream_lex_marks_error(source, count, tokens, error)
+    if marked != count and error[0] > 0:
+        code: i64 = error[0]
+        if code == 1:
+            print("E_LEX_TAB")
+        elif code == 2 or code == 3:
+            print("E_LEX_INDENT")
+        elif code == 4:
+            print("E_LEX_LIMIT")
+        elif code == 5:
+            print("E_LEX_STRING")
+        elif code == 6 or code == 7:
+            print("E_LEX_NUMBER")
+        elif code == 8:
+            print("E_LEX_DELIMITER")
+        else:
+            print("E_LEX_TOKEN")
+        native_lex_location(source, count, error[1])
+    free_slice(error)
     valid: bool = marked == count
     if valid:
         valid = cd_mask_inline(source, tokens, count)

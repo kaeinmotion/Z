@@ -878,7 +878,17 @@ def token_stream_mark_record(source: slice[i64], count: i64, records: slice[i64]
 
 def token_stream_lex_marks(source: slice[i64], count: i64, tokens: mut slice[i64]) -> i64:
     requires count >= 0 and count <= len(source) and count <= len(tokens) and count <= 1000000
+    error: mut slice[i64] = alloc_i64(4)
+    result: i64 = token_stream_lex_marks_error(source, count, tokens, error)
+    free_slice(error)
+    return result
+
+def token_stream_lex_marks_error(source: slice[i64], count: i64, tokens: mut slice[i64], error: mut slice[i64]) -> i64:
+    requires count >= 0 and count <= len(source) and count <= len(tokens) and count <= 1000000
+    requires len(error) >= 4
     if count < 0 or count > len(source) or count > len(tokens) or count > 1000000:
+        return -1
+    if len(error) < 4:
         return -1
     for pos in range(0, count):
         tokens[pos] = 0
@@ -890,7 +900,6 @@ def token_stream_lex_marks(source: slice[i64], count: i64, tokens: mut slice[i64
     records: mut slice[i64] = alloc_i64(capacity * 5)
     indentation: mut slice[i64] = alloc_i64(32)
     delimiters: mut slice[i64] = alloc_i64(64)
-    error: mut slice[i64] = alloc_i64(4)
     used: i64 = token_stream_lex(source, count, records, capacity, indentation, delimiters, error)
     scan_valid: bool = False
     if used < 0 or used > capacity:
@@ -903,7 +912,6 @@ def token_stream_lex_marks(source: slice[i64], count: i64, tokens: mut slice[i64
         decreases used - index
         scan_valid = token_stream_mark_record(source, count, records, tokens, index)
         index += 1
-    free_slice(error)
     free_slice(delimiters)
     free_slice(indentation)
     free_slice(records)

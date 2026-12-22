@@ -446,7 +446,7 @@ def native_x64_short_match(ir: slice[i64], targets: slice[i64], count: i64, pc: 
         return False
     return native_x64_word(ir, pc * 2 + 10) == 17
 
-def native_x64_short_emit(output: i64, ir: slice[i64], pc: i64) -> bool:
+def native_x64_short_emit(output: i64, ir: slice[i64], pc: i64, direct: bool) -> bool:
     if pc < 0 or pc >= 262137:
         return False
     if not native_x64_operand(output, native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1), False):
@@ -455,6 +455,8 @@ def native_x64_short_emit(output: i64, ir: slice[i64], pc: i64) -> bool:
         return False
     if not native_x64_fast_branch(output, native_x64_word(ir, pc * 2 + 4), native_x64_word(ir, pc * 2 + 11)):
         return False
+    if direct:
+        return True
     return file_write_str(output, " jmp ") and native_x64_label(output, pc + 6) and file_write_str(output, "\n")
 
 def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy: i64, path_policy: i64) -> bool:
@@ -498,7 +500,10 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy
                 target = operand + 1
             if op == 16 or op == 17 or op == 20 or op == 34:
                 if target >= 0 and target < count and target < len(targets):
-                    targets[target] = 1
+                    if targets[target] == 0:
+                        targets[target] = 1
+                    else:
+                        targets[target] = 2
     skip: i64 = 0
     for i in range(0, count):
         if valid and i >= skip and i >= 0 and i < 262144:
@@ -510,8 +515,11 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy
             op: i64 = native_x64_word(ir, i * 2)
             operand: i64 = native_x64_word(ir, i * 2 + 1)
             if native_x64_short_match(ir, targets, count, i):
-                valid = native_x64_short_emit(output, ir, i)
+                direct: bool = native_x64_word(targets, i + 4) == 0 and native_x64_word(targets, i + 5) == 1
+                valid = native_x64_short_emit(output, ir, i, direct)
                 skip = i + 4
+                if direct:
+                    skip = i + 6
             elif native_x64_pair_match(ir, targets, count, i):
                 pair_store: bool = False
                 if i + 7 < count:
