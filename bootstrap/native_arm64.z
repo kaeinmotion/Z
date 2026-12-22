@@ -415,7 +415,20 @@ def arm64_pair_part(output: i64, ir: slice[i64], pc: i64) -> bool:
         return False
     return arm64_fast_binary(output, arm64_get(ir, pc * 2 + 4))
 
-def arm64_pair_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool:
+# Extend a fused pair with one more scalar arithmetic operation.
+def arm64_pair_extend(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262134:
+        return False
+    if pc + 8 >= count or count > len(ir) // 2 or count > len(targets):
+        return False
+    if not arm64_pair_match(ir, targets, count, pc):
+        return False
+    if arm64_get(targets, pc + 7) != 0 or arm64_get(targets, pc + 8) != 0:
+        return False
+    op: i64 = arm64_get(ir, pc * 2 + 16)
+    return arm64_fast_operand(arm64_get(ir, pc * 2 + 14), arm64_get(ir, pc * 2 + 15)) and op >= 4 and op <= 6 and arm64_get(ir, pc * 2 + 12) >= 4 and arm64_get(ir, pc * 2 + 12) <= 6
+
+def arm64_pair_emit(output: i64, ir: slice[i64], pc: i64, consume: bool, extend: bool) -> bool:
     if pc < 0 or pc >= 262136:
         return False
     if not arm64_pair_part(output, ir, pc) or not file_write_str(output, "    mov x12, x9\n"):
@@ -426,9 +439,17 @@ def arm64_pair_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool
         return False
     if not arm64_fast_binary(output, arm64_get(ir, pc * 2 + 12)):
         return False
+    if extend:
+        if not arm64_operand(output, arm64_get(ir, pc * 2 + 14), arm64_get(ir, pc * 2 + 15), True):
+            return False
+        if not arm64_fast_binary(output, arm64_get(ir, pc * 2 + 16)):
+            return False
     if not consume:
         return file_write_str(output, "    str x9, [sp, #-16]!\n")
-    slot: i64 = arm64_get(ir, pc * 2 + 15)
+    offset: i64 = 15
+    if extend:
+        offset = 19
+    slot: i64 = arm64_get(ir, pc * 2 + offset)
     if slot < 0 or slot >= 128:
         return False
     return arm64_store_slot(output, slot)
@@ -729,9 +750,17 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, poli
                 elif arm64_slice_store_match(ir, targets, count, i, False):
                     valid = arm64_slice_store_emit(output, ir, i, False)
                     skip = i + 5
+                elif arm64_pair_extend(ir, targets, count, i):
+                    extended_store: bool = False
+                    if i < 262133 and i + 9 < count:
+                        extended_store = arm64_get(targets, i + 9) == 0 and arm64_get(ir, i * 2 + 18) == 3
+                    valid = arm64_pair_emit(output, ir, i, extended_store, True)
+                    skip = i + 9
+                    if extended_store:
+                        skip = i + 10
                 elif arm64_pair_match(ir, targets, count, i):
                     consume_pair: bool = arm64_pair_consume(ir, targets, count, i)
-                    valid = arm64_pair_emit(output, ir, i, consume_pair)
+                    valid = arm64_pair_emit(output, ir, i, consume_pair, False)
                     skip = i + 7
                     if consume_pair:
                         skip = i + 8

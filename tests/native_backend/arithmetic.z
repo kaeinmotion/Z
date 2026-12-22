@@ -1,4 +1,14 @@
 def main() -> i64:
     a: i64 = 7
     b: i64 = 5
+    c: i64 = 3
+    d: i64 = 2
+    if a * b + c * d + b != 46:
+        return 1
+    if a * b - c * d - b != 24:
+        return 2
+    if (a + b) * (c - d) + a != 19:
+        return 3
+    if (a - b) * (c + d) - a != 3:
+        return 4
     return (a * b + 3) - 38

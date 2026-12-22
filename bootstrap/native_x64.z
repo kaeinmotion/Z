@@ -357,7 +357,20 @@ def native_x64_slice_store_emit(output: i64, ir: slice[i64], pc: i64, binary: bo
         slot_offset = 13
     return native_x64_store(output, native_x64_word(ir, pc * 2 + slot_offset))
 
-def native_x64_pair_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool:
+# Extend a fused pair with one more scalar arithmetic operation.
+def native_x64_pair_extend(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262134:
+        return False
+    if pc + 8 >= count or count > len(ir) // 2 or count > len(targets):
+        return False
+    if not native_x64_pair_match(ir, targets, count, pc):
+        return False
+    if native_x64_word(targets, pc + 7) != 0 or native_x64_word(targets, pc + 8) != 0:
+        return False
+    op: i64 = native_x64_word(ir, pc * 2 + 16)
+    return native_x64_fast_operand(native_x64_word(ir, pc * 2 + 14), native_x64_word(ir, pc * 2 + 15)) and op >= 4 and op <= 6 and native_x64_word(ir, pc * 2 + 12) >= 4 and native_x64_word(ir, pc * 2 + 12) <= 6
+
+def native_x64_pair_emit(output: i64, ir: slice[i64], pc: i64, consume: bool, extend: bool) -> bool:
     if pc < 0 or pc >= 262138:
         return False
     if not native_x64_operand(output, native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1), False):
@@ -378,8 +391,16 @@ def native_x64_pair_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) ->
         return False
     if not native_x64_fast_binary(output, native_x64_word(ir, pc * 2 + 12)):
         return False
+    if extend:
+        if not native_x64_operand(output, native_x64_word(ir, pc * 2 + 14), native_x64_word(ir, pc * 2 + 15), True):
+            return False
+        if not native_x64_fast_binary(output, native_x64_word(ir, pc * 2 + 16)):
+            return False
     if consume:
-        return native_x64_store(output, native_x64_word(ir, pc * 2 + 15))
+        offset: i64 = 15
+        if extend:
+            offset = 19
+        return native_x64_store(output, native_x64_word(ir, pc * 2 + offset))
     return file_write_str(output, " pushq %rax\n")
 
 @pure
@@ -611,11 +632,19 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy
             elif native_x64_slice_store_match(ir, targets, count, i, False):
                 valid = native_x64_slice_store_emit(output, ir, i, False)
                 skip = i + 5
+            elif native_x64_pair_extend(ir, targets, count, i):
+                extended_store: bool = False
+                if i < 262133 and i + 9 < count:
+                    extended_store = native_x64_word(targets, i + 9) == 0 and native_x64_word(ir, i * 2 + 18) == 3
+                valid = native_x64_pair_emit(output, ir, i, extended_store, True)
+                skip = i + 9
+                if extended_store:
+                    skip = i + 10
             elif native_x64_pair_match(ir, targets, count, i):
                 pair_store: bool = False
                 if i + 7 < count:
                     pair_store = native_x64_word(targets, i + 7) == 0 and native_x64_word(ir, i * 2 + 14) == 3
-                valid = native_x64_pair_emit(output, ir, i, pair_store)
+                valid = native_x64_pair_emit(output, ir, i, pair_store, False)
                 skip = i + 7
                 if pair_store:
                     skip = i + 8
