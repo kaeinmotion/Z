@@ -62,6 +62,7 @@ $(TARGET): $(OBJS)
 
 test: $(TARGET) zexport
 	$(MAKE) runtime-check
+	python3 tests/verify_bootstrap_arithmetic.py
 	./tests/run_tests.sh
 	python3 tests/verify_hardening.py
 	sh tests/test_installer.sh
