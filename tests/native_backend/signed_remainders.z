@@ -17,6 +17,26 @@ def remainder_65535(value: i64) -> i64:
     return value % 65535
 
 def main() -> i64:
+    a: i64 = -7
+    b: i64 = 3
+    c: i64 = 6
+    if a % b >= 0:
+        return 1
+    if a % b > 0:
+        return 2
+    if a % b == 0:
+        return 3
+    x: i64 = 0
+    if a % b != 0:
+        x = 1
+    if x != 1:
+        return 4
+    if c % b < 0:
+        return 5
+    if c % b <= 0:
+        x = 2
+    if x != 2:
+        return 6
     print(remainder_256(-9223372036854775807))
     print(remainder_256(-257))
     print(remainder_256(-256))
