@@ -29,6 +29,45 @@ def fuzz_case(source: str, expected: str, a: i64, b: i64, c: i64) -> bool:
     file_close(output)
     return valid and host_run_2("tools/native_fuzz_case.sh", source, expected)
 
+def fuzz_control(source: str, expected: str, a: i64, b: i64, c: i64, kind: i64) -> bool:
+    requires a >= -12 and a <= 12
+    requires b >= -12 and b <= 12
+    requires c >= -12 and c <= 12
+    program: i64 = file_create(source)
+    if program < 0:
+        return False
+    valid: bool = False
+    if kind == 1:
+        valid = file_write_str(program, "def choose(a: i64, b: i64) -> i64:\n    if a < b:\n        return a\n    return b\n\n")
+    else:
+        valid = file_write_str(program, "def side() -> bool:\n    print(77)\n    return True\n\n")
+    valid = valid and file_write_str(program, "def main() -> i64:\n    x: i64 = ") and literal(program, a)
+    valid = valid and file_write_str(program, "\n    y: i64 = ") and literal(program, b)
+    valid = valid and file_write_str(program, "\n    z: i64 = ") and literal(program, c)
+    if kind == 1:
+        valid = valid and file_write_str(program, "\n    print(choose(x, y))\n    for i in range(0, 3):\n        print(i + z)\n    return 0\n")
+    else:
+        valid = valid and file_write_str(program, "\n    if (x < y and x != z) or side():\n        print(1)\n    else:\n        print(0)\n    return 0\n")
+    file_close(program)
+    if not valid:
+        return False
+    output: i64 = file_create(expected)
+    if output < 0:
+        return False
+    if kind == 1:
+        if a < b:
+            valid = write_number(output, a)
+        else:
+            valid = write_number(output, b)
+        valid = valid and write_number(output, c) and write_number(output, c + 1) and write_number(output, c + 2)
+    else:
+        valid = True
+        if not (a < b and a != c):
+            valid = write_number(output, 77)
+        valid = valid and write_number(output, 1)
+    file_close(output)
+    return valid and host_run_2("tools/native_fuzz_case.sh", source, expected)
+
 def main() -> i64:
     if arg_count() != 3:
         return 2
@@ -36,7 +75,13 @@ def main() -> i64:
         a: i64 = i - 12
         b: i64 = (i * 7 + 3) % 25 - 12
         c: i64 = (i * 11 + 5) % 25 - 12
-        if not fuzz_case(arg_at(1), arg_at(2), a, b, c):
+        passed: bool = False
+        kind: i64 = i % 3
+        if kind == 0:
+            passed = fuzz_case(arg_at(1), arg_at(2), a, b, c)
+        else:
+            passed = fuzz_control(arg_at(1), arg_at(2), a, b, c, kind)
+        if not passed:
             print("Native arithmetic case failed")
             print(i)
             return 1
