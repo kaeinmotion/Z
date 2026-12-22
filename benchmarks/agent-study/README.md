@@ -348,3 +348,23 @@ helper was added after these trials.
 python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-range-invariants-increasing-run-1.json
 python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-range-invariants-window-sum-1.json
 ```
+
+## Checked-window helper follow-up
+
+One concurrent trial per task used the checked-window library helper and range
+invariants. All six submissions passed independent checks. The small sample
+does not establish a general productivity advantage.
+
+| Task | Language | Correct | Seconds | Estimated USD |
+| --- | --- | ---: | ---: | ---: |
+| Increasing run | Z | 1/1 | 38.46 | 0.00345 |
+| Increasing run | C | 1/1 | 24.55 | 0.00210 |
+| Increasing run | Rust | 1/1 | 42.74 | 0.00357 |
+| Window sum | Z | 1/1 | 21.47 | 0.00257 |
+| Window sum | C | 1/1 | 20.30 | 0.00196 |
+| Window sum | Rust | 1/1 | 31.24 | 0.00264 |
+
+```sh
+python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-checked-window-increasing-run-1.json
+python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-checked-window-sum-1.json
+```
