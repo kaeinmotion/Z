@@ -9,12 +9,14 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-bool z_host_run_2(const char *executable, const char *first, const char *second) {
-    if (!executable || !first || !second) return false;
+/* The platform boundary owns process creation and waiting. */
+static bool z_host_run(char *const argv[], bool search_path) {
+    if (!argv || !argv[0]) return false;
     pid_t pid = fork();
     if (pid < 0) return false;
     if (pid == 0) {
-        execl(executable, executable, first, second, (char *)NULL);
+        if (search_path) execvp(argv[0], argv);
+        else execv(argv[0], argv);
         _exit(127);
     }
     int status;
@@ -22,6 +24,12 @@ bool z_host_run_2(const char *executable, const char *first, const char *second)
         if (errno != EINTR) return false;
     }
     return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+bool z_host_run_2(const char *executable, const char *first, const char *second) {
+    if (!executable || !first || !second) return false;
+    char *const argv[] = {(char *)executable, (char *)first, (char *)second, NULL};
+    return z_host_run(argv, false);
 }
 
 static bool z_host_resolve_executable(const char *name, char resolved[PATH_MAX]) {
@@ -63,19 +71,9 @@ bool z_host_compile_c(const char *source, const char *output,
     if (runtime_length < 0 || (size_t)runtime_length >= sizeof(runtime_dir) ||
         source_length < 0 || (size_t)source_length >= sizeof(host_source)) return false;
 
-    pid_t pid = fork();
-    if (pid < 0) return false;
-    if (pid == 0) {
-        execlp("clang", "clang", "-std=c11", "-D_DEFAULT_SOURCE", "-O3",
-               "-march=native", "-flto", "-Wno-parentheses-equality",
-               "-I", runtime_dir, "-o", output, "-x", "c", "--",
-               source, host_source, (char *)NULL);
-        _exit(127);
-    }
-
-    int status;
-    while (waitpid(pid, &status, 0) < 0) {
-        if (errno != EINTR) return false;
-    }
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    char *const argv[] = {"clang", "-std=c11", "-D_DEFAULT_SOURCE", "-O3",
+        "-march=native", "-flto", "-Wno-parentheses-equality",
+        "-I", runtime_dir, "-o", (char *)output, "-x", "c", "--",
+        (char *)source, host_source, NULL};
+    return z_host_run(argv, true);
 }
