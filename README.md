@@ -35,4 +35,4 @@ z main.z -o main --json
 ./main
 ```
 
-[language guide](docs/agent-quickstart.md) | [Compiler docs](docs/native-backend.md) | [Project goals](docs/mission.md)
+[language guide](docs/agent-quickstart.md) | [compiler docs](docs/native-backend.md) | [project goals](docs/mission.md)
