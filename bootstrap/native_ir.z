@@ -851,19 +851,57 @@ def native_function_lookup(source: slice[i64], count: i64, pos: i64, state: slic
     return -1
 
 @pure
+def native_logic_change(depth: i64, delta: i64) -> i64:
+    if depth < 0 or depth >= 512 or delta < -1 or delta > 1:
+        return -1
+    return depth + delta
+
+@pure
+def native_logic_group(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64) -> bool:
+    if first < 0 or first > 253 or end < 3 or end > 256:
+        return False
+    if not scalar_range_punct(source, count, positions, first, 40) or not scalar_range_punct(source, count, positions, end - 1, 41):
+        return False
+    depth: i64 = 0
+    for p in range(0, 256):
+        if p >= first and p < end:
+            if scalar_range_punct(source, count, positions, p, 40):
+                depth = native_logic_change(depth, 1)
+            elif scalar_range_punct(source, count, positions, p, 41):
+                depth = native_logic_change(depth, -1)
+                if depth <= 0 and p != end - 1:
+                    return False
+    return depth == 0
+
+def native_logic_task(tasks: mut slice[i64], depth: i64, action: i64, first: i64, end: i64, patch: i64) -> bool:
+    if depth < 0 or depth >= 512 or len(tasks) < 2048:
+        return False
+    base: i64 = depth * 4
+    tasks[base] = action
+    tasks[base + 1] = first
+    tasks[base + 2] = end
+    tasks[base + 3] = patch
+    return True
+
+@pure
 def native_float_kind(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: slice[i64]) -> bool:
     if first < 0 or first > 253 or end <= first or end > 256 or len(state) < 2199:
         return False
-    if typed_word(source, count, typed_position(positions, first), 10):
-        return True
-    if end >= first + 3 and scalar_range_punct(source, count, positions, first + 1, 46):
-        return True
-    if end >= first + 4 and scalar_range_punct(source, count, positions, first, 45) and scalar_range_punct(source, count, positions, first + 2, 46):
-        return True
-    slot: i64 = native_lookup(source, count, typed_position(positions, first), names, slice_ir_get(state, 1))
-    if slot < 0 or slot >= 128:
-        return False
-    return slice_ir_get(state, 2071 + slot) == 3
+    for offset in range(0, 256):
+        start: i64 = first + offset
+        if start >= end or start > 253:
+            return False
+        if not scalar_range_punct(source, count, positions, start, 40) and not scalar_range_punct(source, count, positions, start, 45) and not scalar_range_punct(source, count, positions, start, 43):
+            pos: i64 = typed_position(positions, start)
+            if typed_word(source, count, pos, 10):
+                return True
+            if start + 1 < end and scalar_range_punct(source, count, positions, start + 1, 46):
+                return True
+            slot: i64 = native_lookup(source, count, pos, names, slice_ir_get(state, 1))
+            if slot < 0 or slot >= 128:
+                return False
+            return slice_ir_get(state, 2071 + slot) == 3
+    return False
 
 @pure
 def native_decimal_append(value: i64, byte: i64) -> i64:
@@ -982,33 +1020,102 @@ def native_float_opcode(source: slice[i64], count: i64, pos: i64) -> i64:
         return 37 - op
     return -1
 
-def native_float_span(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
-    if first < 0 or first > 253 or end <= first or end > 256:
-        return False
-    if native_float_atom(source, count, positions, first, end, names, state, ir):
-        return True
-    split: i64 = -1
-    op: i64 = -1
-    for p in range(0, 256):
-        if p > first and p < end:
-            pos: i64 = typed_position(positions, p)
-            candidate: i64 = native_float_opcode(source, count, pos)
-            if candidate >= 39 and split < 0:
-                split = p
-                op = candidate
-    if split <= first or split > 253:
-        return False
-    right: i64 = split + 1
-    if op == 44 or op == 46 or op == 47 or op == 48:
-        if not scalar_range_punct(source, count, positions, right, 61):
-            return False
-        right += 1
-    if not native_float_atom(source, count, positions, first, split, names, state, ir):
-        return False
-    if not native_float_atom(source, count, positions, right, end, names, state, ir):
-        return False
-    return native_push(ir, state, op, 0)
+@pure
+def native_float_precedence(op: i64) -> i64:
+    if op >= 43 and op <= 48:
+        return 1
+    if op == 39 or op == 40:
+        return 2
+    if op == 41 or op == 42:
+        return 3
+    return 0
 
+# Find the rightmost lowest-precedence operator outside groups.
+def native_float_split(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64) -> i64:
+    if first < 0 or first > 253 or end <= first or end > 256:
+        return -1
+    depth: i64 = 0
+    best: i64 = 4
+    split: i64 = -1
+    for p in range(0, 256):
+        if p >= first and p < end:
+            if scalar_range_punct(source, count, positions, p, 40):
+                depth = native_logic_change(depth, 1)
+            elif scalar_range_punct(source, count, positions, p, 41):
+                depth = native_logic_change(depth, -1)
+                if depth < 0:
+                    return -1
+            elif depth == 0 and p > first:
+                op: i64 = native_float_opcode(source, count, typed_position(positions, p))
+                previous: i64 = typed_position(positions, p - 1)
+                unary: bool = native_token_operator(source, count, previous, False) != 0 or scalar_range_punct(source, count, positions, p - 1, 61)
+                rank: i64 = native_float_precedence(op)
+                if not unary and rank > 0 and rank <= best:
+                    best = rank
+                    split = p
+    if depth != 0:
+        return -1
+    return split
+
+# Use an explicit stack to lower nested expressions without recursive calls.
+def native_float_span(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+    tasks: mut slice[i64] = alloc_i64(2048)
+    depth: i64 = 1
+    valid: bool = native_logic_task(tasks, 0, 0, first, end, 0)
+    for step in range(0, 4096):
+        if not valid or depth <= 0:
+            break
+        depth = native_logic_change(depth, -1)
+        if depth < 0 or depth >= 512:
+            valid = False
+        else:
+            base: i64 = depth * 4
+            action: i64 = tasks[base]
+            a: i64 = tasks[base + 1]
+            b: i64 = tasks[base + 2]
+            op: i64 = tasks[base + 3]
+            if action == 1:
+                valid = native_push(ir, state, op, 0)
+            elif a < 0 or a > 253 or b <= a or b > 256 or depth >= 509:
+                valid = False
+            elif native_logic_group(source, count, positions, a, b):
+                valid = native_logic_task(tasks, depth, 0, a + 1, b - 1, 0)
+                depth = native_logic_change(depth, 1)
+            else:
+                pivot: i64 = native_float_split(source, count, positions, a, b)
+                if pivot < 0:
+                    if a + 1 < b and scalar_range_punct(source, count, positions, a, 45):
+                        valid = native_push(ir, state, 1, -1) and native_push(ir, state, 49, 0)
+                        if valid:
+                            valid = native_logic_task(tasks, depth, 1, 0, 0, 41)
+                            depth = native_logic_change(depth, 1)
+                        if valid:
+                            valid = native_logic_task(tasks, depth, 0, a + 1, b, 0)
+                            depth = native_logic_change(depth, 1)
+                    elif a + 1 < b and scalar_range_punct(source, count, positions, a, 43):
+                        valid = native_logic_task(tasks, depth, 0, a + 1, b, 0)
+                        depth = native_logic_change(depth, 1)
+                    else:
+                        valid = native_float_atom(source, count, positions, a, b, names, state, ir)
+                elif pivot <= a or pivot >= b or pivot > 253:
+                    valid = False
+                else:
+                    opcode: i64 = native_float_opcode(source, count, typed_position(positions, pivot))
+                    width: i64 = 1
+                    if opcode == 44 or opcode == 46 or opcode == 47 or opcode == 48:
+                        width = 2
+                    valid = pivot + width < b and opcode >= 39
+                    if valid:
+                        valid = native_logic_task(tasks, depth, 1, 0, 0, opcode)
+                        depth = native_logic_change(depth, 1)
+                    if valid:
+                        valid = native_logic_task(tasks, depth, 0, pivot + width, b, 0)
+                        depth = native_logic_change(depth, 1)
+                    if valid:
+                        valid = native_logic_task(tasks, depth, 0, a, pivot, 0)
+                        depth = native_logic_change(depth, 1)
+    free_slice(tasks)
+    return valid and depth == 0
 
 
 def native_index_span(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64], store: bool) -> bool:
@@ -1304,12 +1411,6 @@ def native_logic_word(source: slice[i64], count: i64, pos: i64) -> i64:
     return 0
 
 @pure
-def native_logic_change(depth: i64, delta: i64) -> i64:
-    if depth < 0 or depth >= 512 or delta < -1 or delta > 1:
-        return -1
-    return depth + delta
-
-@pure
 def native_logic_split(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64) -> i64:
     if first < 0 or first > 253 or end <= first or end > 256:
         return 0
@@ -1330,33 +1431,6 @@ def native_logic_split(source: slice[i64], count: i64, positions: slice[i64], fi
                 if word == 2 and conjunction == 0:
                     conjunction = 0 - (p + 1)
     return conjunction
-
-@pure
-def native_logic_group(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64) -> bool:
-    if first < 0 or first > 253 or end < 3 or end > 256:
-        return False
-    if not scalar_range_punct(source, count, positions, first, 40) or not scalar_range_punct(source, count, positions, end - 1, 41):
-        return False
-    depth: i64 = 0
-    for p in range(0, 256):
-        if p >= first and p < end:
-            if scalar_range_punct(source, count, positions, p, 40):
-                depth = native_logic_change(depth, 1)
-            elif scalar_range_punct(source, count, positions, p, 41):
-                depth = native_logic_change(depth, -1)
-                if depth <= 0 and p != end - 1:
-                    return False
-    return depth == 0
-
-def native_logic_task(tasks: mut slice[i64], depth: i64, action: i64, first: i64, end: i64, patch: i64) -> bool:
-    if depth < 0 or depth >= 512 or len(tasks) < 2048:
-        return False
-    base: i64 = depth * 4
-    tasks[base] = action
-    tasks[base + 1] = first
-    tasks[base + 2] = end
-    tasks[base + 3] = patch
-    return True
 
 # Compile boolean expressions with an explicit work stack so nested expressions
 # preserve left-to-right short-circuit evaluation.

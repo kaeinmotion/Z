@@ -63,6 +63,12 @@ def native_group_2() -> bool:
         return False
     if not native_case("tests/native_backend/floats/functions.z"):
         return False
+    if not native_case("tests/native_backend/floats/expression.z"):
+        return False
+    if not native_case("tests/native_backend/floats/grouped.z"):
+        return False
+    if not native_case("tests/native_backend/floats/precedence.z"):
+        return False
     return True
 
 def native_group_3() -> bool:

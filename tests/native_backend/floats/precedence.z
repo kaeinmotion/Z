@@ -1,0 +1,16 @@
+def main() -> i64:
+    a: f64 = 2.0
+    b: f64 = 3.0
+    c: f64 = 4.0
+    print(a + b * c)
+    print(a * b + c)
+    print(a - b - c)
+    print(a / b * c)
+    print(a + -b * c)
+    print(-a + b * c)
+    print(a - -b)
+    if a + b < c * a:
+        print(1)
+    if a * b >= c + a:
+        print(2)
+    return 0

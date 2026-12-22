@@ -122,3 +122,6 @@ make bench-native                     # Correctness-checked benchmarks
 - Include Z runtime modules in exporter dependencies and clean rebuilds.
   Test path resolution at the 4095-byte limit and reject embedded NUL bytes.
 - Match slice stores only when no branch enters the fused instructions. Preserve null and bounds checks and the store result.
+- Test floating-point expressions with nested groups and unary signs against an
+  independent oracle. Treat unlowerable expressions as errors before emitting
+  integer operations on floating-point bit patterns.

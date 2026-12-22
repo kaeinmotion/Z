@@ -119,6 +119,21 @@
     "stdout": "7\n",
     "stderr": ""
   },
+  "tests/native_backend/floats/expression.z": {
+    "exit": 0,
+    "stdout": "3\n",
+    "stderr": ""
+  },
+  "tests/native_backend/floats/grouped.z": {
+    "exit": 0,
+    "stdout": "20\n14\n-20\n3\n5\n1\n",
+    "stderr": ""
+  },
+  "tests/native_backend/floats/precedence.z": {
+    "exit": 0,
+    "stdout": "14\n10\n-5\n2.66666666666667\n-10\n10\n5\n1\n2\n",
+    "stderr": ""
+  },
   "tests/native_backend/relational_bounds.z": {
     "exit": 0,
     "stdout": "10\n96\n",
