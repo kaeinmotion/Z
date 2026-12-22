@@ -21,4 +21,8 @@ grep -F '"code":"E_NATIVE_LOWER","phase":3,"line":17,"col":0' "$work/report" >/d
 printf 'unrecognized diagnostic\n' > "$work/input"
 format
 grep -F '"code":"E_NATIVE_COMPILE"' "$work/report" >/dev/null
+# This string has the same length and hash as E_LEX_TAB.
+printf 'LFZTGDKPU\n2\n1\n' > "$work/input"
+format
+grep -F '"code":"E_NATIVE_COMPILE"' "$work/report" >/dev/null
 echo "Native diagnostic formatter checks passed"

@@ -17,37 +17,56 @@ def line_hash_step(value: i64, byte: i64) -> i64:
         return 0
     return (value * 31 + byte) % 1000003
 
+def line_equals(line: slice[i64], n: i64, expected: str) -> bool:
+    requires n >= 1 and n <= 256 and n <= len(line)
+    if n < 1 or n > 256 or n > len(line):
+        return False
+    handle: i64 = file_temp()
+    if handle < 0:
+        return False
+    if not file_write_str(handle, expected) or not file_rewind(handle):
+        file_close(handle)
+        return False
+    for i in range(0, n):
+        byte: i64 = file_read_byte(handle)
+        if byte != line[i]:
+            file_close(handle)
+            return False
+    extra: i64 = file_read_byte(handle)
+    file_close(handle)
+    return extra < 0
+
 def line_id(line: slice[i64], n: i64) -> i64:
     if n < 1 or n > 256 or n > len(line):
         return 0
     hash: i64 = 0
     for i in range(0, n):
         hash = line_hash_step(hash, line[i])
-    if n == 16 and hash == 667300:
+    if n == 16 and hash == 667300 and line_equals(line, n, "E_PROOF_POSTCOND"):
         return 1
-    if n == 19 and hash == 127412:
+    if n == 19 and hash == 127412 and line_equals(line, n, "E_COMPOSED_FUNCTION"):
         return 2
-    if n == 22 and hash == 22226:
+    if n == 22 and hash == 22226 and line_equals(line, n, "E_COMPOSED_DECLARATION"):
         return 3
-    if n == 17 and hash == 223492:
+    if n == 17 and hash == 223492 and line_equals(line, n, "E_COMPOSED_SOURCE"):
         return 4
-    if n == 9 and hash == 200432:
+    if n == 9 and hash == 200432 and line_equals(line, n, "E_LEX_TAB"):
         return 5
-    if n == 12 and hash == 266213:
+    if n == 12 and hash == 266213 and line_equals(line, n, "E_LEX_INDENT"):
         return 6
-    if n == 11 and hash == 477675:
+    if n == 11 and hash == 477675 and line_equals(line, n, "E_LEX_LIMIT"):
         return 7
-    if n == 12 and hash == 518878:
+    if n == 12 and hash == 518878 and line_equals(line, n, "E_LEX_STRING"):
         return 8
-    if n == 12 and hash == 141120:
+    if n == 12 and hash == 141120 and line_equals(line, n, "E_LEX_NUMBER"):
         return 9
-    if n == 15 and hash == 905790:
+    if n == 15 and hash == 905790 and line_equals(line, n, "E_LEX_DELIMITER"):
         return 10
-    if n == 11 and hash == 42513:
+    if n == 11 and hash == 42513 and line_equals(line, n, "E_LEX_TOKEN"):
         return 11
-    if n == 22 and hash == 127733:
+    if n == 22 and hash == 127733 and line_equals(line, n, "native compiler: phase"):
         return 12
-    if n == 47 and hash == 528147:
+    if n == 47 and hash == 528147 and line_equals(line, n, "native compiler: source line (0 if unavailable)"):
         return 13
     return 0
 
