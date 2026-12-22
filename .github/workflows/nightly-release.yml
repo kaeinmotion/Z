@@ -51,7 +51,7 @@ jobs:
           platform=$(uname -s | tr '[:upper:]' '[:lower:]')
           arch=$(uname -m)
           mkdir -p "$RUNNER_TEMP/z-package/runtime"
-          install -m 755 zbootstrap zexport "$RUNNER_TEMP/z-package/"
+          sh tools/portable_release.sh "$RUNNER_TEMP/z-package"
           cp runtime/z_host.c runtime/z_host.h runtime/z_rt.h runtime/path.z runtime/checks.z runtime/checks.inc "$RUNNER_TEMP/z-package/runtime/"
           tar -czf "$RUNNER_TEMP/z-$platform-$arch.tar.gz" -C "$RUNNER_TEMP/z-package" zbootstrap zexport runtime
       - uses: actions/upload-artifact@v4

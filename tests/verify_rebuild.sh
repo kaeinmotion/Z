@@ -76,6 +76,10 @@ cp tests/*.z \
     status=0
     ./program || status=$?
     test "$status" = 2
+    ./zbootstrap tests/modules/root_fallback.z fallback.c fallback
+    status=0
+    ./fallback || status=$?
+    test "$status" = 2
     cp tests/modules/nested/shared.z original.z
     if ./zbootstrap tests/modules/root.z tests/modules/nested/shared.z; then
         echo "Rebuilt compiler overwrote a module" >&2

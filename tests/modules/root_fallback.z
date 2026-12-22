@@ -1,0 +1,4 @@
+import "tests/modules/nested/leaf.z"
+
+def main() -> i64:
+    return leaf()

@@ -4871,6 +4871,16 @@ def runtime_open_child(parent: i64, source: slice[i64], start: i64, end: i64, pa
     length: i64 = path_resolve(path, count, source, start, end)
     if length < 1:
         return -1
+    child: i64 = file_open_bytes(path, length)
+    if child >= 0:
+        return child
+    # Match the seed's fallback to a path relative to the working directory.
+    if len(path) < 1:
+        return -1
+    path[0] = 0
+    length = path_resolve(path, 1, source, start, end)
+    if length < 1:
+        return -1
     return file_open_bytes(path, length)
 def module_open_child(parent: i64, source: slice[i64], start: i64, end: i64, path: mut slice[i64]) -> i64:
     return runtime_open_child(parent, source, start, end, path)
