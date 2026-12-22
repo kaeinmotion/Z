@@ -235,9 +235,29 @@ def native_x64_fast_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) ->
         return False
     if not native_x64_operand(output, native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1), False):
         return False
+    op: i64 = native_x64_word(ir, pc * 2 + 4)
+    if native_x64_word(ir, pc * 2 + 2) == 1 and op >= 4 and op <= 6:
+        if op == 4:
+            if not file_write_str(output, " addq $"):
+                return False
+        elif op == 5:
+            if not file_write_str(output, " subq $"):
+                return False
+        else:
+            if not file_write_str(output, " imulq $"):
+                return False
+        if not native_x64_number(output, native_x64_word(ir, pc * 2 + 3)):
+            return False
+        if op == 6:
+            if not file_write_str(output, ",%rax,%rax\n"):
+                return False
+        elif not file_write_str(output, ",%rax\n"):
+            return False
+        if consume:
+            return native_x64_store(output, native_x64_word(ir, pc * 2 + 7))
+        return file_write_str(output, " pushq %rax\n")
     if not native_x64_operand(output, native_x64_word(ir, pc * 2 + 2), native_x64_word(ir, pc * 2 + 3), True):
         return False
-    op: i64 = native_x64_word(ir, pc * 2 + 4)
     if consume and native_x64_word(ir, pc * 2 + 6) == 17:
         return native_x64_fast_branch(output, op, native_x64_word(ir, pc * 2 + 7))
     if op == 32:

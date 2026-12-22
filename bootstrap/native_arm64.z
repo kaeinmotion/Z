@@ -390,6 +390,36 @@ def arm64_slice_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> boo
         return file_write_str(output, "    stur x9, [x29, #-") and arm64_decimal(output, (slot + 1) * 8) and file_write_str(output, "]\n")
     return arm64_local(output, slot) and file_write_str(output, "    str x9, [x11]\n")
 
+# Update a local directly when no branch enters the middle of the sequence.
+def arm64_update_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    if pc + 3 >= count or count > len(ir) // 2 or count > len(targets):
+        return False
+    if arm64_get(targets, pc + 1) != 0 or arm64_get(targets, pc + 2) != 0 or arm64_get(targets, pc + 3) != 0:
+        return False
+    slot: i64 = arm64_get(ir, pc * 2 + 1)
+    value: i64 = arm64_get(ir, pc * 2 + 3)
+    op: i64 = arm64_get(ir, pc * 2 + 4)
+    return arm64_get(ir, pc * 2) == 2 and slot >= 0 and slot < 32 and arm64_get(ir, pc * 2 + 2) == 1 and value >= 0 and value <= 4095 and (op == 4 or op == 5) and arm64_get(ir, pc * 2 + 6) == 3 and arm64_get(ir, pc * 2 + 7) == slot
+
+def arm64_update_emit(output: i64, ir: slice[i64], pc: i64) -> bool:
+    if pc < 0 or pc >= 262140:
+        return False
+    slot: i64 = arm64_get(ir, pc * 2 + 1)
+    value: i64 = arm64_get(ir, pc * 2 + 3)
+    if slot < 0 or slot >= 32 or value < 0 or value > 4095:
+        return False
+    if not file_write_str(output, "    ldur x9, [x29, #-") or not arm64_decimal(output, (slot + 1) * 8) or not file_write_str(output, "]\n"):
+        return False
+    if arm64_get(ir, pc * 2 + 4) == 4:
+        if not file_write_str(output, "    add x9, x9, #"):
+            return False
+    else:
+        if not file_write_str(output, "    sub x9, x9, #"):
+            return False
+    return arm64_decimal(output, value) and file_write_str(output, "\n    stur x9, [x29, #-") and arm64_decimal(output, (slot + 1) * 8) and file_write_str(output, "]\n")
+
 # Fold a right operand into an operation on the existing stack value.
 def arm64_stack_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
     if pc < 0 or pc >= 262140:
@@ -459,7 +489,10 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64) -> b
             arg: i64 = arm64_get(ir, i * 2 + 1)
             valid = arm64_label(output, i) and file_write_str(output, ":\n")
             if valid:
-                if arm64_slice_match(ir, targets, count, i):
+                if arm64_update_match(ir, targets, count, i):
+                    valid = arm64_update_emit(output, ir, i)
+                    skip = i + 4
+                elif arm64_slice_match(ir, targets, count, i):
                     consume_slice: bool = False
                     if i < 262139 and i + 3 < count:
                         consume_slice = arm64_get(targets, i + 3) == 0 and arm64_get(ir, i * 2 + 6) == 3
