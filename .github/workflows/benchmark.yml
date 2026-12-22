@@ -1,0 +1,27 @@
+name: Benchmark native z
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bootstrap native compiler
+        run: make native-tools
+      - name: Run correctness-checked benchmarks
+        run: |
+          python3 benchmarks/apps/compare_native.py --runs 7 --output "$RUNNER_TEMP/results.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-${{ matrix.os }}
+          path: ${{ runner.temp }}/results.json
+          if-no-files-found: error

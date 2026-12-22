@@ -39,7 +39,7 @@ def main():
             for language, command in commands.items():
                 binary = work / f"{name}-{language}"
                 start = time.perf_counter()
-                run([*command, binary])
+                run([*command, binary, *(["--json"] if language == "z-native" else [])])
                 builds[language] = time.perf_counter() - start
                 binaries[language] = binary
                 if run([binary])[0] != expected:
