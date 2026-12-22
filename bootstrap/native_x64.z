@@ -424,6 +424,39 @@ def native_x64_stack_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -
         return native_x64_store(output, native_x64_word(ir, pc * 2 + 5))
     return file_write_str(output, " pushq %rax\n")
 
+# Fuse a short-circuit comparison while retaining the alternate entry points.
+def native_x64_short_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262137 or count > 262144:
+        return False
+    if pc + 6 >= count or count > len(ir) // 2 or count > len(targets):
+        return False
+    for i in range(1, 4):
+        if native_x64_word(targets, pc + i) != 0:
+            return False
+    if not native_x64_fast_operand(native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1)):
+        return False
+    if not native_x64_fast_operand(native_x64_word(ir, pc * 2 + 2), native_x64_word(ir, pc * 2 + 3)):
+        return False
+    op: i64 = native_x64_word(ir, pc * 2 + 4)
+    if op < 9 or op > 14:
+        return False
+    if native_x64_word(ir, pc * 2 + 6) != 16 or native_x64_word(ir, pc * 2 + 7) != pc + 5:
+        return False
+    if native_x64_word(ir, pc * 2 + 8) != 1 or native_x64_word(ir, pc * 2 + 9) != 0:
+        return False
+    return native_x64_word(ir, pc * 2 + 10) == 17
+
+def native_x64_short_emit(output: i64, ir: slice[i64], pc: i64) -> bool:
+    if pc < 0 or pc >= 262137:
+        return False
+    if not native_x64_operand(output, native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1), False):
+        return False
+    if not native_x64_operand(output, native_x64_word(ir, pc * 2 + 2), native_x64_word(ir, pc * 2 + 3), True):
+        return False
+    if not native_x64_fast_branch(output, native_x64_word(ir, pc * 2 + 4), native_x64_word(ir, pc * 2 + 11)):
+        return False
+    return file_write_str(output, " jmp ") and native_x64_label(output, pc + 6) and file_write_str(output, "\n")
+
 def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy: i64, path_policy: i64) -> bool:
     if count < 1 or count > 262144 or count > len(ir) // 2 or locals < 0 or locals > 128 or output < 0 or policy < 0 or policy >= count or path_policy < 0 or path_policy >= count:
         return False
@@ -476,7 +509,10 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy
         if valid and i >= skip and i >= 0 and i < 262144:
             op: i64 = native_x64_word(ir, i * 2)
             operand: i64 = native_x64_word(ir, i * 2 + 1)
-            if native_x64_pair_match(ir, targets, count, i):
+            if native_x64_short_match(ir, targets, count, i):
+                valid = native_x64_short_emit(output, ir, i)
+                skip = i + 4
+            elif native_x64_pair_match(ir, targets, count, i):
                 pair_store: bool = False
                 if i + 7 < count:
                     pair_store = native_x64_word(targets, i + 7) == 0 and native_x64_word(ir, i * 2 + 14) == 3

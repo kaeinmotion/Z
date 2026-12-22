@@ -559,6 +559,39 @@ def arm64_stack_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> boo
         return file_write_str(output, "    stur x9, [x29, #-") and arm64_decimal(output, (slot + 1) * 8) and file_write_str(output, "]\n")
     return arm64_local(output, slot) and file_write_str(output, "    str x9, [x11]\n")
 
+# Fuse a short-circuit comparison while retaining the alternate entry points.
+def arm64_short_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
+    if pc < 0 or pc >= 262137 or count > 262144:
+        return False
+    if pc + 6 >= count or count > len(ir) // 2 or count > len(targets):
+        return False
+    for i in range(1, 4):
+        if arm64_get(targets, pc + i) != 0:
+            return False
+    if not arm64_fast_operand(arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1)):
+        return False
+    if not arm64_fast_operand(arm64_get(ir, pc * 2 + 2), arm64_get(ir, pc * 2 + 3)):
+        return False
+    op: i64 = arm64_get(ir, pc * 2 + 4)
+    if op < 9 or op > 14:
+        return False
+    if arm64_get(ir, pc * 2 + 6) != 16 or arm64_get(ir, pc * 2 + 7) != pc + 5:
+        return False
+    if arm64_get(ir, pc * 2 + 8) != 1 or arm64_get(ir, pc * 2 + 9) != 0:
+        return False
+    return arm64_get(ir, pc * 2 + 10) == 17
+
+def arm64_short_emit(output: i64, ir: slice[i64], pc: i64) -> bool:
+    if pc < 0 or pc >= 262137:
+        return False
+    if not arm64_operand(output, arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1), False):
+        return False
+    if not arm64_operand(output, arm64_get(ir, pc * 2 + 2), arm64_get(ir, pc * 2 + 3), True):
+        return False
+    if not arm64_fast_branch(output, arm64_get(ir, pc * 2 + 4), arm64_get(ir, pc * 2 + 11)):
+        return False
+    return file_write_str(output, "    b ") and arm64_label(output, pc + 6) and file_write_str(output, "\n")
+
 def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy: i64, path_policy: i64) -> bool:
     if count < 1 or count > 262144 or output < 0 or policy < 0 or policy >= count or path_policy < 0 or path_policy >= count or not arm64_valid_ir(ir, count, locals):
         return False
@@ -589,7 +622,10 @@ def native_arm64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, poli
             if valid:
                 valid = arm64_label(output, i) and file_write_str(output, ":\n")
             if valid:
-                if arm64_update_match(ir, targets, count, i):
+                if arm64_short_match(ir, targets, count, i):
+                    valid = arm64_short_emit(output, ir, i)
+                    skip = i + 4
+                elif arm64_update_match(ir, targets, count, i):
                     valid = arm64_update_emit(output, ir, i)
                     skip = i + 4
                 elif arm64_pair_match(ir, targets, count, i):

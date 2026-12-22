@@ -36,6 +36,23 @@ def programs(seed, count):
         compare = {"<": operator.lt, "<=": operator.le, ">": operator.gt,
                    ">=": operator.ge, "==": operator.eq, "!=": operator.ne}[comparison]
         arithmetic = {"+": operator.add, "-": operator.sub, "*": operator.mul}[op]
+        if index % 4 == 3:
+            source = f"""def side() -> bool:
+    print(77)
+    return True
+
+def main() -> i64:
+    x: i64 = {a}
+    y: i64 = {b}
+    z: i64 = {c}
+    if (x {comparison} y and x != z) or side():
+        print(1)
+    else:
+        print(0)
+    return 0
+"""
+            yield source, ([1] if compare(a, b) and a != c else [77, 1])
+            continue
         if index % 3 == 1:
             source = f"""def choose(a: i64, b: i64) -> i64:
     if a {comparison} b:
