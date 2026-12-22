@@ -23,7 +23,7 @@ sh tools/link_native.sh "$work/diagnostic.s" "$work/zdiagnostic"
 "$work/stage0" tools/native_compare.z "$work/compare.s"
 sh tools/link_native.sh "$work/compare.s" "$work/zcompare"
 "$work/exporter" "tools/native_$arch.z" "$work/compiler.z"
-if ! "$work/builder" "$work/stage0" "$work/compiler.z" "$work/seed.s" "$work/stage1.s" "$work/stage1"; then
+if ! "$work/builder" "$work/stage0" "$work/compiler.z" "$work/seed.s" "$work/stage1.s" "$work/stage1" "$work/zcompare"; then
     echo "Native compiler rebuild failed" >&2
     exit 1
 fi

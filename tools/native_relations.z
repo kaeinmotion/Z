@@ -1,0 +1,39 @@
+# Generate and verify relational proof cases using the native compiler.
+def relation_case(path: str, relation: str, expression: str, post: str, expected: str) -> bool:
+    output: i64 = file_create(path)
+    if output < 0:
+        return False
+    written: bool = file_write_str(output, "def difference(a: i64, b: i64) -> i64:\n    requires a >= 0 and a <= 1000\n    requires b >= 0 and b <= 1000\n    requires ")
+    if written:
+        written = file_write_str(output, relation) and file_write_str(output, "\n    ensures ")
+    if written:
+        written = file_write_str(output, post) and file_write_str(output, "\n    return ")
+    if written:
+        written = file_write_str(output, expression) and file_write_str(output, "\n\ndef main() -> i64:\n    return 0\n")
+    file_close(output)
+    if not written:
+        return False
+    return host_run_2("tools/native_relation_case.sh", path, expected)
+
+def main() -> i64:
+    if arg_count() != 2:
+        return 2
+    path: str = arg_at(1)
+    if not relation_case(path, "a >= b", "a - b", "result >= 0", "proven"):
+        return 1
+    if not relation_case(path, "a <= b", "a - b", "result <= 0", "proven"):
+        return 1
+    if not relation_case(path, "a >= b", "(a + 2) - (b + 1)", "result >= 1", "proven"):
+        return 1
+    if not relation_case(path, "a <= b", "(a + 1) - (b + 2)", "result <= -1", "proven"):
+        return 1
+    if not relation_case(path, "a >= b", "a - b", "result > 0", "rejected"):
+        return 1
+    if not relation_case(path, "a <= b", "a - b", "result < 0", "rejected"):
+        return 1
+    if not relation_case(path, "a >= b", "a - b - 1", "result >= 0", "rejected"):
+        return 1
+    if not relation_case(path, "a <= b", "a - b + 1", "result <= 0", "rejected"):
+        return 1
+    print("Passed 8 relational bound checks")
+    return 0

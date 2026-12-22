@@ -34,11 +34,11 @@ native-check: test hardening-check native-selfhost-check
 	python3 tests/verify_native_fuzz.py --count 8
 	python3 tests/verify_native_capacity.py --require-native
 	python3 tests/verify_native_rejections.py
-	python3 tests/verify_native_relations.py
+	sh tests/verify_native_relations.sh
 
 native-reference-hardening-check: native-tools
 	python3 tests/verify_native_rejections.py
-	python3 tests/verify_native_relations.py
+	sh tests/verify_native_relations.sh
 
 # Compatibility names use the native toolchain.
 bootstrap-compiler rebuild: native-tools
