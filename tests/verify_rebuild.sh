@@ -38,6 +38,12 @@ cp tests/valid_bootstrap_import_path.z tests/valid_runtime_path.z tests/valid_bo
     status=0
     ./compare left missing || status=$?
     test "$status" -eq 2
+    ./zbootstrap tools/build_native.z "native tool.c" "native tool"
+    "./native tool" "$(command -v clang)" "./native tool.c" "./rebuilt tool" \
+        "./runtime" "./runtime/z_host.c" "./args file" "@./args file"
+    status=0
+    "./rebuilt tool" || status=$?
+    test "$status" -eq 2
     ./zbootstrap tests/valid_host_run_2.z host-run.c host-run
     ./host-run /usr/bin/true 'argument with spaces' ';'
     status=0

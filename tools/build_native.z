@@ -1,8 +1,47 @@
-# Invoke the native compiler service. Runtime files are located beside
-# this tool by the host interface.
+# Quote one argument using Clang response file syntax.
+def response_arg(output: i64, value: str) -> bool:
+    stream: i64 = file_temp()
+    if stream < 0:
+        return False
+    valid: bool = file_write_str(stream, value) and file_rewind(stream)
+    complete: bool = False
+    if valid:
+        valid = file_write_byte(output, 34)
+    for i in range(0, 1000000):
+        if not valid:
+            break
+        byte: i64 = file_read_byte(stream)
+        if byte < 0:
+            valid = file_write_str(output, "\" ")
+            complete = True
+            break
+        if byte == 10 or byte == 13:
+            valid = False
+        elif byte == 34 or byte == 92:
+            valid = file_write_byte(output, 92) and file_write_byte(output, byte)
+        else:
+            valid = file_write_byte(output, byte)
+    file_close(stream)
+    return valid and complete
+
 def main() -> i64:
-    if arg_count() != 3:
+    # clang, source, output, runtime directory, host source, response path,
+    # and the response path prefixed with @.
+    if arg_count() != 8:
         return 2
-    if host_compile_c(arg_at(1), arg_at(2), arg_at(0)):
+    output: i64 = file_create(arg_at(6))
+    if output < 0:
+        return 1
+    valid: bool = file_write_str(output, "-std=c11 -D_DEFAULT_SOURCE -O3 -march=native -flto -Wno-parentheses-equality -I ")
+    if valid:
+        valid = response_arg(output, arg_at(4)) and file_write_str(output, "-o ")
+    if valid:
+        valid = response_arg(output, arg_at(3)) and file_write_str(output, "-x c -- ")
+    if valid:
+        valid = response_arg(output, arg_at(2)) and response_arg(output, arg_at(5))
+    file_close(output)
+    if not valid:
+        return 1
+    if host_run_2(arg_at(1), "-Wno-unused-command-line-argument", arg_at(7)):
         return 0
     return 1
