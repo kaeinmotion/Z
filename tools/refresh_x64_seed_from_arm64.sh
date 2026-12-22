@@ -15,7 +15,7 @@ trap 'rm -rf "$work"' EXIT
 sh tools/link_native.sh "$work/host.s" "$work/host"
 "$work/host" "$work/compiler.z" "$work/x64.s"
 "$work/host" "$work/compiler.z" "$work/repeat.s"
-cmp "$work/x64.s" "$work/repeat.s"
+.z-native/zcompare "$work/x64.s" "$work/repeat.s"
 gzip -n -9 -c "$work/x64.s" > "$work/seed.gz"
 mv "$work/seed.gz" bootstrap/seeds/x64.s.gz
 echo "Updated deterministic x64 seed. Verify the fixed point on Linux."

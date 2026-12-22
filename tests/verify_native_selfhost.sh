@@ -12,7 +12,7 @@ trap 'rm -rf "$work"' EXIT
 ".z-native/driver-$arch" "$work/compiler.z" "$work/stage2.s"
 sh tools/link_native.sh "$work/stage2.s" "$work/stage2"
 env -i PATH=/nonexistent "$work/stage2" "$work/compiler.z" "$work/stage3.s"
-cmp "$work/stage2.s" "$work/stage3.s"
+.z-native/zcompare "$work/stage2.s" "$work/stage3.s"
 sh tools/link_native.sh "$work/stage3.s" "$work/stage3"
 env -i PATH=/nonexistent "$work/stage3" tests/native_backend/arithmetic.z "$work/example.s"
 sh tools/link_native.sh "$work/example.s" "$work/example"

@@ -15,6 +15,11 @@ case "$source" in
             cat "$work/proof" >&2
             exit 1
         fi
+        if ! grep -q '"hint":"' "$work/proof" || grep -q '"hint":""' "$work/proof"; then
+            echo "Missing diagnostic hint for $source" >&2
+            cat "$work/proof" >&2
+            exit 1
+        fi
         ;;
     *)
         sh tools/z_native.sh "$source" -o "$work/program" --json > "$work/proof" 2>&1 || {

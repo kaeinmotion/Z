@@ -1,0 +1,38 @@
+# Decimal formatting for native test generators.
+def write_number(output: i64, value: i64) -> bool:
+    if value < -999 or value > 999:
+        return False
+    n: i64 = value
+    if n < 0:
+        if not file_write_byte(output, 45):
+            return False
+        n = -n
+    if n >= 100:
+        if not file_write_byte(output, 48 + n // 100):
+            return False
+        n = n % 100
+        if not file_write_byte(output, 48 + n // 10):
+            return False
+    elif n >= 10:
+        if not file_write_byte(output, 48 + n // 10):
+            return False
+    return file_write_byte(output, 48 + n % 10) and file_write_byte(output, 10)
+
+def literal(output: i64, value: i64) -> bool:
+    if value < -999 or value > 999:
+        return False
+    n: i64 = value
+    if n < 0:
+        if not file_write_byte(output, 45):
+            return False
+        n = -n
+    if n >= 100:
+        if not file_write_byte(output, 48 + n // 100):
+            return False
+        n = n % 100
+        if not file_write_byte(output, 48 + n // 10):
+            return False
+    elif n >= 10:
+        if not file_write_byte(output, 48 + n // 10):
+            return False
+    return file_write_byte(output, 48 + n % 10)

@@ -16,6 +16,6 @@ jobs:
       - name: Bootstrap and verify native compiler
         run: |
           make native-tools
-          make test hardening-check native-selfhost-check
+          make native-check
       - name: Verify source installation
         run: Z_TEST_NATIVE_SOURCE_INSTALL=1 sh tests/verify_native_install.sh

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-exporter=${Z_EXPORTER:-./zexport}
+exporter=${Z_EXPORTER:-./.z-native/zexport}
 work=$(mktemp -d "${TMPDIR:-/tmp}/z-exporter.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 output="$work/exporter-output.z"
@@ -20,6 +20,6 @@ for source in root.z dependency.z; do
         echo "exporter accepted output aliasing $source" >&2
         exit 1
     fi
-    cmp "tests/exporter/$source" "$work/$source"
+    .z-native/zcompare "tests/exporter/$source" "$work/$source"
 done
 echo "Z exporter reachability and source protection checks passed"

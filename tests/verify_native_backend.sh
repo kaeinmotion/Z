@@ -26,18 +26,18 @@ printf '\000\001\177\200\377' > "$work/input.bin"
 compile tests/native_backend/io/copy.z "$work/copy"
 "$work/copy" "$work/input.bin" "$work/output.bin" > "$work/copy.out"
 printf '0\n1\n127\n128\n255\n' > "$work/copy.expected"
-cmp "$work/copy.expected" "$work/copy.out"
-cmp "$work/input.bin" "$work/output.bin"
+.z-native/zcompare "$work/copy.expected" "$work/copy.out"
+.z-native/zcompare "$work/input.bin" "$work/output.bin"
 compile tests/native_backend/platform/files.z "$work/files"
 "$work/files" "$work/input.bin" "$work/first.bin" > "$work/files.out"
 printf '3\n0\n' > "$work/files.expected"
-cmp "$work/files.expected" "$work/files.out"
+.z-native/zcompare "$work/files.expected" "$work/files.out"
 printf '\000' > "$work/first.expected"
-cmp "$work/first.expected" "$work/first.bin"
+.z-native/zcompare "$work/first.expected" "$work/first.bin"
 compile tests/native_backend/platform/paths.z "$work/paths"
 "$work/paths" "$work/input.bin" > "$work/paths.out"
 printf 'true\ntrue\ntrue\ntrue\ntrue\ntrue\n255\n' > "$work/paths.expected"
-cmp "$work/paths.expected" "$work/paths.out"
+.z-native/zcompare "$work/paths.expected" "$work/paths.out"
 for source in tests/native_backend/unsupported/*.z; do
     if sh tools/z_native.sh "$source" --verify-only --json > "$work/proof"; then
         echo "Native compiler accepted unsupported source: $source" >&2
@@ -50,7 +50,7 @@ if sh tools/native_compile.sh "$work/input.z" "$work/alias.z"; then
     echo "Native compiler accepted an input alias" >&2
     exit 1
 fi
-cmp tests/native_backend/arithmetic.z "$work/input.z"
+.z-native/zcompare tests/native_backend/arithmetic.z "$work/input.z"
 mkdir -p "$work/modules/nested"
 cp tests/modules/root.z "$work/modules/root.z"
 cp tests/modules/nested/*.z "$work/modules/nested/"
@@ -63,7 +63,7 @@ if sh tools/native_compile.sh "$work/modules/root.z" "$work/modules/nested/leaf.
     echo "Native compiler overwrote an imported input" >&2
     exit 1
 fi
-cmp "$work/leaf-original.z" "$work/modules/nested/leaf.z"
+.z-native/zcompare "$work/leaf-original.z" "$work/modules/nested/leaf.z"
 printf 'def main() -> i64:\n    return 1 // 0\n' > "$work/invalid.z"
 printf 'preserved\n' > "$work/output"
 if sh tools/native_compile.sh "$work/invalid.z" "$work/output"; then

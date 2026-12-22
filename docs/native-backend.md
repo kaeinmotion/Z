@@ -62,8 +62,11 @@ programs compiled by the resulting compiler. `make test` checks standalone
 programs, rejection cases and installation. The acceptance suite is written
 in z. A shell wrapper handles process execution and compares output with
 checked-in `.z.out` fixtures. An absent output fixture means empty output.
-The default tests and hardening checks do not require Python. The optional
-`make native-check` runs extended native-only checks with Python.
+The default tests, hardening checks and `make native-check` do not require
+Python. The extended checks generate arithmetic, capacity and relational
+programs in Z and compare their results through the Z file comparator.
+`make native-reference-hardening-check` additionally runs independent Python
+oracles when Python is available.
 The former C compiler and runtime are no longer part of the build.
 
 The frontend limits source size to 1,000,000 bytes, instructions to 262,144,

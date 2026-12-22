@@ -1,0 +1,44 @@
+# Deterministic native code generation checks with a Z arithmetic oracle.
+import "native_test_numbers.z"
+
+def fuzz_case(source: str, expected: str, a: i64, b: i64, c: i64) -> bool:
+    requires a >= -12 and a <= 12
+    requires b >= -12 and b <= 12
+    requires c >= -12 and c <= 12
+    program: i64 = file_create(source)
+    if program < 0:
+        return False
+    valid: bool = file_write_str(program, "def main() -> i64:\n    x: i64 = ") and literal(program, a)
+    valid = valid and file_write_str(program, "\n    y: i64 = ") and literal(program, b)
+    valid = valid and file_write_str(program, "\n    z: i64 = ") and literal(program, c)
+    valid = valid and file_write_str(program, "\n    print(x * (y + z))\n    print(-x + y * z)\n    print((x - y + z) // 3)\n    print((x - y + z) % 3)\n    if x < y and x != z:\n        print(1)\n    else:\n        print(0)\n    return 0\n")
+    file_close(program)
+    if not valid:
+        return False
+    output: i64 = file_create(expected)
+    if output < 0:
+        return False
+    valid = write_number(output, a * (b + c))
+    valid = valid and write_number(output, -a + b * c)
+    valid = valid and write_number(output, (a - b + c) // 3)
+    valid = valid and write_number(output, (a - b + c) % 3)
+    if a < b and a != c:
+        valid = valid and write_number(output, 1)
+    else:
+        valid = valid and write_number(output, 0)
+    file_close(output)
+    return valid and host_run_2("tools/native_fuzz_case.sh", source, expected)
+
+def main() -> i64:
+    if arg_count() != 3:
+        return 2
+    for i in range(0, 24):
+        a: i64 = i - 12
+        b: i64 = (i * 7 + 3) % 25 - 12
+        c: i64 = (i * 11 + 5) % 25 - 12
+        if not fuzz_case(arg_at(1), arg_at(2), a, b, c):
+            print("Native arithmetic case failed")
+            print(i)
+            return 1
+    print("Matched 24 native arithmetic programs")
+    return 0

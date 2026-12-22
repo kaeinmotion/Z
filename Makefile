@@ -13,6 +13,8 @@ z-test-native: native-tools
 
 test: z-test-native
 	sh tests/verify_native_suite_manifest.sh
+	sh tests/test_exporter.sh
+	sh tests/verify_native_cli.sh
 	sh tests/verify_native_policy.sh
 	sh tests/verify_native_build.sh
 	sh tests/verify_native_install.sh
@@ -30,13 +32,14 @@ native-selfhost-check: native-tools
 
 native-check: test hardening-check native-selfhost-check
 	sh tests/verify_native_backend.sh
-	python3 tests/verify_native_suite_manifest.py
-	python3 tests/verify_native_fuzz.py --count 8
-	python3 tests/verify_native_capacity.py --require-native
-	python3 tests/verify_native_rejections.py
+	sh tests/verify_native_fuzz.sh
+	sh tests/verify_native_capacity.sh
 	sh tests/verify_native_relations.sh
 
 native-reference-hardening-check: native-tools
+	python3 tests/verify_native_suite_manifest.py
+	python3 tests/verify_native_fuzz.py --count 8
+	python3 tests/verify_native_capacity.py --require-native
 	python3 tests/verify_native_rejections.py
 	sh tests/verify_native_relations.sh
 

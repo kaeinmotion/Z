@@ -1,0 +1,151 @@
+# Generate capacity probes for the native compiler.
+import "native_test_numbers.z"
+
+def padded(output: i64, size: i64) -> bool:
+    if size < 48 or size > 70000:
+        return False
+    if not file_write_str(output, "def main() -> i64:\n    print(42)\n    return 0\n#"):
+        return False
+    for i in range(0, size - 48):
+        if not file_write_byte(output, 120):
+            return False
+    return file_write_byte(output, 10)
+
+def instructions(output: i64) -> bool:
+    if not file_write_str(output, "def main() -> i64:\n    x: i64 = 0\n"):
+        return False
+    for i in range(0, 140):
+        if not file_write_str(output, "    x = x"):
+            return False
+        for j in range(0, 16):
+            if not file_write_str(output, " + 1"):
+                return False
+        if not file_write_byte(output, 10):
+            return False
+    return file_write_str(output, "    print(x)\n    return 0\n")
+
+def wide(output: i64, arity: i64) -> bool:
+    if arity < 2 or arity > 31:
+        return False
+    if not file_write_str(output, "def edge("):
+        return False
+    for i in range(0, arity):
+        if i > 0 and not file_write_str(output, ", "):
+            return False
+        if not file_write_byte(output, 112) or not literal(output, i) or not file_write_str(output, ": i64"):
+            return False
+    if not file_write_str(output, ") -> i64:\n    if p1 < p"):
+        return False
+    if not literal(output, arity - 1) or not file_write_str(output, ":\n        return p0\n    else:\n        return p1\n\ndef main() -> i64:\n"):
+        return False
+    for i in range(0, arity):
+        if not file_write_str(output, "    v") or not literal(output, i) or not file_write_str(output, ": i64 = ") or not literal(output, i) or not file_write_byte(output, 10):
+            return False
+    if not file_write_str(output, "    first: i64 = edge("):
+        return False
+    for i in range(0, arity):
+        if i > 0 and not file_write_str(output, ", "):
+            return False
+        if not file_write_byte(output, 118) or not literal(output, i):
+            return False
+    if not file_write_str(output, ")\n    second: i64 = edge("):
+        return False
+    for i in range(0, arity):
+        if i > 0 and not file_write_str(output, ", "):
+            return False
+        if not file_write_byte(output, 118) or not literal(output, arity - 1 - i):
+            return False
+    return file_write_str(output, ")\n    print(first)\n    print(second)\n    return 0\n")
+
+def functions(output: i64, count: i64) -> bool:
+    if count < 2 or count > 515:
+        return False
+    for i in range(0, count - 1):
+        if not file_write_str(output, "def func_") or not literal(output, i) or not file_write_str(output, "() -> i64:\n    return ") or not literal(output, i) or not file_write_str(output, "\n\n"):
+            return False
+    if not file_write_str(output, "def main() -> i64:\n    print(func_0())\n    print(func_"):
+        return False
+    return literal(output, count - 2) and file_write_str(output, "())\n    return 0\n")
+
+def capacity_case(source: str, expected: str, kind: i64, size: i64) -> bool:
+    if size < 0 or size > 70000:
+        return False
+    output: i64 = file_create(source)
+    if output < 0:
+        return False
+    valid: bool = False
+    if kind == 0:
+        valid = padded(output, size)
+    elif kind == 1:
+        valid = instructions(output)
+    elif kind == 2:
+        valid = wide(output, size)
+    else:
+        valid = functions(output, size)
+    file_close(output)
+    if not valid:
+        return False
+    if kind == 3 and size == 515:
+        return host_run_2("tools/native_capacity_case.sh", source, "reject")
+    output = file_create(expected)
+    if output < 0:
+        return False
+    if kind == 0:
+        valid = write_number(output, 42)
+    elif kind == 1:
+        valid = file_write_str(output, "2240\n")
+    else:
+        valid = write_number(output, 0) and write_number(output, size - 2)
+    file_close(output)
+    return valid and host_run_2("tools/native_capacity_case.sh", source, expected)
+
+def case_size_small(index: i64) -> i64:
+    if index == 0:
+        return 65535
+    if index == 1:
+        return 65536
+    if index == 2:
+        return 70000
+    if index == 3:
+        return 0
+    if index == 4:
+        return 29
+    return 31
+
+def case_size_large(index: i64) -> i64:
+    if index == 6:
+        return 65
+    if index == 7:
+        return 256
+    if index == 8:
+        return 512
+    if index == 9:
+        return 514
+    return 515
+
+def case_size(index: i64) -> i64:
+    if index < 6:
+        return case_size_small(index)
+    return case_size_large(index)
+
+def case_kind(index: i64) -> i64:
+    if index < 3:
+        return 0
+    if index == 3:
+        return 1
+    if index < 6:
+        return 2
+    return 3
+
+def main() -> i64:
+    if arg_count() != 3:
+        return 2
+    for i in range(0, 11):
+        kind: i64 = case_kind(i)
+        size: i64 = case_size(i)
+        if not capacity_case(arg_at(1), arg_at(2), kind, size):
+            print("Native capacity case failed")
+            print(i)
+            return 1
+    print("Passed 11 native capacity checks")
+    return 0
