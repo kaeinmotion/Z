@@ -1,0 +1,32 @@
+def remainder_256(value: i64) -> i64:
+    return value % 256
+
+def remainder_1(value: i64) -> i64:
+    return value % 1
+
+def remainder_2(value: i64) -> i64:
+    return value % 2
+
+def remainder_32768(value: i64) -> i64:
+    return value % 32768
+
+def remainder_97(value: i64) -> i64:
+    return value % 97
+
+def main() -> i64:
+    print(remainder_256(-9223372036854775807))
+    print(remainder_256(-257))
+    print(remainder_256(-256))
+    print(remainder_256(-255))
+    print(remainder_256(-1))
+    print(remainder_256(0))
+    print(remainder_256(255))
+    print(remainder_256(256))
+    print(remainder_256(257))
+    print(remainder_256(9223372036854775807))
+    print(remainder_1(-257))
+    print(remainder_2(-257))
+    print(remainder_32768(-32769))
+    print(remainder_32768(32769))
+    print(remainder_97(-257))
+    return 0

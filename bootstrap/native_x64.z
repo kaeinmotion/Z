@@ -230,12 +230,40 @@ def native_x64_fast_binary(output: i64, op: i64) -> bool:
         valid = file_write_str(output, " setne %al\n")
     return valid and file_write_str(output, " movzbq %al,%rax\n")
 
+@pure
+def native_x64_power_two(n: i64) -> bool:
+    if n < 1 or n > 65535:
+        return False
+    value: i64 = n
+    for i in range(0, 16):
+        if value == 1:
+            return True
+        if value % 2 != 0:
+            return False
+        value = value // 2
+    return False
+
+def native_x64_remainder_power_two(output: i64, divisor: i64) -> bool:
+    if divisor < 1 or divisor > 65535:
+        return False
+    if not native_x64_power_two(divisor):
+        return False
+    # ((x + (x >> 63 & mask)) & mask) - (x >> 63 & mask)
+    return file_write_str(output, " movq %rax,%rdx\n sarq $63,%rdx\n andq $") and native_x64_number(output, divisor - 1) and file_write_str(output, ",%rdx\n addq %rdx,%rax\n andq $") and native_x64_number(output, divisor - 1) and file_write_str(output, ",%rax\n subq %rdx,%rax\n")
+
 def native_x64_fast_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool:
     if pc < 0 or pc >= 262140:
         return False
     if not native_x64_operand(output, native_x64_word(ir, pc * 2), native_x64_word(ir, pc * 2 + 1), False):
         return False
     op: i64 = native_x64_word(ir, pc * 2 + 4)
+    divisor: i64 = native_x64_word(ir, pc * 2 + 3)
+    if op == 8 and native_x64_word(ir, pc * 2 + 2) == 1 and native_x64_power_two(divisor):
+        if not native_x64_remainder_power_two(output, divisor):
+            return False
+        if consume:
+            return native_x64_store(output, native_x64_word(ir, pc * 2 + 7))
+        return file_write_str(output, " pushq %rax\n")
     if native_x64_word(ir, pc * 2 + 2) == 1 and op >= 4 and op <= 6:
         if op == 4:
             if not file_write_str(output, " addq $"):

@@ -175,6 +175,8 @@ def native_group_8() -> bool:
         return False
     if not native_case("tests/native_backend/relation_contracts.z"):
         return False
+    if not native_case("tests/native_backend/signed_remainders.z"):
+        return False
     return True
 
 def main() -> i64:
