@@ -158,3 +158,19 @@ All outputs matched the independent references. Median milliseconds follow.
 
 The working tree contained an unrelated README edit during measurement.
 Z leads on prime count in this run. Histogram and grid path remain slower.
+
+## Register allocation
+
+The [15-run ARM64 report](results-register-allocation-macos-arm64.json)
+measures the compiler with frequency-based local slot assignment. All outputs
+matched the independent reference.
+
+| Application | z native (ms) | C (ms) | Rust (ms) |
+| --- | ---: | ---: | ---: |
+| Prime count | 13.17 | 77.53 | 77.96 |
+| Histogram | 8.99 | 5.82 | 6.08 |
+| Grid path | 51.17 | 20.23 | 20.58 |
+
+A separate interleaved local comparison measured grid path at 34.73 ms before
+and 33.74 ms after the change. Timing varies between runs. The published
+comparison does not establish a general performance lead.
