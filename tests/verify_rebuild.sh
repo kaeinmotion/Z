@@ -44,6 +44,12 @@ cp tests/valid_bootstrap_import_path.z tests/valid_runtime_path.z tests/valid_bo
     status=0
     "./rebuilt tool" || status=$?
     test "$status" -eq 2
+    cp "native tool.c" original-native.c
+    status=0
+    "./native tool" "$(command -v clang)" "./native tool.c" "./rebuilt tool" \
+        "./runtime" "./runtime/z_host.c" "./native tool.c" "@./native tool.c" || status=$?
+    test "$status" -eq 2
+    cmp "native tool.c" original-native.c
     ./zbootstrap tests/valid_host_run_2.z host-run.c host-run
     ./host-run /usr/bin/true 'argument with spaces' ';'
     status=0

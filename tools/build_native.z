@@ -1,4 +1,12 @@
 # Quote one argument using Clang response file syntax.
+def same_file(first: str, second: str) -> bool:
+    left: i64 = file_open(first)
+    right: i64 = file_open(second)
+    same: bool = file_same(left, right)
+    file_close(left)
+    file_close(right)
+    return same
+
 def response_arg(output: i64, value: str) -> bool:
     stream: i64 = file_temp()
     if stream < 0:
@@ -28,6 +36,10 @@ def main() -> i64:
     # clang, source, output, runtime directory, host source, response path,
     # and the response path prefixed with @.
     if arg_count() != 8:
+        return 2
+    if same_file(arg_at(6), arg_at(2)) or same_file(arg_at(6), arg_at(3)) or same_file(arg_at(6), arg_at(5)):
+        return 2
+    if same_file(arg_at(3), arg_at(2)) or same_file(arg_at(3), arg_at(5)):
         return 2
     output: i64 = file_create(arg_at(6))
     if output < 0:
