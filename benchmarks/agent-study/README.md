@@ -113,6 +113,17 @@ Elapsed times include task reading, authoring, compilation and verification.
 Costs were unavailable. These single attempts do not establish a general
 productivity ranking. The timing records are in `attempt-5/`.
 
+The local session logs also provide token usage. The aggregated
+[usage report](attempt-5/usage.json) includes all responses through handoff,
+including cached context. Reasoning tokens are a subset of output tokens.
+No model pricing was available, so dollar costs remain unknown.
+
+Use `python3 -m benchmarks.agent_usage SESSION.jsonl` to summarize an
+explicitly selected session. Optional `--rates rates.json` estimates cost
+from USD per million tokens using `uncached_input`, `cached_input`,
+`cache_write` and `output`. Cache reads and writes are treated as disjoint
+subsets of input. Use rates appropriate to the actual model and billing plan.
+
 ```sh
 python3 benchmarks/verify_native_agent_study.py --trial 5
 ```

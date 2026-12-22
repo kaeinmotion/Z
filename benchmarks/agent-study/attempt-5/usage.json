@@ -1,0 +1,41 @@
+{
+  "languages": {
+    "C": {
+      "cache_write_input_tokens": 0,
+      "cached_input_tokens": 462682,
+      "estimated_cost_usd": null,
+      "input_tokens": 467841,
+      "models": [
+        "gpt-6-luna"
+      ],
+      "output_tokens": 720,
+      "reasoning_output_tokens": 0,
+      "responses": 4
+    },
+    "Rust": {
+      "cache_write_input_tokens": 0,
+      "cached_input_tokens": 699276,
+      "estimated_cost_usd": null,
+      "input_tokens": 705114,
+      "models": [
+        "gpt-6-luna"
+      ],
+      "output_tokens": 932,
+      "reasoning_output_tokens": 27,
+      "responses": 6
+    },
+    "z": {
+      "cache_write_input_tokens": 0,
+      "cached_input_tokens": 580061,
+      "estimated_cost_usd": null,
+      "input_tokens": 586133,
+      "models": [
+        "gpt-6-luna"
+      ],
+      "output_tokens": 1109,
+      "reasoning_output_tokens": 69,
+      "responses": 5
+    }
+  },
+  "scope": "Full trial 5 agent sessions through handoff, including tool and cached context usage. Reasoning tokens are included in output tokens. No price was available."
+}
