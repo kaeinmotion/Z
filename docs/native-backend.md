@@ -38,6 +38,8 @@ compiler errors. The shell wrapper handles temporary files and invokes the
 platform linker.
 The native test runner uses the Z file comparator in
 `tools/native_compare.z` for byte-for-byte output checks.
+With `--json`, assembly, linking and output failures return an
+`"error"` status with an `E_LINK` or `E_OUTPUT` diagnostic.
 
 The standard library includes integer utilities and verified slice operations
 in `stdlib/integers.z`, `stdlib/slices.z`, `stdlib/sequence.z` and

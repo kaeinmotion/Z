@@ -48,6 +48,13 @@ fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/z-compile.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
+build_error() {
+    if [ "$json" -eq 1 ]; then
+        printf '{"status":"error","diagnostics":[{"code":"%s","message":"%s","hint":"%s"}]}\n' "$1" "$2" "$3"
+    else
+        printf 'z: %s\n' "$2" >&2
+    fi
+}
 if [ "$verify" -eq 1 ]; then
     protected=$work/program.s
 else
@@ -67,8 +74,14 @@ if ! "$home/driver-$arch" "$input" "$work/program.s" "$protected" > "$work/diagn
     exit 1
 fi
 if [ "$verify" -eq 0 ]; then
-    sh "$linker" "$work/program.s" "$work/program" >&2
-    mv "$work/program" "$output"
+    if ! sh "$linker" "$work/program.s" "$work/program" >&2; then
+        build_error E_LINK "Assembly or linking failed" "Check the platform assembler and linker."
+        exit 1
+    fi
+    if ! mv "$work/program" "$output"; then
+        build_error E_OUTPUT "Could not write the output file" "Check the output directory and permissions."
+        exit 1
+    fi
 fi
 if [ "$json" -eq 1 ]; then
     printf '%s\n' '{"status":"proven","diagnostics":[]}'

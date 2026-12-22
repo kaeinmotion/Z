@@ -27,4 +27,25 @@ invalid_arguments "$work/source.z" --unknown
 invalid_arguments "$work/source.z" -o "$work" --json
 invalid_arguments "$work/source.z" -o "$work/output" --unknown
 test ! -e "$work/output"
+case "$(uname -s):$(uname -m)" in
+    Darwin:arm64) arch=arm64 ;;
+    Linux:x86_64) arch=x64 ;;
+    *) exit 1 ;;
+esac
+mkdir "$work/home"
+ln -s "$PWD/.z-native/driver-$arch" "$work/home/driver-$arch"
+ln -s "$PWD/.z-native/zdiagnostic" "$work/home/zdiagnostic"
+printf 'exit 1\n' > "$work/home/link_native.sh"
+printf 'keep\n' > "$work/output"
+if Z_NATIVE_HOME="$work/home" sh "$compiler" "$work/source.z" -o "$work/output" --json > "$work/report"; then
+    echo "Compiler accepted a failed linker" >&2
+    exit 1
+fi
+grep -q '"status":"error".*"code":"E_LINK"' "$work/report"
+test "$(cat "$work/output")" = keep
+if sh "$compiler" "$work/source.z" -o "$work/missing/output" --json > "$work/report" 2> "$work/stderr"; then
+    echo "Compiler accepted an invalid output directory" >&2
+    exit 1
+fi
+grep -q '"status":"error".*"code":"E_OUTPUT"' "$work/report"
 echo "Native CLI checks passed"
