@@ -16,3 +16,19 @@ benchmarks/bin/
 /.z-build-stamp
 /.z-native/
 __pycache__/
+
+# Local editor and agent settings
+/.vscode/
+/.idea/
+/.codex/
+/.claude/
+
+# Local environments, caches and generated distributions
+/.venv/
+/.ruff_cache/
+/.pytest_cache/
+/.mypy_cache/
+/.cache/
+/build/
+/dist/
+/coverage/
