@@ -1,5 +1,29 @@
 # Search utilities for borrowed integer slices.
 
+# Sum up to 1000 values in [0, 1000]. Return -1 for an out-of-range value.
+@pure
+def sum_checked_i64(values: slice[i64]) -> i64:
+    requires len(values) <= 1000
+    ensures result >= -1 and result <= 1000000
+    n: i64 = len(values)
+    i: i64 = 0
+    total: i64 = 0
+    value: i64 = 0
+    valid: bool = True
+    while i < n:
+        invariant i >= 0 and i <= n
+        invariant total >= 0 and total <= 1000000
+        decreases n - i
+        value = values[i]
+        if value >= 0 and value <= 1000 and total <= 999000:
+            total = total + value
+        else:
+            valid = False
+        i = i + 1
+    if valid:
+        return total
+    return -1
+
 @pure
 def index_of_i64(values: slice[i64], needle: i64) -> i64:
     for i in range(0, len(values)):

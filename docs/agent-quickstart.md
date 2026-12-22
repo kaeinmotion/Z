@@ -68,6 +68,8 @@ For a running best, bound the best and current values by the number of items
 processed where possible. For sums, bound each input and the accumulated sum
 before arithmetic. Slice contents have no automatic range guarantee. Check
 their ranges explicitly when needed. See [the runnable example](agent-invariants.z).
+For up to 1000 values in [0, 1000], import `stdlib/slices.z` and call
+`sum_checked_i64(values)`. It returns -1 if any value is outside that range.
 
 Range loops can lose bounds on updated local variables. Prefer a while loop
 with explicit invariants for counters. Alternatively, guard an increment

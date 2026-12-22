@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 sh tools/native_test_case.sh docs/agent-histogram.z
 work=$(mktemp -d "${TMPDIR:-/tmp}/z-stdlib.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-for source in tests/native_stdlib.z runtime/checks.z; do
+for source in tests/native_stdlib.z tests/native_sum_checked.z runtime/checks.z; do
     sh tools/z_native.sh "$source" -o "$work/check" --json >/dev/null
     "$work/check"
 done

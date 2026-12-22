@@ -1,0 +1,18 @@
+import "../stdlib/slices.z"
+
+def main() -> i64:
+    empty: mut slice[i64] = alloc_i64(0)
+    is_empty: bool = sum_checked_i64(empty) == 0
+    free_slice(empty)
+    values: mut slice[i64] = alloc_i64(1000)
+    for i in range(0, 1000):
+        values[i] = 1000
+    valid: bool = sum_checked_i64(values) == 1000000
+    values[0] = -1
+    valid = valid and sum_checked_i64(values) == -1
+    values[0] = 1001
+    valid = valid and sum_checked_i64(values) == -1
+    free_slice(values)
+    if not valid or not is_empty:
+        return 1
+    return 0
