@@ -7,5 +7,6 @@
  * Paths are passed as argv entries and are never interpreted by a shell. */
 bool z_host_compile_c(const char *source, const char *output,
                       const char *compiler_executable);
+bool z_host_run_2(const char *executable, const char *first, const char *second);
 
 #endif

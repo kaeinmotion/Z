@@ -420,13 +420,13 @@ static Type *tc_expr(TC *tc, Expr *e) {
                 e->type = &ty_i64;
                 return e->type;
             }
-            if (strcmp(name, "host_compile_c") == 0) {
+            if (strcmp(name, "host_compile_c") == 0 || strcmp(name, "host_run_2") == 0) {
                 if (tc->cur_func->is_pure || tc->in_contract) {
                     diag_push(tc->diags, DIAG_ERROR, e->loc, "E_PURE", "@pure function cannot invoke the native compiler", NULL);
                     return NULL;
                 }
                 if (e->u.call.arg_count != 3) {
-                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "host_compile_c takes source, output, and compiler paths", NULL);
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Host operation requires three strings", name);
                     return NULL;
                 }
                 Type *source = tc_expr(tc, e->u.call.args[0]);
@@ -434,7 +434,7 @@ static Type *tc_expr(TC *tc, Expr *e) {
                 Type *compiler = tc_expr(tc, e->u.call.args[2]);
                 if (!source || source->kind != TY_STR || !output || output->kind != TY_STR ||
                     !compiler || compiler->kind != TY_STR) {
-                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "host_compile_c requires three string paths", NULL);
+                    diag_push(tc->diags, DIAG_ERROR, e->loc, "E_TYPE_CALL", "Host operation requires three strings", name);
                     return NULL;
                 }
                 e->type = &ty_bool;

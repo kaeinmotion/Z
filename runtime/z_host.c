@@ -9,6 +9,21 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+bool z_host_run_2(const char *executable, const char *first, const char *second) {
+    if (!executable || !first || !second) return false;
+    pid_t pid = fork();
+    if (pid < 0) return false;
+    if (pid == 0) {
+        execl(executable, executable, first, second, (char *)NULL);
+        _exit(127);
+    }
+    int status;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) return false;
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
 static bool z_host_resolve_executable(const char *name, char resolved[PATH_MAX]) {
     if (strchr(name, '/')) return realpath(name, resolved) != NULL;
 

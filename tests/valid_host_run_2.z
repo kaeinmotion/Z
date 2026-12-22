@@ -1,0 +1,6 @@
+def main() -> i64:
+    if arg_count() != 4:
+        return 2
+    if host_run_2(arg_at(1), arg_at(2), arg_at(3)):
+        return 0
+    return 1

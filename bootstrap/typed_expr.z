@@ -1110,6 +1110,8 @@ def te_emit(output: i64, source: slice[i64], tokens: slice[i64], count: i64, nod
                             valid = file_write_str(output, "z_print_str")
                         elif argument_kind == 7:
                             valid = file_write_str(output, "z_print_f64")
+                    elif code == 19:
+                        valid = file_write_str(output, "z_host_run_2")
                     elif code == 10:
                         valid = file_write_str(output, "(double)")
                     else:

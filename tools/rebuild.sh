@@ -30,14 +30,11 @@ native build-native
 "$work/export1" bootstrap/composed_main.z "$work/compiler.z"
 "$stage0" "$work/compiler.z" "$work/stage1.c"
 "$work/build-native" "$work/stage1.c" "$work/stage1"
-"$work/stage1" tools/export_selfhost.z "$work/export2.c"
-"$work/build-native" "$work/export2.c" "$work/export2"
-"$work/export2" bootstrap/composed_main.z "$work/rebuilt.z"
-"$work/compare" "$work/compiler.z" "$work/rebuilt.z"
-"$work/stage1" "$work/rebuilt.z" "$work/stage2.c"
-"$work/build-native" "$work/stage2.c" "$work/stage2"
-"$work/stage2" "$work/rebuilt.z" "$work/stage3.c"
-"$work/compare" "$work/stage2.c" "$work/stage3.c"
+"$work/stage1" tools/rebuild_stages.z "$work/rebuild-stages.c"
+"$work/build-native" "$work/rebuild-stages.c" "$work/rebuild-stages"
+"$work/rebuild-stages" "$work/stage1" "$work/build-native" "$work/compare" \
+    "$work/compiler.z" "$work/export2.c" "$work/export2" "$work/rebuilt.z" \
+    "$work/stage2.c" "$work/stage2" "$work/stage3.c"
 mv "$work/export2" ./zexport
 mv "$work/stage2" ./zbootstrap
 echo "Rebuilt zbootstrap and zexport from Z sources. Stages 2 and 3 agree."

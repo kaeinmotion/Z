@@ -8,7 +8,8 @@ stage0=${Z_STAGE0:-"$HOME/.local/share/z/zbootstrap"}
 mkdir "$work/bootstrap" "$work/tools" "$work/runtime" "$work/tests"
 cp "$stage0" "$work/previous zbootstrap"
 cp Makefile "$work/"
-cp tools/rebuild.sh tools/export_selfhost.z tools/compare_files.z tools/build_native.z "$work/tools/"
+cp tools/rebuild.sh tools/export_selfhost.z tools/compare_files.z tools/build_native.z \
+    tools/rebuild_stages.z "$work/tools/"
 cp runtime/path.z runtime/z_rt.h runtime/z_host.c runtime/z_host.h "$work/runtime/"
 for source in bootstrap/*.z; do
     if [ "$source" != bootstrap/selfhost.z ]; then
@@ -17,6 +18,7 @@ for source in bootstrap/*.z; do
 done
 cp -R tests/modules tests/exporter "$work/tests/"
 cp tests/valid_bootstrap_import_path.z tests/valid_runtime_path.z tests/valid_bootstrap_module_loader.z \
+    tests/valid_host_run_2.z \
     tests/fail_*.z tests/test_exporter.sh \
     tests/test_bootstrap_cli.sh "$work/tests/"
 (
@@ -36,6 +38,14 @@ cp tests/valid_bootstrap_import_path.z tests/valid_runtime_path.z tests/valid_bo
     status=0
     ./compare left missing || status=$?
     test "$status" -eq 2
+    ./zbootstrap tests/valid_host_run_2.z host-run.c host-run
+    ./host-run /usr/bin/true 'argument with spaces' ';'
+    status=0
+    ./host-run /usr/bin/false first second || status=$?
+    test "$status" -eq 1
+    status=0
+    ./host-run ./missing first second || status=$?
+    test "$status" -eq 1
     sh tests/test_exporter.sh
     sh tests/test_bootstrap_cli.sh ./zbootstrap
     ./zbootstrap tests/valid_runtime_path.z resolve.c resolve

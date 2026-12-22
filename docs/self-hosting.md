@@ -76,6 +76,11 @@ and function failures. Function locations point to the definition in the
 flattened source. Full proof certificates and detailed reasons still require
 `zc`.
 
+The rebuild uses `tools/rebuild_stages.z` to sequence the compiler and
+exporter stages. Its `host_run_2` interface executes a specified path with
+two arguments and reports whether it exited successfully. Arguments are
+passed directly to the operating system without shell interpretation.
+
 The positional form accepts a C output and an optional executable output.
 The latter needs `clang` on `PATH` and the `runtime/` directory beside
 `zbootstrap`. Both outputs are checked against the input and its imports.
