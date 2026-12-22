@@ -227,7 +227,7 @@ def main() -> i64:
         print("}}]}")
         return 0
     if code == 2:
-        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check the function types, contracts, loop invariants and supported expressions.\",\"counterexample\":null}]}")
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check types and contracts. For counters, use while invariants or guard increments with a bound. Use // for integer division.\",\"counterexample\":null}]}")
     elif code == 3:
         print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check declaration syntax and explicit type annotations.\",\"counterexample\":null}]}")
     elif code == 4:

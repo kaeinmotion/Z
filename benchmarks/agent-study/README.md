@@ -302,3 +302,26 @@ written with `/`. The small sample does not establish a general ranking.
 python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-loop-guide-increasing-run-{1,2}.json
 python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-loop-guide-window-sum-{1,2}.json
 ```
+
+## Range-counter guidance follow-up
+
+One trial per task used the additional range-counter and division guidance.
+The two tasks ran concurrently, which can affect elapsed times. Z passed
+increasing-run and failed verification on window-sum. C and Rust passed both.
+
+| Task | Language | Correct | Seconds | Estimated USD |
+| --- | --- | ---: | ---: | ---: |
+| Increasing run | Z | 1/1 | 25.75 | 0.00254 |
+| Increasing run | C | 1/1 | 18.76 | 0.00176 |
+| Increasing run | Rust | 1/1 | 26.58 | 0.00234 |
+| Window sum | Z | 0/1 | 28.57 | 0.00323 |
+| Window sum | C | 1/1 | 19.49 | 0.00177 |
+| Window sum | Rust | 1/1 | 33.19 | 0.00282 |
+
+The window-sum submission did not establish bounds on values read from a
+slice. These trials precede the more specific diagnostic hint for counters.
+
+```sh
+python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-range-guide-increasing-run-1.json
+python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-range-guide-window-sum-1.json
+```

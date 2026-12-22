@@ -14,6 +14,8 @@ grep -F '"counterexample":{"result":-999999999}' "$work/report" >/dev/null
 printf 'E_PROOF_POSTCOND\n8\n4\n0009\n' > "$work/input"
 format
 grep -F '"code":"E_COMPOSED_FUNCTION"' "$work/report" >/dev/null
+grep -F 'guard increments with a bound' "$work/report" >/dev/null
+grep -F 'Use // for integer division' "$work/report" >/dev/null
 grep -F '"counterexample":null' "$work/report" >/dev/null
 printf 'native compiler: phase\n3\nnative compiler: source line (0 if unavailable)\n17\n' > "$work/input"
 format

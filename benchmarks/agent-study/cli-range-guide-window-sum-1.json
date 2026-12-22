@@ -1,0 +1,64 @@
+{
+  "task": "window-sum",
+  "fingerprints": {
+    "guidance_sha256": "2b5f5486726a5c3bf7bfe8ab8fc282f635a51e490b509861ac0416cdda4eec39",
+    "compiler_sha256": "5449630c1238ec74afb3125d27f8a6d6bac82e208f011e077ce578e572360af1",
+    "task_sha256": "1b0b364677983631fcc550523e365d55c1713f445daac83d30a004522d317459"
+  },
+  "model": "gpt-6-luna",
+  "codex_version": "codex-cli 0.179.0",
+  "platform": "macOS-15.1-arm64-arm-64bit-Mach-O",
+  "timing": "CLI process start through exit, including task reading and agent verification",
+  "rates": {
+    "model": "gpt-6-luna",
+    "uncached_input": "0.10",
+    "cached_input": "0.01",
+    "cache_write": "0.125",
+    "output": "0.50",
+    "long_context_threshold": 272000,
+    "long_context_input_multiplier": "2",
+    "long_context_output_multiplier": "1.5"
+  },
+  "results": {
+    "z": {
+      "completed": true,
+      "verified": false,
+      "correct": false,
+      "seconds": 28.568596916040406,
+      "usage": {
+        "input_tokens": 170657,
+        "cached_input_tokens": 159376,
+        "output_tokens": 1013
+      },
+      "source": "def main() -> i64:\n    values: mut slice[i64] = alloc_i64(2048)\n    for i in range(0, 2048):\n        values[i] = (i * i + 23 * i + 7) % 101\n    window_sum: i64 = 0\n    for i in range(0, 9):\n        window_sum = window_sum + values[i]\n    best_sum: i64 = window_sum\n    best_start: i64 = 0\n    start: i64 = 1\n    while start < 2040:\n        invariant start >= 1 and start <= 2040\n        invariant window_sum >= 0 and window_sum <= 900\n        invariant best_sum >= 0 and best_sum <= 900\n        invariant best_start >= 0 and best_start < start\n        decreases 2040 - start\n        window_sum = window_sum - values[start - 1] + values[start + 8]\n        if window_sum > best_sum:\n            best_sum = window_sum\n            best_start = start\n        start = start + 1\n    print(best_sum)\n    print(best_start)\n    free_slice(values)\n    return 0\n",
+      "diagnostic": "{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_COMPOSED_FUNCTION\",\"phase\":1,\"line\":1,\"col\":1,\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check types and contracts. For loop counters, add while invariants or guard increments with a bound. Use // for integer division.\",\"counterexample\":null}]}\n",
+      "estimated_cost_usd": "0.00322836"
+    },
+    "C": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 19.492110916180536,
+      "usage": {
+        "input_tokens": 66527,
+        "cached_input_tokens": 58125,
+        "output_tokens": 692
+      },
+      "source": "#include <stdio.h>\n\nint main(void) {\n    enum { VALUE_COUNT = 2048, WINDOW_SIZE = 9 };\n    int values[VALUE_COUNT];\n    long long window_sum = 0;\n    long long best_sum = -1;\n    int best_start = 0;\n\n    for (int i = 0; i < VALUE_COUNT; ++i) {\n        values[i] = (i * i + 23 * i + 7) % 101;\n    }\n\n    for (int i = 0; i < WINDOW_SIZE; ++i) {\n        window_sum += values[i];\n    }\n    best_sum = window_sum;\n\n    for (int start = 1; start <= VALUE_COUNT - WINDOW_SIZE; ++start) {\n        window_sum += values[start + WINDOW_SIZE - 1] - values[start - 1];\n        if (window_sum > best_sum) {\n            best_sum = window_sum;\n            best_start = start;\n        }\n    }\n\n    printf(\"%lld\\n%d\\n\", best_sum, best_start);\n    return 0;\n}\n",
+      "estimated_cost_usd": "0.00176745"
+    },
+    "Rust": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 33.19343174993992,
+      "usage": {
+        "input_tokens": 137094,
+        "cached_input_tokens": 127810,
+        "output_tokens": 1233
+      },
+      "source": "fn main() {\n\tlet values: Vec<i64> = (0..2048)\n\t\t.map(|i| (i * i + 23 * i + 7) % 101)\n\t\t.collect();\n\n\tlet mut best_sum: i64 = values[..9].iter().sum();\n\tlet mut best_start = 0;\n\tlet mut window_sum = best_sum;\n\n\tfor start in 1..=values.len() - 9 {\n\t\twindow_sum += values[start + 8] - values[start - 1];\n\t\tif window_sum > best_sum {\n\t\t\tbest_sum = window_sum;\n\t\t\tbest_start = start;\n\t\t}\n\t}\n\n\tprintln!(\"{best_sum}\\n{best_start}\");\n}\n",
+      "estimated_cost_usd": "0.002823"
+    }
+  }
+}

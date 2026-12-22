@@ -1,0 +1,63 @@
+{
+  "task": "increasing-run",
+  "fingerprints": {
+    "guidance_sha256": "2b5f5486726a5c3bf7bfe8ab8fc282f635a51e490b509861ac0416cdda4eec39",
+    "compiler_sha256": "5449630c1238ec74afb3125d27f8a6d6bac82e208f011e077ce578e572360af1",
+    "task_sha256": "eae6abfbb3adb9f61c568957f06b6fc3e2b75212ca4ab849706cf16939ed865a"
+  },
+  "model": "gpt-6-luna",
+  "codex_version": "codex-cli 0.179.0",
+  "platform": "macOS-15.1-arm64-arm-64bit-Mach-O",
+  "timing": "CLI process start through exit, including task reading and agent verification",
+  "rates": {
+    "model": "gpt-6-luna",
+    "uncached_input": "0.10",
+    "cached_input": "0.01",
+    "cache_write": "0.125",
+    "output": "0.50",
+    "long_context_threshold": 272000,
+    "long_context_input_multiplier": "2",
+    "long_context_output_multiplier": "1.5"
+  },
+  "results": {
+    "z": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 25.745435874909163,
+      "usage": {
+        "input_tokens": 109887,
+        "cached_input_tokens": 99413,
+        "output_tokens": 1002
+      },
+      "source": "def main() -> i64:\n    values: mut slice[i64] = alloc_i64(2048)\n    for i in range(0, 2048):\n        values[i] = (37 * i + i // 7) % 97\n\n    best_length: i64 = 1\n    best_start: i64 = 0\n    current_length: i64 = 1\n    current_start: i64 = 0\n    i: i64 = 1\n    while i < 2048:\n        invariant 1 <= i and i <= 2048\n        invariant 1 <= current_length and current_length <= i\n        invariant 1 <= best_length and best_length <= i\n        invariant 0 <= current_start and current_start < i\n        invariant 0 <= best_start and best_start < i\n        decreases 2048 - i\n        if values[i] > values[i - 1]:\n            current_length = current_length + 1\n        else:\n            current_length = 1\n            current_start = i\n        if current_length > best_length:\n            best_length = current_length\n            best_start = current_start\n        i = i + 1\n\n    print(best_length)\n    print(best_start)\n    free_slice(values)\n    return 0\n",
+      "estimated_cost_usd": "0.00254253"
+    },
+    "C": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 18.756127083906904,
+      "usage": {
+        "input_tokens": 66500,
+        "cached_input_tokens": 58101,
+        "output_tokens": 688
+      },
+      "source": "#include <stdio.h>\n\nint main(void) {\n    int values[2048];\n    for (int i = 0; i < 2048; ++i) {\n        values[i] = (37 * i + i / 7) % 97;\n    }\n\n    int best_length = 1;\n    int best_start = 0;\n    int current_length = 1;\n    int current_start = 0;\n\n    for (int i = 1; i < 2048; ++i) {\n        if (values[i] > values[i - 1]) {\n            ++current_length;\n        } else {\n            current_length = 1;\n            current_start = i;\n        }\n        if (current_length > best_length) {\n            best_length = current_length;\n            best_start = current_start;\n        }\n    }\n\n    printf(\"%d\\n%d\\n\", best_length, best_start);\n    return 0;\n}\n",
+      "estimated_cost_usd": "0.00176491"
+    },
+    "Rust": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 26.579641334014013,
+      "usage": {
+        "input_tokens": 101493,
+        "cached_input_tokens": 92609,
+        "output_tokens": 1054
+      },
+      "source": "fn main() {\n    let values: Vec<usize> = (0..2048)\n        .map(|i| (37 * i + i / 7) % 97)\n        .collect();\n\n    let (mut best_len, mut best_start) = (1, 0);\n    let (mut run_len, mut run_start) = (1, 0);\n\n    for i in 1..values.len() {\n        if values[i] > values[i - 1] {\n            run_len += 1;\n        } else {\n            if run_len > best_len {\n                (best_len, best_start) = (run_len, run_start);\n            }\n            run_len = 1;\n            run_start = i;\n        }\n    }\n    if run_len > best_len {\n        (best_len, best_start) = (run_len, run_start);\n    }\n\n    println!(\"{best_len}\\n{best_start}\");\n}\n",
+      "estimated_cost_usd": "0.00234149"
+    }
+  }
+}
