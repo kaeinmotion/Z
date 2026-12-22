@@ -4834,10 +4834,15 @@ def path_resolve(path: mut slice[i64], count: i64, source: slice[i64], start: i6
         for i in range(0, count):
             if path[i] == 47:
                 cursor = i + 1
+    if cursor < 0 or cursor > 4095 or cursor > len(path):
+        return -1
+    if end - start > 4095 - cursor or end - start > len(path) - cursor:
+        return -1
     for i in range(start, end):
-        if cursor < 0 or cursor >= 4095 or cursor >= len(path):
-            return -1
         if source[i] <= 0 or source[i] > 255:
+            return -1
+    for i in range(start, end):
+        if cursor < 0 or cursor >= len(path) or i < 0 or i >= len(source):
             return -1
         path[cursor] = source[i]
         cursor += 1
