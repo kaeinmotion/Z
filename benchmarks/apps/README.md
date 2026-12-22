@@ -147,7 +147,7 @@ correctness-checked samples on each supported platform. The
 [Linux x64](results-ci-linux-x64.json) and
 [macOS ARM64](results-ci-macos-arm64.json) reports preserve the samples,
 compiler versions and measured revision from
-[CI run 51088384065](https://github.com/kaeinmotion/Z/actions/runs/51088384065).
+[CI run 51091612576](https://github.com/kaeinmotion/Z/actions/runs/51091612576).
 Shared runners can introduce timing variation. Both reports show native z
 behind C and Rust on all three workloads.
 

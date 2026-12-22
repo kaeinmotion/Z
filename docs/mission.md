@@ -63,14 +63,17 @@ linker and operating-system interfaces remain platform dependencies. See
 [native bootstrap](native-backend.md) for supported targets and limits.
 
 The legacy C compiler and C runtime remain in the repository for differential
-testing and recovery. Native language coverage and diagnostics still need
-work before they match the legacy implementation. Independent agent-authoring
-measurements and cross-platform benchmark results remain open goals. Native
-runtime benchmarks can be reproduced with `make bench-native`.
+testing and recovery. The default native build uses a z coordinator and the
+default test suite runs without Python. Native language coverage and diagnostics
+still need work before they match the legacy implementation. Cross-platform
+runtime results are published in [the benchmark reports](../benchmarks/apps/README.md).
+Run `make bench-native` to reproduce the comparisons.
 
 The native compiler now includes scalar and slice instruction fusion and
 relational bounds for differences of affine values. Regression tests cover
 both a newly accepted loop and an invalid invariant. The published native
 benchmarks still show a performance gap to Rust. Independent agent trials
 include correctness and proof outcomes. The fourth trial records elapsed
-authoring time, with unavailable costs explicitly recorded.
+authoring time, with unavailable costs explicitly recorded. Constant
+postcondition violations can report concrete witnesses for a restricted
+zero-argument case. Other proof failures still need richer diagnostics.
