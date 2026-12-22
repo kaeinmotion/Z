@@ -1,0 +1,3 @@
+static inline bool z_rt_allocation_fits_8(int64_t z_count) { return ((z_count >= 0LL) && (z_count <= 1152921504606846975LL)); }
+static inline bool z_rt_file_handle_valid(int64_t z_handle) { return ((z_handle >= 0LL) && (z_handle < 256LL)); }
+static inline bool z_rt_path_bytes_valid(const int64_t * z_bytes_ptr, int64_t z_bytes_len, int64_t z_length) { if (z_bytes_len < 0) abort(); if ((((z_length < 1LL) || (z_length >= 4096LL)) || (z_length > z_bytes_len))) { return false; } { int64_t __z_range_start = 0LL; int64_t __z_range_end = z_length; for (int64_t z_i = __z_range_start; z_i < __z_range_end; ++z_i) { if (((z_bytes_ptr[z_i] <= 0LL) || (z_bytes_ptr[z_i] > 255LL))) { return false; } } } return true; }

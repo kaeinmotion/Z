@@ -34,9 +34,9 @@ been removed. Import resolution now lives in `runtime/path.z`. Programs
 that used these internal builtins can import that module and call
 `runtime_open_child` with a path buffer.
 
-Eight-byte slice allocation now uses a size check implemented in
-`runtime/allocation.z`. The checked in `runtime/allocation.inc` is generated
-from that function and included by the native allocator. The native interface
+Eight-byte slice allocation, file handle bounds and path byte validation use
+checks implemented in `runtime/checks.z`. The checked in `runtime/checks.inc` is generated
+by the Z compiler and included by the native runtime. The native interface
 still owns aligned allocation, zeroing and failure reporting. The size check
 limits allocations to the signed 64-bit addressable range.
 Run `make export-runtime` after changing the Z source and

@@ -10,7 +10,7 @@ cp "$stage0" "$work/previous zbootstrap"
 cp Makefile "$work/"
 cp tools/rebuild.sh tools/export_selfhost.z tools/compare_files.z tools/build_native.z \
     tools/rebuild_stages.z "$work/tools/"
-cp runtime/path.z runtime/allocation.z runtime/allocation.inc runtime/z_rt.h runtime/z_host.c runtime/z_host.h "$work/runtime/"
+cp runtime/path.z runtime/checks.z runtime/checks.inc runtime/z_rt.h runtime/z_host.c runtime/z_host.h "$work/runtime/"
 for source in bootstrap/*.z; do
     if [ "$source" != bootstrap/selfhost.z ]; then
         cp "$source" "$work/bootstrap/"

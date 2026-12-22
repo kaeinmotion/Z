@@ -14,10 +14,10 @@ zbootstrap zexport: rebuild
 else
 all: $(TARGET)
 
-zbootstrap: $(TARGET) runtime/z_rt.h runtime/allocation.inc $(Z_MODULES)
+zbootstrap: $(TARGET) runtime/z_rt.h runtime/checks.inc $(Z_MODULES)
 	./$(TARGET) bootstrap/selfhost.z -o $@ --json
 
-zexport: $(TARGET) runtime/z_rt.h runtime/allocation.inc $(Z_MODULES) tools/export_selfhost.z
+zexport: $(TARGET) runtime/z_rt.h runtime/checks.inc $(Z_MODULES) tools/export_selfhost.z
 	./$(TARGET) tools/export_selfhost.z -o $@ --json
 endif
 
@@ -30,19 +30,19 @@ rebuild:
 rebuild-check:
 	LC_ALL=C sh tests/verify_rebuild.sh
 
-zcomposed: $(TARGET) runtime/z_rt.h runtime/allocation.inc $(Z_MODULES)
+zcomposed: $(TARGET) runtime/z_rt.h runtime/checks.inc $(Z_MODULES)
 	./$(TARGET) bootstrap/composed_main.z -o $@ --json
 
 export-selfhost: zexport $(Z_MODULES)
 	./zexport bootstrap/composed_main.z bootstrap/selfhost.z
 
-export-runtime: $(TARGET)
+export-runtime: zbootstrap
 	sh tools/export_runtime.sh
 
-runtime-check: $(TARGET)
+runtime-check: zbootstrap
 	sh tools/export_runtime.sh --check
 	mkdir -p tests/bin
-	./$(TARGET) runtime/allocation.z -o tests/bin/runtime-allocation --json
+	./zbootstrap runtime/checks.z tests/bin/runtime-allocation.c tests/bin/runtime-allocation
 	./tests/bin/runtime-allocation
 
 composed-check: zcomposed

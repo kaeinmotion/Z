@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "z_host.h"
+#include "checks.inc"
 
 static int z_process_argc;
 static char **z_process_argv;
@@ -33,8 +34,11 @@ static inline const char *z_arg_at(int64_t index) {
 
 /* Byte-oriented file access for self-hosted tools. Handles are checked slots. */
 #define Z_FILE_SLOTS 256
+#define Z_PATH_CAPACITY 4096
+_Static_assert(Z_FILE_SLOTS == 256, "update runtime_file_handle_valid in checks.z");
+_Static_assert(Z_PATH_CAPACITY == 4096, "update runtime_path_bytes_valid in checks.z");
 static FILE *z_file_slots[Z_FILE_SLOTS];
-static char z_file_paths[Z_FILE_SLOTS][4096];
+static char z_file_paths[Z_FILE_SLOTS][Z_PATH_CAPACITY];
 
 static inline int64_t z_file_temp(void) {
     FILE *file = tmpfile();
@@ -66,10 +70,9 @@ static inline int64_t z_file_open(const char *path) {
 }
 
 static inline int64_t z_file_open_bytes(const int64_t *bytes, int64_t capacity, int64_t length) {
-    char path[4096];
-    if (!bytes || capacity < length || length < 1 || length >= (int64_t)sizeof(path)) return -1;
+    char path[Z_PATH_CAPACITY];
+    if (!bytes || capacity < 0 || !z_rt_path_bytes_valid(bytes, capacity, length)) return -1;
     for (int64_t i = 0; i < length; i++) {
-        if (bytes[i] <= 0 || bytes[i] > 255) return -1;
         path[i] = (char)bytes[i];
     }
     path[length] = '\0';
@@ -77,7 +80,7 @@ static inline int64_t z_file_open_bytes(const int64_t *bytes, int64_t capacity, 
 }
 
 static inline int64_t z_file_path(int64_t handle, int64_t *output, int64_t capacity) {
-    if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle] ||
+    if (!z_rt_file_handle_valid(handle) || !z_file_slots[handle] ||
         !z_file_paths[handle][0] || !output || capacity < 0) return -1;
     size_t length = strlen(z_file_paths[handle]);
     if (length > (size_t)capacity) return -1;
@@ -86,13 +89,13 @@ static inline int64_t z_file_path(int64_t handle, int64_t *output, int64_t capac
 }
 
 static inline bool z_file_rewind(int64_t handle) {
-    return handle >= 0 && handle < Z_FILE_SLOTS && z_file_slots[handle] &&
+    return z_rt_file_handle_valid(handle) && z_file_slots[handle] &&
            fseek(z_file_slots[handle], 0, SEEK_SET) == 0;
 }
 
 static inline bool z_file_same(int64_t first, int64_t second) {
     struct stat a, b;
-    return first >= 0 && first < Z_FILE_SLOTS && second >= 0 && second < Z_FILE_SLOTS &&
+    return z_rt_file_handle_valid(first) && z_rt_file_handle_valid(second) &&
            z_file_slots[first] && z_file_slots[second] &&
            fstat(fileno(z_file_slots[first]), &a) == 0 &&
            fstat(fileno(z_file_slots[second]), &b) == 0 &&
@@ -114,7 +117,7 @@ static inline int64_t z_file_create(const char *path) {
 }
 
 static inline int64_t z_file_read_byte(int64_t handle) {
-    if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle]) return -1;
+    if (!z_rt_file_handle_valid(handle) || !z_file_slots[handle]) return -1;
     int byte = fgetc(z_file_slots[handle]);
     if (byte == EOF && ferror(z_file_slots[handle])) {
         fprintf(stderr, "[z runtime] file read failed\n");
@@ -124,18 +127,18 @@ static inline int64_t z_file_read_byte(int64_t handle) {
 }
 
 static inline bool z_file_write_byte(int64_t handle, int64_t byte) {
-    if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle] || byte < 0 || byte > 255) return false;
+    if (!z_rt_file_handle_valid(handle) || !z_file_slots[handle] || byte < 0 || byte > 255) return false;
     return fputc((unsigned char)byte, z_file_slots[handle]) != EOF;
 }
 
 static inline bool z_file_write_str(int64_t handle, const char *text) {
-    if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle] || !text) return false;
+    if (!z_rt_file_handle_valid(handle) || !z_file_slots[handle] || !text) return false;
     size_t length = strlen(text);
     return fwrite(text, 1, length, z_file_slots[handle]) == length;
 }
 
 static inline void z_file_close(int64_t handle) {
-    if (handle < 0 || handle >= Z_FILE_SLOTS || !z_file_slots[handle]) return;
+    if (!z_rt_file_handle_valid(handle) || !z_file_slots[handle]) return;
     if (fclose(z_file_slots[handle]) != 0) {
         fprintf(stderr, "[z runtime] file close or flush failed\n");
         exit(EXIT_FAILURE);
@@ -164,7 +167,6 @@ static inline void z_file_close(int64_t handle) {
 #define Z_ASSUME_ALIGNED(ptr, align) (ptr)
 #endif
 
-#include "allocation.inc"
 
 /* Overflow-safe, OOM-safe, 64-byte cache-line aligned zeroed allocation */
 Z_INLINE void *z_alloc_aligned_zero(int64_t count, size_t elem_size) {
@@ -180,17 +182,11 @@ Z_INLINE void *z_alloc_aligned_zero(int64_t count, size_t elem_size) {
         fprintf(stderr, "[z runtime panic] allocation size overflow\n");
         abort();
     }
-    size_t total;
-    if (elem_size == 8) {
-        int64_t bytes = z_rt_allocation_bytes_8(count);
-        if (Z_UNLIKELY(bytes < 0 || (uint64_t)bytes > SIZE_MAX)) {
-            fprintf(stderr, "[z runtime panic] allocation size overflow\n");
-            abort();
-        }
-        total = (size_t)bytes;
-    } else {
-        total = ucount * elem_size;
+    if (Z_UNLIKELY(elem_size == 8 && !z_rt_allocation_fits_8(count))) {
+        fprintf(stderr, "[z runtime panic] allocation size overflow\n");
+        abort();
     }
+    size_t total = ucount * elem_size;
     void *ptr = NULL;
     if (Z_UNLIKELY(posix_memalign(&ptr, 64, total) != 0 || !ptr)) {
         fprintf(stderr, "[z runtime panic] out of memory (%zu bytes)\n", total);

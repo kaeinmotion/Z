@@ -1,0 +1,43 @@
+# Limit eight-byte allocations to the signed 64-bit addressable range.
+@pure
+def runtime_allocation_fits_8(count: i64) -> bool:
+    return count >= 0 and count <= 1152921504606846975
+
+@pure
+def runtime_file_handle_valid(handle: i64) -> bool:
+    return handle >= 0 and handle < 256
+
+@pure
+def runtime_path_bytes_valid(bytes: slice[i64], length: i64) -> bool:
+    if length < 1 or length >= 4096 or length > len(bytes):
+        return False
+    for i in range(0, length):
+        if bytes[i] <= 0 or bytes[i] > 255:
+            return False
+    return True
+
+def main() -> i64:
+    if runtime_file_handle_valid(-1) or runtime_file_handle_valid(256):
+        return 1
+    if not runtime_file_handle_valid(0) or not runtime_file_handle_valid(255):
+        return 1
+    if runtime_allocation_fits_8(-1):
+        return 1
+    if not runtime_allocation_fits_8(0) or not runtime_allocation_fits_8(1):
+        return 1
+    if not runtime_allocation_fits_8(1152921504606846975):
+        return 1
+    if runtime_allocation_fits_8(1152921504606846976):
+        return 1
+    bytes: mut slice[i64] = alloc_i64(3)
+    bytes[0] = 65
+    bytes[1] = 255
+    valid: bool = runtime_path_bytes_valid(bytes, 2)
+    valid = valid and not runtime_path_bytes_valid(bytes, 3)
+    valid = valid and not runtime_path_bytes_valid(bytes, 4)
+    bytes[0] = 256
+    valid = valid and not runtime_path_bytes_valid(bytes, 1)
+    free_slice(bytes)
+    if not valid:
+        return 1
+    return 0

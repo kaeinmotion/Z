@@ -46,7 +46,7 @@ complete_package() {
     fi
     [ -x "$staged/zbootstrap" ] &&
         [ -f "$staged/runtime/z_rt.h" ] && [ -f "$staged/runtime/z_host.h" ] &&
-        [ -f "$staged/runtime/z_host.c" ] && [ -f "$staged/runtime/allocation.inc" ]
+        [ -f "$staged/runtime/z_host.c" ] && [ -f "$staged/runtime/checks.inc" ]
 }
 
 prebuilt=0
