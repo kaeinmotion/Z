@@ -85,10 +85,57 @@ def native_x64_argument_bytes(operand: i64) -> i64:
         return -1
     return argc * 8
 
+def native_x64_register(output: i64, slot: i64) -> bool:
+    if slot == 0:
+        return file_write_str(output, "%rbx")
+    if slot == 1:
+        return file_write_str(output, "%r12")
+    if slot == 2:
+        return file_write_str(output, "%r13")
+    if slot == 3:
+        return file_write_str(output, "%r14")
+    if slot == 4:
+        return file_write_str(output, "%r15")
+    return False
+
+def native_x64_load(output: i64, slot: i64, second: bool) -> bool:
+    if slot < 0 or slot >= 128:
+        return False
+    if slot < 5:
+        if not file_write_str(output, " movq ") or not native_x64_register(output, slot):
+            return False
+    else:
+        if not file_write_str(output, " movq -") or not native_x64_number(output, native_x64_slot(slot)) or not file_write_str(output, "(%rbp)"):
+            return False
+    if second:
+        return file_write_str(output, ",%rcx\n")
+    return file_write_str(output, ",%rax\n")
+
+def native_x64_operand(output: i64, op: i64, arg: i64, second: bool) -> bool:
+    if not ((op == 1 and arg >= 0 and arg <= 65535) or (op == 2 and arg >= 0 and arg < 128)):
+        return False
+    if op == 2:
+        return native_x64_load(output, arg, second)
+    if not file_write_str(output, " movq $") or not native_x64_number(output, arg):
+        return False
+    if second:
+        return file_write_str(output, ",%rcx\n")
+    return file_write_str(output, ",%rax\n")
+
+def native_x64_store(output: i64, slot: i64) -> bool:
+    if slot < 0 or slot >= 128:
+        return False
+    if slot < 5:
+        return file_write_str(output, " movq %rax,") and native_x64_register(output, slot) and file_write_str(output, "\n")
+    return file_write_str(output, " movq %rax,-") and native_x64_number(output, native_x64_slot(slot)) and file_write_str(output, "(%rbp)\n")
+
 def native_x64_frame(output: i64, locals: i64) -> bool:
     if locals < 0 or locals > 128:
         return False
-    return file_write_str(output, " pushq %rbp\n movq %rsp,%rbp\n subq $") and native_x64_number(output, (locals + 1) * 8) and file_write_str(output, ",%rsp\n")
+    return file_write_str(output, " pushq %rbp\n movq %rsp,%rbp\n subq $1080,%rsp\n movq %rbx,-1040(%rbp)\n movq %r12,-1048(%rbp)\n movq %r13,-1056(%rbp)\n movq %r14,-1064(%rbp)\n movq %r15,-1072(%rbp)\n")
+
+def native_x64_restore(output: i64) -> bool:
+    return file_write_str(output, " movq -1040(%rbp),%rbx\n movq -1048(%rbp),%r12\n movq -1056(%rbp),%r13\n movq -1064(%rbp),%r14\n movq -1072(%rbp),%r15\n leave\n ret\n")
 
 def native_x64_entry(output: i64, locals: i64, argc: i64) -> bool:
     if argc < 0 or argc > 31 or argc > locals or not native_x64_frame(output, locals):
@@ -97,9 +144,9 @@ def native_x64_entry(output: i64, locals: i64, argc: i64) -> bool:
         if slot < argc:
             if not file_write_str(output, " movq ") or not native_x64_number(output, 16 + (argc - slot - 1) * 8):
                 return False
-            if not file_write_str(output, "(%rbp),%rax\n movq %rax,-") or not native_x64_number(output, native_x64_slot(slot)):
+            if not file_write_str(output, "(%rbp),%rax\n"):
                 return False
-            if not file_write_str(output, "(%rbp)\n"):
+            if not native_x64_store(output, slot):
                 return False
     return True
 
@@ -178,25 +225,6 @@ def native_x64_pair_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i
     if not native_x64_fast_operand(native_x64_word(ir, pc * 2 + 8), native_x64_word(ir, pc * 2 + 9)):
         return False
     return native_x64_scalar_binary(native_x64_word(ir, pc * 2 + 4)) and native_x64_scalar_binary(native_x64_word(ir, pc * 2 + 10)) and native_x64_scalar_binary(native_x64_word(ir, pc * 2 + 12))
-
-def native_x64_operand(output: i64, op: i64, arg: i64, second: bool) -> bool:
-    reg: bool = second
-    if not native_x64_fast_operand(op, arg):
-        return False
-    if op == 1:
-        if not file_write_str(output, " movq $") or not native_x64_number(output, arg):
-            return False
-    else:
-        if not file_write_str(output, " movq -") or not native_x64_number(output, native_x64_slot(arg)) or not file_write_str(output, "(%rbp)"):
-            return False
-    if reg:
-        return file_write_str(output, ",%rcx\n")
-    return file_write_str(output, ",%rax\n")
-
-def native_x64_store(output: i64, slot: i64) -> bool:
-    if slot < 0 or slot >= 128:
-        return False
-    return file_write_str(output, " movq %rax,-") and native_x64_number(output, native_x64_slot(slot)) and file_write_str(output, "(%rbp)\n")
 
 def native_x64_fast_match(ir: slice[i64], targets: slice[i64], count: i64, pc: i64) -> bool:
     if pc < 0 or pc >= 262140:
@@ -564,16 +592,10 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy
                 valid = native_x64_literal(output, op, operand, i)
             elif op == 1:
                 valid = file_write_str(output, " movabsq $") and native_x64_number(output, operand) and file_write_str(output, ",%rax\n pushq %rax\n")
-            elif op == 2 or op == 3:
-                if op == 2:
-                    valid = file_write_str(output, " movq -")
-                else:
-                    valid = file_write_str(output, " popq %rax\n movq %rax,-")
-                valid = valid and native_x64_number(output, native_x64_slot(operand)) and file_write_str(output, "(%rbp)")
-                if op == 2:
-                    valid = valid and file_write_str(output, ",%rax\n pushq %rax\n")
-                else:
-                    valid = valid and file_write_str(output, "\n")
+            elif op == 2:
+                valid = native_x64_load(output, operand, False) and file_write_str(output, " pushq %rax\n")
+            elif op == 3:
+                valid = file_write_str(output, " popq %rax\n") and native_x64_store(output, operand)
             elif op >= 4 and op <= 14:
                 valid = file_write_str(output, " popq %rcx\n popq %rax\n")
                 if op == 4:
@@ -611,7 +633,7 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy
                     valid = file_write_str(output, " jmp ")
                 valid = valid and native_x64_label(output, operand) and file_write_str(output, "\n")
             elif op == 18:
-                valid = file_write_str(output, " popq %rax\n leave\n ret\n")
+                valid = file_write_str(output, " popq %rax\n") and native_x64_restore(output)
             elif op == 19:
                 valid = file_write_str(output, " popq %rsi\n movq %rsp,-8(%rbp)\n andq $-16,%rsp\n leaq .Lz_fmt(%rip),%rdi\n xorl %eax,%eax\n call printf@PLT\n movq -8(%rbp),%rsp\n")
             elif op == 20:
@@ -629,7 +651,7 @@ def native_x64_emit(ir: slice[i64], count: i64, locals: i64, output: i64, policy
                 valid = file_write_str(output, " pushq .Lz_argc(%rip)\n")
     free_slice(targets)
     if valid:
-        valid = file_write_str(output, " xorl %eax,%eax\n leave\n ret\n.size main,.-main\n")
+        valid = file_write_str(output, " xorl %eax,%eax\n") and native_x64_restore(output) and file_write_str(output, ".size main,.-main\n")
     if valid:
         valid = native_x64_memory_runtime(output, policy)
     if valid:
