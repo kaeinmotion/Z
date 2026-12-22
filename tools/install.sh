@@ -72,11 +72,12 @@ if ! mv "$staged" "$prefix"; then
 fi
 rm -rf "$backup"
 mkdir -p "$bin_dir"
+quoted_prefix=$(printf '%s' "$prefix" | sed "s/'/'\\\\''/g")
 cat > "$bin_dir/z" <<EOF
 #!/bin/sh
-Z_NATIVE_HOME='$prefix'
+Z_NATIVE_HOME='$quoted_prefix'
 export Z_NATIVE_HOME
-exec /bin/sh '$prefix/z_native.sh' "\$@"
+exec /bin/sh "\$Z_NATIVE_HOME/z_native.sh" "\$@"
 EOF
 chmod 755 "$bin_dir/z"
 printf 'Installed z at %s\n' "$prefix"

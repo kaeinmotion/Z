@@ -13,7 +13,8 @@ arch=$(uname -m)
 mkdir -p "$work/package" "$work/assets"
 sh tools/portable_release.sh "$work/package"
 tar -czf "$work/assets/z-$platform-$arch.tar.gz" -C "$work/package" .
-Z_RELEASE_BASE_URL="file://$work/assets" Z_INSTALL_PREFIX="$work/install" \
+prefix="$work/install's \$home"
+Z_RELEASE_BASE_URL="file://$work/assets" Z_INSTALL_PREFIX="$prefix" \
     Z_BIN_DIR="$work/bin" sh tools/install.sh >/dev/null
 cat > "$work/example.z" <<'EOF'
 def main() -> i64:
@@ -31,7 +32,7 @@ fi
 grep -q '"status":"rejected"' "$work/rejection.json"
 test ! -e "$work/invalid"
 cat > "$work/library.z" <<EOF
-import "$work/install/stdlib/integers.z"
+import "$prefix/stdlib/integers.z"
 
 def main() -> i64:
     print(clamp_i64(9, 0, 4))
