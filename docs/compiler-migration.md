@@ -8,7 +8,7 @@ only for its fixture set; it does not establish full language or CLI parity.
 
 | Component | C implementation | Z implementation | Current evidence | Replacement gate |
 | --- | --- | --- | --- | --- |
-| Driver and imports | `src/main.c` | `bootstrap/driver.z`, `bootstrap/composed_driver.z`, `bootstrap/module_loader.z` | `make selfhost-check` checks generated C, stage agreement, selected positive fixtures, and all `tests/fail_*.z` rejection cases. The seed suite checks `valid_bootstrap_module_loader.z`; both composed and self-hosted compilers still reject that fixture, including on the baseline compiler. The Z driver supports `--verify-only` with optional `--json`, `--emit-c`, and positional native builds. The CLI tests cover aliases of inputs, imports and outputs. | Match import resolution, output collision behavior, all CLI modes, diagnostics, and exit codes before removing the seed driver. |
+| Driver and imports | `src/main.c` | `bootstrap/driver.z`, `bootstrap/composed_driver.z`, `bootstrap/module_loader.z` | `make selfhost-check` checks generated C, stage agreement, selected positive fixtures, and all `tests/fail_*.z` rejection cases. `make rebuild-check` runs `valid_bootstrap_module_loader.z` with the rebuilt compiler. The Z driver supports `--verify-only` with optional `--json`, `--emit-c`, and positional native builds. The CLI tests cover aliases of inputs, imports and outputs. | Match import resolution, output collision behavior, all CLI modes, diagnostics, and exit codes before removing the seed driver. |
 | Lexer | `src/lexer.c` | `bootstrap/token_stream.z`, `bootstrap/lexer.z` | `make test` compares token kinds and source locations against the C oracle across all 250 tracked `.z` files, plus diagnostic codes and locations for 14 malformed-input probes. The legacy byte-mark check also covers the self-host source. | Match floating-point range checks, source/token limits, and broader malformed-input mutations before removing the C lexer. |
 | Parser | `src/parser.c` | `bootstrap/parser.z`, `bootstrap/typed_scan.z`, `bootstrap/typed_lookahead.z`, `bootstrap/expr_ast.z` | `make test` checks a Z expression AST for precedence, associativity, grouping, unary operators, comparison operator codes, and malformed sequences. `bootstrap/postfix.z::compile_postfix` now converts that AST to the postfix form used by the scalar verifier. Function, statement, struct, call, index, and diagnostic parsing still use token scanners or narrower paths; this is not full parser parity. | Differentially compare complete AST shape and parse diagnostics for every syntax fixture, then implement and integrate statement/block and struct parsing. |
 | Type checker | `src/typecheck.c` | `bootstrap/typecheck.z` and `bootstrap/typed_*.z` | Bootstrap typecheck fixtures and composed parity cover a restricted set of types, calls, structs, and control flow. The composed path now supports opaque `u64` parameters, locals, calls, returns, and comparisons. Pure functions may call `to_f64`; pure output and file I/O remain rejected. Unsigned comparisons do not add signed DBM facts; arithmetic remains unsupported. | Match all remaining types, builtins, purity rules, recursive calls, and diagnostic codes/messages across positive and negative fixtures. Extend unsigned proof support without treating `u64` values as signed DBM integers. |
@@ -24,14 +24,16 @@ shell. Generated Z code and compiler stages can call `host_compile_c`; the
 service is not a replacement for the compiler front end or prover. The seed
 runtime in `runtime/z_rt.h` still supplies memory, I/O, argument, and generated
 program support. The compiler and exporter resolve imports in
-`bootstrap/module_loader.z`. They obtain the parent path with `file_path`,
-replace the filename with the import span, and call `file_open_bytes`.
+`bootstrap/module_loader.z` and `runtime/path.z`. The Z runtime obtains the
+parent path with `file_path`, validates and joins the child bytes in
+`path_resolve`, then calls `file_open_bytes`.
 Absolute paths replace the whole parent path. The native boundary still
 handles file opening, handle lifetime, rewind and file identity.
 
 `make rebuild-check` exercises the modular Z compiler and exporter without
 the C frontend in the build directory. The previous Z executable, Clang and
-the native runtime remain required. The seed still provides the full CLI,
+the native runtime remain required. `sh tools/install.sh --from-z` installs
+the resulting Z compiler and exporter without installing `zc`. The seed still provides the full CLI,
 proof reports and the reference implementation for parity checks.
 
 ## Next migration order

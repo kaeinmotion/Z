@@ -4,6 +4,7 @@ TARGET = zc
 
 SRCS = src/main.c src/lexer.c src/parser.c src/typecheck.c src/prover.c src/codegen.c src/smt2.c runtime/z_host.c
 OBJS = $(SRCS:.c=.o)
+Z_MODULES = $(wildcard bootstrap/*.z runtime/*.z)
 
 ifdef Z_STAGE0
 all: zbootstrap
@@ -13,10 +14,10 @@ zbootstrap zexport: rebuild
 else
 all: $(TARGET)
 
-zbootstrap: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
+zbootstrap: $(TARGET) runtime/z_rt.h $(Z_MODULES)
 	./$(TARGET) bootstrap/selfhost.z -o $@ --json
 
-zexport: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z) tools/export_selfhost.z
+zexport: $(TARGET) runtime/z_rt.h $(Z_MODULES) tools/export_selfhost.z
 	./$(TARGET) tools/export_selfhost.z -o $@ --json
 endif
 
@@ -29,10 +30,10 @@ rebuild:
 rebuild-check:
 	LC_ALL=C sh tests/verify_rebuild.sh
 
-zcomposed: $(TARGET) runtime/z_rt.h $(wildcard bootstrap/*.z)
+zcomposed: $(TARGET) runtime/z_rt.h $(Z_MODULES)
 	./$(TARGET) bootstrap/composed_main.z -o $@ --json
 
-export-selfhost: zexport $(wildcard bootstrap/*.z)
+export-selfhost: zexport $(Z_MODULES)
 	./zexport bootstrap/composed_main.z bootstrap/selfhost.z
 
 composed-check: zcomposed

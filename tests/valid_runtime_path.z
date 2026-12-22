@@ -1,0 +1,34 @@
+import "../runtime/path.z"
+
+def main() -> i64:
+    path: mut slice[i64] = alloc_i64(4096)
+    name: mut slice[i64] = alloc_i64(4096)
+    path[0] = 97
+    path[1] = 47
+    path[2] = 98
+    for i in range(0, 4096):
+        name[i] = 120
+    length: i64 = path_resolve(path, 3, name, 0, 4093)
+    valid: bool = length == 4095 and path[0] == 97 and path[1] == 47 and path[4094] == 120
+    length = path_resolve(path, 3, name, 0, 4094)
+    valid = valid and length < 0
+    name[0] = 47
+    length = path_resolve(path, 3, name, 0, 4095)
+    valid = valid and length == 4095 and path[0] == 47 and path[1] == 120
+    length = path_resolve(path, 3, name, 0, 4096)
+    valid = valid and length < 0
+    name[1] = 256
+    length = path_resolve(path, 3, name, 0, 2)
+    valid = valid and length < 0
+    name[1] = 0
+    length = path_resolve(path, 3, name, 0, 2)
+    valid = valid and length < 0
+    name[1] = 255
+    length = path_resolve(path, 3, name, 0, 2)
+    valid = valid and length == 2 and path[1] == 255
+    free_slice(name)
+    free_slice(path)
+    print(valid)
+    if valid:
+        return 0
+    return 1

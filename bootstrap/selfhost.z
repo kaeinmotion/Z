@@ -2845,12 +2845,7 @@ def te_builtin_call(source: slice[i64], tokens: slice[i64], count: i64, pos: i64
                 elif expected == 4 and kind == 5:
                     if te_field(nodes, arg, 0) != 1:
                         valid = False
-                elif expected == 4 and kind == 5:
-                    if te_field(nodes, arg, 0) != 1:
-                        valid = False
                 elif kind != expected:
-                    valid = False
-                if expected == 4 and te_field(nodes, arg, 0) != 1:
                     valid = False
                 if expected == 4 and te_field(nodes, arg, 0) != 1:
                     valid = False
@@ -3108,8 +3103,11 @@ def te_delimiter(source: slice[i64], tokens: slice[i64], count: i64, function_st
                         return False
             after: i64 = scalar_next(tokens, count, closing_pos + 1)
             allow_effect: bool = te_effect_term(source, tokens, count, start, name, after, end)
-            # Only an entire expression may call an effectful function. The
-            # caller's purity is checked separately.
+            # print has exactly one argument, evaluated before output. Only
+            # permit a whole call here, never two operands with side effects.
+            if depth == 2 and te_op_field(ops, 0, 0) == 2 and te_op_field(ops, 0, 1) == start:
+                if typed_builtin(source, count, start) == 7 and after >= 0 and after < end and scan_byte(source, count, after) == 41:
+                    allow_effect = True
             if function_start >= 0 and function_start < count - 1:
                 if scan_byte(tokens, count, function_start + 1) == -4:
                     allow_effect = False
@@ -4824,13 +4822,11 @@ def next_import(source: slice[i64], tokens: slice[i64], count: i64, start: i64, 
                     return line_end
     return -1
 
-
-# Reuse the parent path buffer up to its last slash, unless the import
-# is absolute. The platform accepts at most 4095 bytes plus a terminator.
-def module_open_child(parent: i64, source: slice[i64], start: i64, end: i64, path: mut slice[i64]) -> i64:
+# Assemble a child path in the buffer holding the parent path. Native paths
+# have a 4096-byte limit including the terminating NUL.
+def path_resolve(path: mut slice[i64], count: i64, source: slice[i64], start: i64, end: i64) -> i64:
     if start < 0 or start >= end or end > len(source):
         return -1
-    count: i64 = file_path(parent, path)
     if count < 1 or count > 4095 or count > len(path):
         return -1
     cursor: i64 = 0
@@ -4841,9 +4837,17 @@ def module_open_child(parent: i64, source: slice[i64], start: i64, end: i64, pat
     for i in range(start, end):
         if cursor < 0 or cursor >= 4095 or cursor >= len(path):
             return -1
+        if source[i] <= 0 or source[i] > 255:
+            return -1
         path[cursor] = source[i]
         cursor += 1
-    return file_open_bytes(path, cursor)
+    return cursor
+def module_open_child(parent: i64, source: slice[i64], start: i64, end: i64, path: mut slice[i64]) -> i64:
+    count: i64 = file_path(parent, path)
+    length: i64 = path_resolve(path, count, source, start, end)
+    if length < 1:
+        return -1
+    return file_open_bytes(path, length)
 def read_module(handle: i64, source: mut slice[i64]) -> i64:
     if not file_rewind(handle):
         return -1

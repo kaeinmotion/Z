@@ -9,14 +9,15 @@ mkdir "$work/bootstrap" "$work/tools" "$work/runtime" "$work/tests"
 cp "$stage0" "$work/previous zbootstrap"
 cp Makefile "$work/"
 cp tools/rebuild.sh tools/export_selfhost.z "$work/tools/"
-cp runtime/z_rt.h runtime/z_host.c runtime/z_host.h "$work/runtime/"
+cp runtime/path.z runtime/z_rt.h runtime/z_host.c runtime/z_host.h "$work/runtime/"
 for source in bootstrap/*.z; do
     if [ "$source" != bootstrap/selfhost.z ]; then
         cp "$source" "$work/bootstrap/"
     fi
 done
 cp -R tests/modules tests/exporter "$work/tests/"
-cp tests/valid_bootstrap_import_path.z tests/fail_*.z tests/test_exporter.sh \
+cp tests/valid_bootstrap_import_path.z tests/valid_runtime_path.z tests/valid_bootstrap_module_loader.z \
+    tests/fail_*.z tests/test_exporter.sh \
     tests/test_bootstrap_cli.sh "$work/tests/"
 (
     cd "$work"
@@ -26,6 +27,11 @@ cp tests/valid_bootstrap_import_path.z tests/fail_*.z tests/test_exporter.sh \
     test ! -e zc
     sh tests/test_exporter.sh
     sh tests/test_bootstrap_cli.sh ./zbootstrap
+    ./zbootstrap tests/valid_runtime_path.z resolve.c resolve
+    test "$(./resolve)" = true
+    mkdir -p tests/bin
+    ./zbootstrap tests/valid_bootstrap_module_loader.z loader.c loader
+    test "$(./loader)" = "$(printf 'true\nfalse\nfalse\n')"
     ./zbootstrap tests/valid_bootstrap_import_path.z path.c path
     test "$(./path)" = true
     ./zbootstrap tests/modules/root.z program.c program

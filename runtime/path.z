@@ -1,0 +1,27 @@
+# Assemble a child path in the buffer holding the parent path. Native paths
+# have a 4096-byte limit including the terminating NUL.
+def path_resolve(path: mut slice[i64], count: i64, source: slice[i64], start: i64, end: i64) -> i64:
+    if start < 0 or start >= end or end > len(source):
+        return -1
+    if count < 1 or count > 4095 or count > len(path):
+        return -1
+    cursor: i64 = 0
+    if source[start] != 47:
+        for i in range(0, count):
+            if path[i] == 47:
+                cursor = i + 1
+    for i in range(start, end):
+        if cursor < 0 or cursor >= 4095 or cursor >= len(path):
+            return -1
+        if source[i] <= 0 or source[i] > 255:
+            return -1
+        path[cursor] = source[i]
+        cursor += 1
+    return cursor
+
+def module_open_child(parent: i64, source: slice[i64], start: i64, end: i64, path: mut slice[i64]) -> i64:
+    count: i64 = file_path(parent, path)
+    length: i64 = path_resolve(path, count, source, start, end)
+    if length < 1:
+        return -1
+    return file_open_bytes(path, length)
