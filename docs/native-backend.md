@@ -19,6 +19,11 @@ requires Xcode Command Line Tools and the SDK. Linux requires GNU binutils and
 glibc. The macOS system assembler uses the platform toolchain. No C frontend
 compiles the compiler or user programs in the native path.
 
+The initial shell bootstrap expands the assembly seed and links the exporter
+and z build coordinator. `tools/native_build.z` then runs the compiler,
+checks its generated assembly against the seed and invokes the platform
+linker interface. Subsequent compiler development uses this native path.
+
 ## Updating the compiler
 
 The checked-in seeds are generated artifacts. After changing compiler sources,

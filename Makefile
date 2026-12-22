@@ -97,6 +97,7 @@ z-test-native: native-tools
 
 test: native-tools z-test-native
 	sh tests/verify_native_suite_manifest.sh
+	sh tests/verify_native_build.sh
 	sh tests/verify_native_install.sh
 	sh tests/verify_native_stdlib.sh
 
@@ -126,7 +127,7 @@ native-reference-hardening-check: native-tools
 
 native-tools: .z-native/bootstrap.stamp
 
-.z-native/bootstrap.stamp: $(filter-out bootstrap/selfhost.z,$(wildcard bootstrap/*.z runtime/*.z)) tools/native_arm64.z tools/native_x64.z tools/export_selfhost.z tools/bootstrap_native.sh tools/link_native.sh bootstrap/seeds/arm64.s.gz bootstrap/seeds/x64.s.gz
+.z-native/bootstrap.stamp: $(filter-out bootstrap/selfhost.z,$(wildcard bootstrap/*.z runtime/*.z)) tools/native_arm64.z tools/native_x64.z tools/native_build.z tools/export_selfhost.z tools/bootstrap_native.sh tools/link_native.sh bootstrap/seeds/arm64.s.gz bootstrap/seeds/x64.s.gz
 	sh tools/bootstrap_native.sh
 	touch $@
 

@@ -16,13 +16,13 @@ gzip -dc "bootstrap/seeds/$arch.s.gz" > "$work/seed.s"
 sh tools/link_native.sh "$work/seed.s" "$work/stage0"
 "$work/stage0" tools/export_selfhost.z "$work/exporter.s"
 sh tools/link_native.sh "$work/exporter.s" "$work/exporter"
+"$work/stage0" tools/native_build.z "$work/builder.s"
+sh tools/link_native.sh "$work/builder.s" "$work/builder"
 "$work/exporter" "tools/native_$arch.z" "$work/compiler.z"
-"$work/stage0" "$work/compiler.z" "$work/stage1.s"
-if ! cmp -s "$work/seed.s" "$work/stage1.s"; then
-    echo "Native seed differs from compiler sources. Refresh the seed with the previous compiler." >&2
+if ! "$work/builder" "$work/stage0" "$work/compiler.z" "$work/seed.s" "$work/stage1.s" "$work/stage1"; then
+    echo "Native compiler rebuild failed" >&2
     exit 1
 fi
-sh tools/link_native.sh "$work/stage1.s" "$work/stage1"
 mv "$work/stage1" ".z-native/driver-$arch"
 mv "$work/exporter" .z-native/zexport
 echo "Native $arch compiler and exporter bootstrapped from Z-generated assembly"

@@ -1,0 +1,21 @@
+@pure
+def rotate(n: i64, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64) -> i64:
+    requires n >= 0 and n <= 10
+    decreases n
+    if n <= 0:
+        return a
+    return rotate(n - 1, b, c, d, e, f, a)
+
+def main() -> i64:
+    a: i64 = 10
+    b: i64 = 20
+    c: i64 = 30
+    d: i64 = 40
+    e: i64 = 50
+    f: i64 = 60
+    result: i64 = rotate(3, a, b, c, d, e, f)
+    print(result)
+    print(a)
+    print(f)
+    print(rotate(7, a, b, c, d, e, f))
+    return 0
