@@ -6,7 +6,8 @@ C into machine code, using `runtime/z_rt.h` and `runtime/z_host.c`.
 
 ## Rebuild with a previous Z compiler
 
-With `zbootstrap` installed under `~/.local/share/z`, run `make rebuild`.
+Run `make` to rebuild using `./zbootstrap` or the installed compiler under
+`~/.local/share/z`. Set `Z_STAGE0` to select a different previous compiler.
 For another location, specify the executable explicitly.
 
 ```sh
@@ -49,7 +50,7 @@ Z_REPOSITORY="$PWD" Z_INSTALL_PREFIX="$HOME/.local/share/z-dev" \
 ## Build with the C seed and check parity
 
 ```bash
-make
+make zc
 make bootstrap-compiler
 ./zbootstrap tests/bootstrap_executable.z /tmp/example.c /tmp/example
 /tmp/example

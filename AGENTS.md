@@ -62,7 +62,9 @@ Fix the reported obligation and re-run until `"status": "proven"`.
 ## Build & Verify Commands
 
 ```bash
-make              # Build ./zc
+make              # Rebuild Z tools using a previous zbootstrap
+make zc           # Build the C seed for compatibility checks
+make z-test       # Run Z compiler acceptance and execution checks
 make test         # Run all positive & negative proof tests
 make verify-san   # Differential ASan/UBSan + determinism + SMT-LIB2 export check
 make bench        # Run z vs C vs Rust benchmarks

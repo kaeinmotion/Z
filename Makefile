@@ -6,14 +6,12 @@ SRCS = src/main.c src/lexer.c src/parser.c src/typecheck.c src/prover.c src/code
 OBJS = $(SRCS:.c=.o)
 Z_MODULES = $(wildcard bootstrap/*.z runtime/*.z)
 
-ifdef Z_STAGE0
-all: zbootstrap
+all: rebuild
 
+ifdef Z_STAGE0
 # One checked rebuild supplies both tools, even for parallel make goals.
 zbootstrap zexport: rebuild
 else
-all: $(TARGET)
-
 zbootstrap: $(TARGET) runtime/z_rt.h runtime/checks.inc $(Z_MODULES)
 	./$(TARGET) bootstrap/selfhost.z -o $@ --json
 

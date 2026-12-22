@@ -1,7 +1,14 @@
 #!/bin/sh
 # Keep the previous compiler until successive builds agree.
 set -eu
-stage0=${Z_STAGE0:-"$HOME/.local/share/z/zbootstrap"}
+stage0=${Z_STAGE0:-}
+if [ -z "$stage0" ]; then
+    if [ -x ./zbootstrap ]; then
+        stage0=./zbootstrap
+    else
+        stage0="$HOME/.local/share/z/zbootstrap"
+    fi
+fi
 if [ ! -f "$stage0" ] || [ ! -x "$stage0" ]; then
     echo "Set Z_STAGE0 to a previous zbootstrap executable" >&2
     exit 1
