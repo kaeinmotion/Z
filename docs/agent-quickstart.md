@@ -68,3 +68,21 @@ For a running best, bound the best and current values by the number of items
 processed where possible. For sums, bound each input and the accumulated sum
 before arithmetic. Slice contents have no automatic range guarantee. Check
 their ranges explicitly when needed. See [the runnable example](agent-invariants.z).
+
+Range loops can lose bounds on updated local variables. Prefer a while loop
+with explicit invariants for counters. Alternatively, guard an increment
+with the bound it needs, as in this verified example.
+
+```z
+@pure
+def count_even_range(n: i64) -> i64:
+    requires n >= 0 and n <= 1000
+    count: i64 = 0
+    for i in range(0, n):
+        if i % 2 == 0 and count >= 0 and count < n:
+            count = count + 1
+    return count
+```
+
+Use `//` for integer division. The `/` operator produces a float.
+Integer division and remainder truncate toward zero.

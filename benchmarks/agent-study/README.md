@@ -279,3 +279,26 @@ python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-increasing-run
 python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-window-sum-{1,2}.json
 python3 -m benchmarks.summarize_agent_matrix benchmarks/agent-study/cli-increasing-run-{1,2}.json benchmarks/agent-study/cli-window-sum-{1,2}.json
 ```
+
+## Loop-guidance follow-up
+
+Two more trials per task used the quickstart with the verified while-loop
+example. The guidance did not resolve the verification failures.
+
+| Task | Language | Correct | Median seconds | Median estimated USD |
+| --- | --- | ---: | ---: | ---: |
+| Increasing run | Z | 0/2 | 38.83 | 0.00378 |
+| Increasing run | C | 2/2 | 21.14 | 0.00193 |
+| Increasing run | Rust | 2/2 | 30.62 | 0.00263 |
+| Window sum | Z | 0/2 | 37.39 | 0.00374 |
+| Window sum | C | 2/2 | 22.57 | 0.00201 |
+| Window sum | Rust | 2/2 | 30.13 | 0.00262 |
+
+These reports include compiler and guidance fingerprints. Failures often
+ involved bounds on variables updated inside range loops or integer division
+written with `/`. The small sample does not establish a general ranking.
+
+```sh
+python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-loop-guide-increasing-run-{1,2}.json
+python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-loop-guide-window-sum-{1,2}.json
+```
