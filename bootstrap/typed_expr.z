@@ -568,12 +568,7 @@ def te_builtin_call(source: slice[i64], tokens: slice[i64], count: i64, pos: i64
                 elif expected == 4 and kind == 5:
                     if te_field(nodes, arg, 0) != 1:
                         valid = False
-                elif expected == 4 and kind == 5:
-                    if te_field(nodes, arg, 0) != 1:
-                        valid = False
                 elif kind != expected:
-                    valid = False
-                if expected == 4 and te_field(nodes, arg, 0) != 1:
                     valid = False
                 if expected == 4 and te_field(nodes, arg, 0) != 1:
                     valid = False
@@ -834,8 +829,11 @@ def te_delimiter(source: slice[i64], tokens: slice[i64], count: i64, function_st
                         return False
             after: i64 = scalar_next(tokens, count, closing_pos + 1)
             allow_effect: bool = te_effect_term(source, tokens, count, start, name, after, end)
-            # Only an entire expression may call an effectful function. The
-            # caller's purity is checked separately.
+            # print has exactly one argument, evaluated before output. Only
+            # permit a whole call here, never two operands with side effects.
+            if depth == 2 and te_op_field(ops, 0, 0) == 2 and te_op_field(ops, 0, 1) == start:
+                if typed_builtin(source, count, start) == 7 and after >= 0 and after < end and scan_byte(source, count, after) == 41:
+                    allow_effect = True
             if function_start >= 0 and function_start < count - 1:
                 if scan_byte(tokens, count, function_start + 1) == -4:
                     allow_effect = False

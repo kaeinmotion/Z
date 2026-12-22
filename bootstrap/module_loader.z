@@ -1,24 +1,5 @@
 import "modules.z"
-
-# Reuse the parent path buffer up to its last slash, unless the import
-# is absolute. The platform accepts at most 4095 bytes plus a terminator.
-def module_open_child(parent: i64, source: slice[i64], start: i64, end: i64, path: mut slice[i64]) -> i64:
-    if start < 0 or start >= end or end > len(source):
-        return -1
-    count: i64 = file_path(parent, path)
-    if count < 1 or count > 4095 or count > len(path):
-        return -1
-    cursor: i64 = 0
-    if source[start] != 47:
-        for i in range(0, count):
-            if path[i] == 47:
-                cursor = i + 1
-    for i in range(start, end):
-        if cursor < 0 or cursor >= 4095 or cursor >= len(path):
-            return -1
-        path[cursor] = source[i]
-        cursor += 1
-    return file_open_bytes(path, cursor)
+import "../runtime/path.z"
 
 def read_module(handle: i64, source: mut slice[i64]) -> i64:
     if not file_rewind(handle):

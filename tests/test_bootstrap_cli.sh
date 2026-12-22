@@ -33,6 +33,14 @@ grep -q 'E_COMPOSED_SOURCE' rejected.log
 printf 'def main(a: i64) -> i64:\n    return a\n' > signature.z
 reject signature.z --verify-only --json
 grep -q 'E_COMPOSED_DECLARATION' rejected.log
+printf 'def main() -> i64:\n    print(file_read_byte(0))\n    return 0\n' > read.z
+"$compiler" read.z --verify-only
+printf 'def main() -> i64:\n    print(file_read_byte(0) + file_read_byte(0))\n    return 0\n' > unordered.z
+reject unordered.z --verify-only --json
+grep -q 'E_COMPOSED_FUNCTION' rejected.log
+printf '@pure\ndef main() -> i64:\n    print(file_read_byte(0))\n    return 0\n' > pure.z
+reject pure.z --verify-only --json
+grep -q 'E_COMPOSED_FUNCTION' rejected.log
 reject "$src" --json
 reject "$src" --verify-only --verify-only
 reject "$src" --emit-c

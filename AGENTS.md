@@ -108,3 +108,5 @@ make bench        # Run z vs C vs Rust benchmarks
   Run the same CLI tests with the modular, stage 3 and clean rebuilt compilers.
 - Use `make Z_STAGE0=/path/to/zbootstrap` for a rebuild from modular sources.
   Keep the previous compiler capable of reading all changed Z source.
+- Include Z runtime modules in exporter dependencies and clean rebuilds.
+  Test path resolution at the 4095-byte limit and reject embedded NUL bytes.
