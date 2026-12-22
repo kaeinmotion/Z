@@ -33,13 +33,21 @@ in the number of inputs and bins.
 Compile and run with
 
 ```sh
+make
 sh tools/z_native.sh run.z -o run --json
 ./run
 ```
 
+These commands assume a source checkout. With z installed, use
+`z run.z -o run --json` instead. Library imports above refer to the
+checkout's `stdlib` directory.
+
 Check the JSON status and fix rejected proof obligations. Use `requires`
 for function preconditions and `ensures` for postconditions. Freeing a
 borrowed slice or aliasing a mutable slice argument is invalid.
+The CLI returns `proven` on success, `rejected` for compiler diagnostics,
+and `error` for assembly, linking or output failures. Check the exit status
+as well as the JSON.
 
 ## Loop proofs
 
@@ -90,5 +98,12 @@ def count_even_range(n: i64) -> i64:
     return count
 ```
 
-Use `//` for integer division. The `/` operator produces a float.
+Use `//` for integer division. For floating-point division, use `/` with
+`f64` operands, converting integers with `to_f64` when needed.
 Integer division and remainder truncate toward zero.
+
+For sorted integer slices, `stdlib/sequence.z` provides
+`lower_bound_i64(values, needle)`. It returns the first index with a value
+at least as large as the needle, or the slice length if no such index exists.
+The input must be sorted in ascending order and contain at most 1,000,000
+elements.

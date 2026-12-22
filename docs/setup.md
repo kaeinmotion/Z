@@ -12,7 +12,11 @@ a release package when available and otherwise bootstraps from the source
 archive. Open a new shell if the installer updates your PATH.
 
 From a source checkout, run `make` to bootstrap the native compiler.
-Run `make test hardening-check native-selfhost-check` to verify the build.
+Run `make native-check` for the full native suite. Run
+`make native-reference-hardening-check` for additional Python reference
+checks. Compile from the checkout with
+`sh tools/z_native.sh program.z -o program --json`, or use the installed
+`z program.z -o program --json`.
 
 See the [language guide](agent-quickstart.md) for compiling programs.
 See [editor support and GitHub discovery](github-discovery.md) for syntax

@@ -23,23 +23,15 @@ reliably and people can install with one command.
   verification success, correctness, time and cost. Improve the language and
   tools against those results.
 
-## Work sequence
+## Current work
 
-1. Establish a passing, reproducible baseline for build, self-host checks,
-   hardening tests, installer behavior and benchmark workloads.
-2. Make installation one command on the supported platforms and test it in
-   clean environments.
-3. Inventory each remaining C and Python build component and its observable
-   behavior. Add parity fixtures before replacing it.
-4. Port the self-host source exporter to z, then migrate the seed compiler
-   driver, lexer, parser, type checker, prover and code generator in stages.
-   Each stage must build and preserve accepted programs, rejected programs,
-   diagnostics and emitted output.
-5. Replace the C runtime with z implementations plus small documented native
-   platform interfaces. Prove a clean bootstrap without a C compiler
-   implementation.
-6. Expand hardening and language coverage, then benchmark performance and agent
-   task results against fixed C and Rust baselines.
+1. Maintain the native bootstrap and check both target seeds after compiler
+   changes. See [self-hosting](self-hosting.md).
+2. Expand language coverage and improve diagnostic witnesses with positive
+   and negative tests.
+3. Improve generated code and agent workflows using the published C and Rust
+   comparisons. Preserve task definitions, correctness checks and timing data.
+4. Maintain one-command installation and test source fallback on both targets.
 
 ## Completion checks
 
@@ -51,8 +43,8 @@ single command works on each supported platform in a clean environment.
 The performance goals are complete only when published, repeatable benchmarks
 show the results. No performance or correctness advantage is assumed in advance.
 
-Each work stage must pass its relevant tests before the next stage begins. The
-goal remains active until every completion check above is met.
+Run the relevant checks for each change. A fixed point establishes agreement
+for the compiler source and does not establish correctness for every program.
 
 ## Current status
 
@@ -61,6 +53,7 @@ coordinator are written in Z. The checked-in assembly seeds bootstrap the
 compiler on macOS ARM64 and Linux x86-64. Successive stages are compared
 byte for byte. The supported build no longer uses a C compiler implementation
 or C runtime. Platform assemblers, linkers and system libraries remain required.
+On macOS the system assembler may invoke the Xcode Clang driver for assembly.
 
 The one-command installer supports prebuilt packages and source fallback.
 Both paths are exercised in the installation workflow. The native test suite,

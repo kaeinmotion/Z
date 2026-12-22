@@ -8,12 +8,13 @@ it, and compares the resulting assembly byte for byte.
 
 ```sh
 make
-make test hardening-check native-selfhost-check
-z program.z -o program --json
+make native-check
+sh tools/z_native.sh program.z -o program --json
 ```
 
-The source-checkout CLI is `sh tools/z_native.sh` with
-`Z_NATIVE_HOME="$PWD/.z-native"`. The installer creates the `z` command.
+The checkout CLI defaults to `.z-native` after `make`. Set `Z_NATIVE_HOME`
+to use a different native tool directory. The installer creates the `z`
+command, which accepts the same arguments.
 The native compiler uses platform allocation and I/O interfaces. macOS
 requires Xcode Command Line Tools and the SDK. Linux requires GNU binutils and
 glibc. The macOS system assembler uses the platform toolchain. No C frontend
@@ -40,10 +41,15 @@ The native test runner uses the Z file comparator in
 `tools/native_compare.z` for byte-for-byte output checks.
 With `--json`, assembly, linking and output failures return an
 `"error"` status with an `E_LINK` or `E_OUTPUT` diagnostic.
+Successful compilation and verification return `"proven"`. Compiler
+rejections return `"rejected"`. Invalid CLI arguments produce a usage error
+on stderr and exit with status 2.
 
 The standard library includes integer utilities and verified slice operations
 in `stdlib/integers.z`, `stdlib/slices.z`, `stdlib/sequence.z` and
 `stdlib/histogram.z`. Histogram helpers validate bin indices and count limits.
+The sequence library includes `lower_bound_i64` for sorted slices, and the
+slice library provides checked sums and window sums.
 
 ## Updating the compiler
 
@@ -77,9 +83,10 @@ The former C compiler and runtime are no longer part of the build.
 
 The frontend limits source size to 1,000,000 bytes, instructions to 262,144,
 functions to 516 including two runtime policies, and locals to 128. Some
-constructs remain unsupported. Floating-point arithmetic supports nested parentheses, unary signs and
-arithmetic precedence. Calls returning floats can appear in arithmetic expressions. Their arguments
-support nested calls and scalar arithmetic, including integer-to-float conversion.
+constructs remain unsupported. Floating-point arithmetic supports nested
+parentheses, unary signs and arithmetic precedence. Calls returning floats
+can appear in arithmetic expressions. Their arguments support nested calls
+and scalar arithmetic, including integer-to-float conversion.
 Diagnostics can include a verifier phase and source location. Concrete
 counterexamples are available for a restricted constant postcondition case.
 

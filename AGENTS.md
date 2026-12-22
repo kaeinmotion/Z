@@ -69,7 +69,7 @@ for i in range(0, len(counts)):
 ```sh
 make native-check                     # Full native suite without Python
 make native-reference-hardening-check # Additional Python reference checks
-make bench-native                     # Correctness-checked benchmarks
+make bench-native                     # Requires Python, Clang and Rust
 ```
 
 ## Bootstrap lessons
