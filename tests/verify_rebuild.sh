@@ -19,6 +19,7 @@ done
 cp -R tests/modules tests/exporter "$work/tests/"
 cp tests/valid_bootstrap_import_path.z tests/valid_runtime_path.z tests/valid_bootstrap_module_loader.z \
     tests/valid_host_run_2.z \
+    tests/verify_bootstrap_arithmetic.py \
     tests/fail_*.z tests/test_exporter.sh \
     tests/test_bootstrap_cli.sh "$work/tests/"
 (
@@ -27,6 +28,9 @@ cp tests/valid_bootstrap_import_path.z tests/valid_runtime_path.z tests/valid_bo
     grep -q 'sh tools/rebuild.sh' default-build
     make all export-selfhost Z_STAGE0="./previous zbootstrap"
     test ! -e zc
+    python3 tests/verify_bootstrap_arithmetic.py
+    ./zbootstrap runtime/checks.z checks.c checks
+    ./checks
     ./zbootstrap tools/compare_files.z compare.c compare
     printf 'a\000b' > left
     printf 'a\000b' > right

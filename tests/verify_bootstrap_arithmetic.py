@@ -1,6 +1,7 @@
 """Check Z verification against concrete signed-64-bit counterexamples."""
 
 import json
+import random
 import subprocess
 import tempfile
 from pathlib import Path
@@ -51,6 +52,60 @@ def unsafe(condition, expression) -> bool:
     return False
 
 
+def make_tree(randomizer: random.Random, depth: int):
+    if depth == 0:
+        return randomizer.choice(("x", "0", "1", "2", "10", "1000000000"))
+    return (
+        randomizer.choice(("+", "-", "*", "//", "%")),
+        make_tree(randomizer, depth - 1),
+        make_tree(randomizer, depth - 1),
+    )
+
+
+def tree_text(tree) -> str:
+    if isinstance(tree, str):
+        return tree
+    op, left, right = tree
+    return f"({tree_text(left)} {op} {tree_text(right)})"
+
+
+def tree_value(tree, x: int) -> int:
+    if isinstance(tree, str):
+        return x if tree == "x" else int(tree)
+    op, left, right = tree
+    a, b = tree_value(left, x), tree_value(right, x)
+    if op == "+":
+        result = a + b
+    elif op == "-":
+        result = a - b
+    elif op == "*":
+        result = a * b
+    else:
+        q = quotient(a, b)
+        result = q if op == "//" else a - q * b
+    if result < MIN or result > MAX:
+        raise ArithmeticError
+    return result
+
+
+def verify_rejected(source: Path, condition: str, expression: str) -> None:
+    source.write_text(
+        f"def f(x: i64) -> i64:\n    if {condition}:\n"
+        f"        return {expression}\n    return 0\n\n"
+        "def main() -> i64:\n    return 0\n"
+    )
+    result = subprocess.run(
+        ["./zbootstrap", str(source), "--verify-only", "--json"],
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 1 or json.loads(result.stdout)["status"] != "rejected":
+        raise SystemExit(
+            f"Expected rejection for {condition}: {expression}; "
+            f"exit {result.returncode}: {result.stdout!r} {result.stderr!r}"
+        )
+
+
 def main() -> None:
     checked = 0
     with tempfile.TemporaryDirectory(prefix="z-arithmetic-") as directory:
@@ -59,21 +114,14 @@ def main() -> None:
             for expression_text, expression in EXPRESSIONS:
                 if not unsafe(condition, expression):
                     continue
-                source.write_text(
-                    f"def f(x: i64) -> i64:\n    if {condition_text}:\n"
-                    f"        return {expression_text}\n    return 0\n\n"
-                    "def main() -> i64:\n    return 0\n"
-                )
-                result = subprocess.run(
-                    ["./zbootstrap", str(source), "--verify-only", "--json"],
-                    capture_output=True,
-                    check=False,
-                )
-                if result.returncode != 1 or json.loads(result.stdout)["status"] != "rejected":
-                    raise SystemExit(
-                        f"Expected rejection for {condition_text}: {expression_text}; "
-                        f"exit {result.returncode}: {result.stdout!r} {result.stderr!r}"
-                    )
+                verify_rejected(source, condition_text, expression_text)
+                checked += 1
+        randomizer = random.Random(721)
+        for _ in range(500):
+            condition_text, condition = randomizer.choice(CONDITIONS)
+            tree = make_tree(randomizer, 2)
+            if unsafe(condition, lambda x: tree_value(tree, x)):
+                verify_rejected(source, condition_text, tree_text(tree))
                 checked += 1
         for condition, expression in (
             ("x > 0", "x - 1"),
