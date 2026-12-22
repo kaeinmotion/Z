@@ -111,7 +111,7 @@
   },
   "tests/native_backend/floats/calls.z": {
     "exit": 0,
-    "stdout": "12.5\n1.5\n-5\n-3.5\n12345679\n",
+    "stdout": "12.5\n1.5\n-5\n-3.5\n12345679\n11.25\n44\n4.5\n10.5\n",
     "stderr": ""
   },
   "tests/native_backend/floats/comparisons.z": {

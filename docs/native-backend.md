@@ -74,7 +74,6 @@ The frontend limits source size to 1,000,000 bytes, instructions to 262,144,
 functions to 516 including two runtime policies, and locals to 128. Some
 constructs remain unsupported. Floating-point arithmetic supports nested parentheses, unary signs and
 arithmetic precedence. Calls returning floats can appear in arithmetic expressions. Their arguments
-currently support scalar literals and local variables, including unary signs.
-Nested calls and arithmetic inside call arguments remain unsupported.
+support nested calls and scalar arithmetic, including integer-to-float conversion.
 Diagnostics can include a verifier phase and source location. Concrete
 counterexamples are available for a restricted constant postcondition case.

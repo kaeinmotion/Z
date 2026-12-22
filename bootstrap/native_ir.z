@@ -996,82 +996,81 @@ def native_float_leaf(source: slice[i64], count: i64, positions: slice[i64], fir
         return False
     return native_float_literal(source, count, positions, first, end, ir, state)
 
-def native_integer_call_arg(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+def native_float_integer_expr(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
     if count < 1 or count > 1000000 or count > len(source) or first < 0 or first > 253:
         return False
-    if end != first + 1:
+    if end <= first or end > 256:
         return False
+    start: i64 = typed_position(positions, first)
+    last: i64 = typed_position(positions, end - 1)
+    if start < 0 or last < start or last >= count:
+        return False
+    return native_expr(source, tokens, count, start, token_end(source, count, last), names, state, ir)
+
+# Schedule arguments in reverse order for the expression stack.
+def native_float_schedule_call(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: slice[i64], tasks: mut slice[i64], depth: i64) -> i64:
+    if count < 1 or count > 1000000 or count > len(source) or first < 0 or first > 253 or depth < 0 or depth >= 480:
+        return -1
+    if end < first + 3 or end > 256:
+        return -1
+    if not scalar_range_punct(source, count, positions, first + 1, 40) or not scalar_range_punct(source, count, positions, end - 1, 41):
+        return -1
     pos: i64 = typed_position(positions, first)
-    if pos < 0 or pos >= count or pos > 1000000:
-        return False
-    slot: i64 = native_lookup(source, count, pos, names, slice_ir_get(state, 1))
-    if slot >= 0 and slot < 128:
-        if slice_ir_get(state, 2071 + slot) != 1:
-            return False
-        return native_push(ir, state, 2, slot)
-    size: i64 = token_length(source, count, pos)
-    if size < 1 or size > 19 or (size > 1 and scan_byte(source, count, pos) == 48):
-        return False
-    if size >= 10:
-        return native_large_literal(source, count, pos, state, ir)
-    if size <= 7:
-        value: i64 = native_decimal_chunk(source, count, pos, size)
-        return value >= 0 and native_push(ir, state, 1, value)
-    width: i64 = size - 7
-    head: i64 = native_decimal_chunk(source, count, pos, width)
-    tail: i64 = native_decimal_chunk(source, count, pos + width, 7)
-    return head >= 0 and tail >= 0 and native_push(ir, state, 1, head) and native_chunk_emit(ir, state, tail)
-
-
-# Lower a scalar call argument without evaluating arbitrary expressions.
-def native_float_call_arg(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
-    if count < 1 or count > 1000000 or count > len(source):
-        return False
-    if first < 0 or first > 253 or end <= first or end > 256:
-        return False
-    if native_float_kind(source, count, positions, first, end, names, state):
-        if scalar_range_punct(source, count, positions, first, 45):
-            if not native_push(ir, state, 1, -1) or not native_push(ir, state, 49, 0):
-                return False
-            return native_float_leaf(source, count, positions, first + 1, end, names, state, ir) and native_push(ir, state, 41, 0)
-        return native_float_leaf(source, count, positions, first, end, names, state, ir)
-    if scalar_range_punct(source, count, positions, first, 45):
-        return native_integer_call_arg(source, count, positions, first + 1, end, names, state, ir) and native_push(ir, state, 15, 0)
-    return native_integer_call_arg(source, count, positions, first, end, names, state, ir)
-
-# Lower calls whose arguments are scalar literals or local variables.
-def native_float_positive_atom(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
-    if first < 0 or first > 253 or end > 256 or end <= first:
-        return False
-    if first + 2 >= end or not scalar_range_punct(source, count, positions, first + 1, 40):
-        return native_float_leaf(source, count, positions, first, end, names, state, ir)
-    if not scalar_range_punct(source, count, positions, end - 1, 41):
-        return False
-    index: i64 = native_expr_function(source, count, typed_position(positions, first), state)
-    if index < 0 or index >= 516:
-        return False
-    base: i64 = 5 + index * 4
-    expected: i64 = slice_ir_get(state, base + 1)
-    if expected < 0 or expected > 31 or slice_ir_get(state, 2199 + index) != 3:
-        return False
+    expected: i64 = 0
+    if typed_word(source, count, pos, 10):
+        expected = 1
+        if not native_logic_task(tasks, depth, 1, 0, 0, 49):
+            return -1
+    else:
+        index: i64 = native_expr_function(source, count, pos, state)
+        if index < 0 or index >= 516:
+            return -1
+        base: i64 = 5 + index * 4
+        expected = slice_ir_get(state, base + 1)
+        if expected < 0 or expected > 31 or slice_ir_get(state, 2199 + index) != 3:
+            return -1
+        if not native_logic_task(tasks, depth, 2, 0, 0, 0 - (index * 32 + expected + 1)):
+            return -1
+    next: i64 = native_logic_change(depth, 1)
     if end == first + 3:
-        if expected != 0:
-            return False
-        return native_push(ir, state, 20, 0 - (index * 32 + 1))
+        if expected == 0:
+            return next
+        return -1
+    boundary: i64 = end - 1
+    nesting: i64 = 0
     argc: i64 = 0
-    start: i64 = first + 2
-    for p in range(0, 256):
-        if p >= start and p < end:
-            if p == end - 1 or scalar_range_punct(source, count, positions, p, 44):
-                if p <= start or argc >= 31:
-                    return False
-                if not native_float_call_arg(source, count, positions, start, p, names, state, ir):
-                    return False
+    for step in range(0, 256):
+        p: i64 = 255 - step
+        if p > first + 1 and p < end - 1:
+            if scalar_range_punct(source, count, positions, p, 41) or scalar_range_punct(source, count, positions, p, 93):
+                nesting = native_logic_change(nesting, 1)
+            elif scalar_range_punct(source, count, positions, p, 40) or scalar_range_punct(source, count, positions, p, 91):
+                if nesting <= 0:
+                    return -1
+                nesting = native_logic_change(nesting, -1)
+            elif nesting == 0 and scalar_range_punct(source, count, positions, p, 44):
+                if p + 1 >= boundary or argc >= 31 or next < 0:
+                    return -1
+                action: i64 = 3
+                if native_float_kind(source, count, positions, p + 1, boundary, names, state):
+                    action = 0
+                if not native_logic_task(tasks, next, action, p + 1, boundary, 0):
+                    return -1
+                next = native_logic_change(next, 1)
                 argc = native_logic_change(argc, 1)
-                start = p + 1
-    if argc != expected or start != end:
-        return False
-    return native_push(ir, state, 20, 0 - (index * 32 + argc + 1))
+                boundary = p
+    if nesting != 0 or boundary <= first + 2 or argc >= 31 or next < 0:
+        return -1
+    action: i64 = 3
+    if native_float_kind(source, count, positions, first + 2, boundary, names, state):
+        action = 0
+    if not native_logic_task(tasks, next, action, first + 2, boundary, 0):
+        return -1
+    argc = native_logic_change(argc, 1)
+    if argc != expected:
+        return -1
+    return native_logic_change(next, 1)
+
 
 def native_float_atom(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
     if first < 0 or first > 252 or end < 2 or end > 256:
@@ -1081,10 +1080,10 @@ def native_float_atom(source: slice[i64], count: i64, positions: slice[i64], fir
             return False
         if not native_push(ir, state, 1, -1) or not native_push(ir, state, 49, 0):
             return False
-        if not native_float_positive_atom(source, count, positions, first + 1, end, names, state, ir):
+        if not native_float_leaf(source, count, positions, first + 1, end, names, state, ir):
             return False
         return native_push(ir, state, 41, 0)
-    return native_float_positive_atom(source, count, positions, first, end, names, state, ir)
+    return native_float_leaf(source, count, positions, first, end, names, state, ir)
 
 @pure
 def native_float_opcode(source: slice[i64], count: i64, pos: i64) -> i64:
@@ -1139,7 +1138,7 @@ def native_float_split(source: slice[i64], count: i64, positions: slice[i64], fi
     return split
 
 # Use an explicit stack to lower nested expressions without recursive calls.
-def native_float_span(source: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
+def native_float_span(source: slice[i64], tokens: slice[i64], count: i64, positions: slice[i64], first: i64, end: i64, names: slice[i64], state: mut slice[i64], ir: mut slice[i64]) -> bool:
     tasks: mut slice[i64] = alloc_i64(2048)
     depth: i64 = 1
     valid: bool = native_logic_task(tasks, 0, 0, first, end, 0)
@@ -1157,6 +1156,10 @@ def native_float_span(source: slice[i64], count: i64, positions: slice[i64], fir
             op: i64 = tasks[base + 3]
             if action == 1:
                 valid = native_push(ir, state, op, 0)
+            elif action == 2:
+                valid = native_push(ir, state, 20, op)
+            elif action == 3:
+                valid = native_float_integer_expr(source, tokens, count, positions, a, b, names, state, ir)
             elif a < 0 or a > 253 or b <= a or b > 256 or depth >= 509:
                 valid = False
             elif native_logic_group(source, count, positions, a, b):
@@ -1165,7 +1168,13 @@ def native_float_span(source: slice[i64], count: i64, positions: slice[i64], fir
             else:
                 pivot: i64 = native_float_split(source, count, positions, a, b)
                 if pivot < 0:
-                    if a + 1 < b and scalar_range_punct(source, count, positions, a, 45):
+                    if a + 2 < b and not scalar_range_punct(source, count, positions, a, 45) and not scalar_range_punct(source, count, positions, a, 43) and scalar_range_punct(source, count, positions, a + 1, 40):
+                        scheduled: i64 = native_float_schedule_call(source, count, positions, a, b, names, state, tasks, depth)
+                        if scheduled < 0 or scheduled >= 512:
+                            valid = False
+                        else:
+                            depth = native_logic_change(scheduled, 0)
+                    elif a + 1 < b and scalar_range_punct(source, count, positions, a, 45):
                         valid = native_push(ir, state, 1, -1) and native_push(ir, state, 49, 0)
                         if valid:
                             valid = native_logic_task(tasks, depth, 1, 0, 0, 41)
@@ -1305,7 +1314,7 @@ def native_call_span(source: slice[i64], tokens: slice[i64], count: i64, positio
                     if typed_string_end(source, count, a) < 0 or not native_literal_ir(source, count, a, ir, state):
                         return False
                 elif native_float_kind(source, count, positions, start, p, names, state):
-                    if not native_float_span(source, count, positions, start, p, names, state, ir):
+                    if not native_float_span(source, tokens, count, positions, start, p, names, state, ir):
                         return False
                 elif not native_expr(source, tokens, count, a, token_end(source, count, b), names, state, ir):
                     return False
@@ -1440,10 +1449,10 @@ def native_scalar_span(source: slice[i64], tokens: slice[i64], count: i64, posit
     start: i64 = typed_position(positions, first)
     if start < 0 or start >= count:
         return False
-    if typed_word(source, count, start, 10):
+    if typed_word(source, count, start, 10) and native_call_whole(source, count, positions, first, end):
         return native_to_float(source, tokens, count, positions, first, end, names, state, ir)
     if native_float_kind(source, count, positions, first, end, names, state):
-        return native_float_span(source, count, positions, first, end, names, state, ir)
+        return native_float_span(source, tokens, count, positions, first, end, names, state, ir)
     if scan_byte(source, count, start) == 34:
         if end != first + 1 or typed_string_end(source, count, start) < 0:
             return False

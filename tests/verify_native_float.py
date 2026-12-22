@@ -27,7 +27,7 @@ def main():
         )
     calls = []
     for _ in range(60):
-        left = rng.choice(("mix(a, 2)", "mix(-b, -3)", "scale()", "mix(c, 12)"))
+        left = rng.choice(("mix(a, 2)", "mix(-b, -3)", "scale()", "mix(c, 12)", "mix(scale() + a, 2 * 3)", "mix(to_f64(3 + 2), 4 - 1)"))
         right = rng.choice(("mix(b, 1)", "scale()", "a", "-c"))
         calls.append(f"{left} {rng.choice('+-*')} {right}")
     expressions.extend(calls)
@@ -53,7 +53,7 @@ def main():
         raise AssertionError("Unexpected number of results")
     for expression, actual in zip(expressions, output):
         # Expressions consist exclusively of the generated names and operators above.
-        expected = eval(expression, {"__builtins__": {}}, {"a": 2.0, "b": 3.0, "c": 4.0, "scale": lambda: 2.5, "mix": lambda x, n: x + n})
+        expected = eval(expression, {"__builtins__": {}}, {"a": 2.0, "b": 3.0, "c": 4.0, "scale": lambda: 2.5, "mix": lambda x, n: x + n, "to_f64": float})
         if not math.isclose(float(actual), expected, rel_tol=1e-13, abs_tol=1e-13):
             raise AssertionError(f"{expression}: got {actual}, expected {expected}")
     print(f"Matched {len(expressions)} native floating-point expressions")

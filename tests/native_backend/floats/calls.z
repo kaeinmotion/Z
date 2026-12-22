@@ -11,6 +11,10 @@ def offset(a: f64, n: i64) -> f64:
     converted: f64 = to_f64(n)
     return a + converted
 
+@pure
+def shifted(x: f64) -> f64:
+    return combine(scale(), x + 1.0)
+
 def main() -> i64:
     a: f64 = 3.0
     n: i64 = 7
@@ -19,4 +23,8 @@ def main() -> i64:
     print(combine(a, -2.0) + 1.0)
     print(offset(a, -n) + 0.5)
     print(offset(1.25, 12345678) - 0.25)
+    print(combine(scale(), a + 1.5))
+    print(offset(to_f64(n * 2), n + 1) * 2.0)
+    print(to_f64(n + 2) / 2.0)
+    print(shifted(a) + 0.5)
     return 0
