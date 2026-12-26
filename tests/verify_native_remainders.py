@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main():
     rng = random.Random(6127)
-    divisors = [1, 2, 3, 7, 16, 31, 97, 255, 256, 257, 1023, 32768, 65521, 65535]
+    divisors = sorted({*(1 << bit for bit in range(16)),
+                       3, 7, 31, 97, 255, 257, 1023, 65521, 65535})
     values = [-(2**63 - 1), -(2**63 - 2), -65536, -257, -1, 0, 1, 257, 65536, 2**63 - 1]
     values += [rng.randrange(-(2**63) + 1, 2**63) for _ in range(10)]
     source = []

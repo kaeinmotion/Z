@@ -545,9 +545,12 @@ def arm64_power_two(value: i64) -> bool:
 # Bias negative dividends before masking to preserve signed remainder semantics.
 def arm64_fast_result(output: i64, op: i64, rhs_op: i64, rhs: i64) -> bool:
     if op == 8 and rhs_op == 1 and arm64_power_two(rhs):
+        if rhs < 1 or rhs > 32768:
+            return False
         if rhs == 1:
             return file_write_str(output, "    mov x9, #0\n")
-        return file_write_str(output, "    sub x10, x10, #1\n    asr x11, x9, #63\n    and x11, x11, x10\n    add x9, x9, x11\n    and x9, x9, x10\n    sub x9, x9, x11\n")
+        mask: i64 = rhs - 1
+        return file_write_str(output, "    asr x11, x9, #63\n    and x11, x11, #") and arm64_decimal(output, mask) and file_write_str(output, "\n    add x9, x9, x11\n    and x9, x9, #") and arm64_decimal(output, mask) and file_write_str(output, "\n    sub x9, x9, x11\n")
     return arm64_fast_binary(output, op)
 
 def arm64_fast_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool:
@@ -558,9 +561,12 @@ def arm64_fast_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> bool
         return arm64_compare_branch(output, ir, pc, arm64_get(ir, pc * 2 + 7))
     if not arm64_operand(output, arm64_get(ir, pc * 2), arm64_get(ir, pc * 2 + 1), False):
         return False
-    if not arm64_operand(output, arm64_get(ir, pc * 2 + 2), arm64_get(ir, pc * 2 + 3), True):
-        return False
-    if not arm64_fast_result(output, op, arm64_get(ir, pc * 2 + 2), arm64_get(ir, pc * 2 + 3)):
+    rhs_op: i64 = arm64_get(ir, pc * 2 + 2)
+    rhs: i64 = arm64_get(ir, pc * 2 + 3)
+    if not (op == 8 and rhs_op == 1 and arm64_power_two(rhs)):
+        if not arm64_operand(output, rhs_op, rhs, True):
+            return False
+    if not arm64_fast_result(output, op, rhs_op, rhs):
         return False
     if not consume:
         return file_write_str(output, "    str x9, [sp, #-16]!\n")
