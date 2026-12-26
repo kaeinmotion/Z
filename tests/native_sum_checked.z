@@ -16,6 +16,12 @@ def main() -> i64:
     valid = valid and sum_window_checked_i64(values, 0, 1) == -1
     values[0] = 1001
     valid = valid and sum_checked_i64(values) == -1
+    valid = valid and sum_signed_bounded_i64(values) == 100000001
+    values[0] = -1000
+    values[1] = 999
+    valid = valid and sum_signed_bounded_i64(values) == 997999
+    values[0] = -1001
+    valid = valid and sum_signed_bounded_i64(values) == 100000001
     free_slice(values)
     large: mut slice[i64] = alloc_i64(2048)
     for i in range(0, 2048):

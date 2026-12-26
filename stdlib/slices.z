@@ -82,3 +82,32 @@ def count_i64(values: slice[i64], needle: i64) -> i64:
             count = count + 1
         i = i + 1
     return count
+
+# Sum up to 100000 signed values in [-1000, 1000]. Return 100000001
+# if any value is outside the supported range.
+@pure
+def sum_signed_bounded_i64(values: slice[i64]) -> i64:
+    requires len(values) <= 100000
+    ensures result >= -100000000
+    n: i64 = len(values)
+    i: i64 = 0
+    positive: i64 = 0
+    negative: i64 = 0
+    valid: bool = True
+    value: i64 = 0
+    while i < n:
+        invariant i >= 0 and i <= n
+        invariant positive >= 0 and positive <= 100000000
+        invariant negative >= 0 and negative <= 100000000
+        decreases n - i
+        value = values[i]
+        if value >= 0 and value <= 1000 and positive <= 99999000:
+            positive = positive + value
+        elif value < 0 and value >= -1000 and negative <= 99999000:
+            negative = negative - value
+        else:
+            valid = False
+        i = i + 1
+    if valid:
+        return positive - negative
+    return 100000001
