@@ -42,6 +42,34 @@ def main():
     executable_cases = []
     with tempfile.TemporaryDirectory(prefix="z-contract-oracle-") as directory:
         source = Path(directory) / "case.z"
+        # Individual upper bounds are unknown. Nonnegative operands make
+        # subtraction safe, and their ordering bounds the difference.
+        for relation, postcondition, expected in (
+                ("a >= b", "result >= 0", True),
+                ("a <= b", "result <= 0", True),
+                ("a >= b", "result > 0", False),
+                ("a <= b", "result < 0", False)):
+            program = ("def difference(a: i64, b: i64) -> i64:\n"
+                       f"    requires a >= 0 and b >= 0 and {relation}\n"
+                       f"    ensures {postcondition}\n    return a - b\n\n"
+                       "def main() -> i64:\n    return 0\n")
+            source.write_text(program)
+            result = subprocess.run(["sh", "tools/z_native.sh", source, "--verify-only", "--json"],
+                                    cwd=ROOT, capture_output=True, text=True, timeout=30)
+            if (result.returncode == 0) != expected:
+                raise AssertionError(f"Incorrect relational proof: {program}\n{result.stdout}")
+        for requirement, expected in (("a >= 0 and b >= 0", True),
+                                      ("a < 0 and b < 0", True),
+                                      ("a >= 0 and b < 0", False),
+                                      ("a < 0 and b >= 0", False)):
+            program = ("def difference(a: i64, b: i64) -> i64:\n"
+                       f"    requires {requirement}\n    return a - b\n\n"
+                       "def main() -> i64:\n    return 0\n")
+            source.write_text(program)
+            result = subprocess.run(["sh", "tools/z_native.sh", source, "--verify-only", "--json"],
+                                    cwd=ROOT, capture_output=True, text=True, timeout=30)
+            if (result.returncode == 0) != expected:
+                raise AssertionError(f"Incorrect subtraction safety: {program}\n{result.stdout}")
         # Exercise both sides of the DBM comparison limit, including false
         # postconditions. The infinity sentinel is deliberately excluded.
         for bound in (-999999998, -100000001, 100000001, 999999998):
