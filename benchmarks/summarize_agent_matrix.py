@@ -19,6 +19,10 @@ def summarize(reports):
         groups[report.get("task", DEFAULT_TASK)].append(report)
     summary = {}
     for task, trials in sorted(groups.items()):
+        for key in ("fingerprints", "platform", "rates"):
+            values = {json.dumps(trial.get(key), sort_keys=True) for trial in trials}
+            if len(values) != 1:
+                raise ValueError(f"{task}: reports have different {key}")
         summary[task] = {}
         for language in FILES:
             results = [trial["results"][language] for trial in trials]

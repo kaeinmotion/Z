@@ -368,3 +368,29 @@ does not establish a general productivity advantage.
 python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-checked-window-increasing-run-1.json
 python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-checked-window-sum-1.json
 ```
+
+## Repeated trials and window example
+
+Two trials per task with the earlier guide recorded the following correct
+submissions. All sessions completed. Verification includes native proof checks
+for z and ordinary compiler checks for C and Rust.
+
+| Task | z | C | Rust |
+| --- | ---: | ---: | ---: |
+| Increasing run | 1/2 | 2/2 | 2/2 |
+| Window sum | 0/2 | 2/2 | 2/2 |
+
+After adding a runnable checked window example to the guide, z passed both
+window sum trials. Median session times were 34.74 s for z, 32.02 s for C and
+39.79 s for Rust. Estimated median costs were $0.00289, $0.00212 and $0.00297
+respectively. Each session used the same model and task prompt. These small
+samples leave the broader productivity ranking open.
+
+```sh
+python3 -m benchmarks.summarize_agent_matrix benchmarks/agent-study/cli-fingerprinted-*.json
+python3 -m benchmarks.verify_cli_study benchmarks/agent-study/cli-window-example-*.json
+```
+
+The runner fingerprints the compiler, task, guide and library environment.
+The matrix rejects different fingerprints within a task. The follow-up uses
+the updated runner and guide, so summarize it separately from earlier trials.

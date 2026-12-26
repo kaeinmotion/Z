@@ -82,6 +82,30 @@ For a window, use `sum_window_checked_i64(values, start, width)` with
 0 <= start <= len(values) and 0 <= width <= 1000. It also returns -1 if
 the window extends past the end of the slice.
 
+For a maximum over fixed-width windows, use the checked helper so slice values
+are validated before summation. This example prints the maximum and its first
+starting index. Import the library from a root-level program.
+
+```z
+import "stdlib/slices.z"
+
+def main() -> i64:
+    values: mut slice[i64] = alloc_i64(12)
+    for i in range(0, 12):
+        values[i] = i % 5
+    best: i64 = -1
+    first: i64 = 0
+    for start in range(0, 10):
+        total: i64 = sum_window_checked_i64(values, start, 3)
+        if total > best:
+            best = total
+            first = start
+    print(best)
+    print(first)
+    free_slice(values)
+    return 0
+```
+
 Range loops also support invariants. They are checked before the first
 iteration and after each iteration, including `continue` paths. This example
 tracks the count against the current index.

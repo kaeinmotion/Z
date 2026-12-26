@@ -1,0 +1,65 @@
+{
+  "task": "increasing-run",
+  "fingerprints": {
+    "guidance_sha256": "6b6d36e89b7fb8500de974fde8e28fc938f895e5c18f10996ef52d1fb3cf5428",
+    "compiler_sha256": "399d2fb886c07607b61c8e42615ef5a1ed771cd440e86a0ace7944548ff8b7c0",
+    "task_sha256": "eae6abfbb3adb9f61c568957f06b6fc3e2b75212ca4ab849706cf16939ed865a",
+    "environment_sha256": "c14fe3fc6492888cb33e9f42348265f9dad4ecb601cb15c66106f97452d5632e"
+  },
+  "model": "gpt-6-luna",
+  "codex_version": "codex-cli 0.179.0",
+  "platform": "macOS-15.1-arm64-arm-64bit-Mach-O",
+  "timing": "CLI process start through exit, including task reading and agent verification",
+  "rates": {
+    "model": "gpt-6-luna",
+    "uncached_input": "0.10",
+    "cached_input": "0.01",
+    "cache_write": "0.125",
+    "output": "0.50",
+    "long_context_threshold": 272000,
+    "long_context_input_multiplier": "2",
+    "long_context_output_multiplier": "1.5"
+  },
+  "results": {
+    "z": {
+      "completed": true,
+      "verified": false,
+      "correct": false,
+      "seconds": 26.303378249984235,
+      "usage": {
+        "input_tokens": 173989,
+        "cached_input_tokens": 161962,
+        "output_tokens": 890
+      },
+      "source": "def main() -> i64:\n    values: mut slice[i64] = alloc_i64(2048)\n    for i in range(0, len(values)):\n        invariant 0 <= i and i < 2048\n        values[i] = (37 * i + i // 7) % 97\n    best_length: i64 = 1\n    best_start: i64 = 0\n    current_length: i64 = 1\n    current_start: i64 = 0\n    for i in range(1, len(values)):\n        invariant 1 <= i and i < 2048\n        invariant 1 <= current_length and current_length <= i\n        invariant 1 <= best_length and best_length <= i\n        invariant 0 <= best_start and best_start < 2048\n        invariant 0 <= current_start and current_start < 2048\n        if values[i - 1] < values[i]:\n            current_length = current_length + 1\n        else:\n            current_length = 1\n            current_start = i\n        if current_length > best_length:\n            best_length = current_length\n            best_start = current_start\n    print(best_length)\n    print(best_start)\n    free_slice(values)\n    return 0\n",
+      "diagnostic": "{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_COMPOSED_FUNCTION\",\"phase\":1,\"line\":1,\"col\":1,\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check types and contracts. Add loop invariants or guard increments with a bound. Use // for integer division.\",\"counterexample\":null}]}\n",
+      "estimated_cost_usd": "0.00326732"
+    },
+    "C": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 19.748857415979728,
+      "usage": {
+        "input_tokens": 66741,
+        "cached_input_tokens": 58275,
+        "output_tokens": 760
+      },
+      "source": "#include <stdio.h>\n\nint main(void) {\n    int current_length = 0;\n    int current_start = 0;\n    int best_length = 0;\n    int best_start = 0;\n    int previous = 0;\n\n    for (int i = 0; i < 2048; ++i) {\n        int value = (37 * i + i / 7) % 97;\n        if (i == 0 || value <= previous) {\n            current_start = i;\n            current_length = 1;\n        } else {\n            ++current_length;\n        }\n        if (current_length > best_length) {\n            best_length = current_length;\n            best_start = current_start;\n        }\n        previous = value;\n    }\n\n    printf(\"%d\\n%d\\n\", best_length, best_start);\n    return 0;\n}\n",
+      "estimated_cost_usd": "0.00180935"
+    },
+    "Rust": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 20.03472224995494,
+      "usage": {
+        "input_tokens": 66859,
+        "cached_input_tokens": 58336,
+        "output_tokens": 790
+      },
+      "source": "fn main() {\n    let values: Vec<usize> = (0..2048)\n        .map(|i| (37 * i + i / 7) % 97)\n        .collect();\n\n    let (mut best_len, mut best_start) = (0, 0);\n    let (mut run_len, mut run_start) = (0, 0);\n    for i in 0..values.len() {\n        if i == 0 || values[i] <= values[i - 1] {\n            run_start = i;\n            run_len = 1;\n        } else {\n            run_len += 1;\n        }\n        if run_len > best_len {\n            best_len = run_len;\n            best_start = run_start;\n        }\n    }\n    println!(\"{best_len}\\n{best_start}\");\n}\n",
+      "estimated_cost_usd": "0.00183066"
+    }
+  }
+}

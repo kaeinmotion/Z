@@ -130,3 +130,6 @@ make bench-native                     # Requires Python, Clang and Rust
   integer operations on floating-point bit patterns.
 - Check range invariants at entry and after the implicit increment, including
   on continue paths. Derive contract indentation from the loop statement.
+- Check accepted postconditions against an independent finite domain oracle.
+  Compile and run examples shown to agents, and compare repeated trials only
+  when compiler, guidance, library and task fingerprints agree.

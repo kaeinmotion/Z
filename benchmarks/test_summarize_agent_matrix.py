@@ -20,6 +20,13 @@ class MatrixTests(unittest.TestCase):
             summarize([{"model": "a", "codex_version": "1"},
                        {"model": "b", "codex_version": "1"}])
 
+    def test_rejects_changed_inputs_within_task(self):
+        report = {"model": "test", "codex_version": "1", "fingerprints": {"compiler": "a"}}
+        for key, value in (("fingerprints", {"compiler": "b"}),
+                           ("platform", "other"), ("rates", {"output": "2"})):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                summarize([report, {**report, key: value}])
+
 
 if __name__ == "__main__":
     unittest.main()

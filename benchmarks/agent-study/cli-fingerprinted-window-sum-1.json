@@ -1,0 +1,65 @@
+{
+  "task": "window-sum",
+  "fingerprints": {
+    "guidance_sha256": "6b6d36e89b7fb8500de974fde8e28fc938f895e5c18f10996ef52d1fb3cf5428",
+    "compiler_sha256": "399d2fb886c07607b61c8e42615ef5a1ed771cd440e86a0ace7944548ff8b7c0",
+    "task_sha256": "1b0b364677983631fcc550523e365d55c1713f445daac83d30a004522d317459",
+    "environment_sha256": "c14fe3fc6492888cb33e9f42348265f9dad4ecb601cb15c66106f97452d5632e"
+  },
+  "model": "gpt-6-luna",
+  "codex_version": "codex-cli 0.179.0",
+  "platform": "macOS-15.1-arm64-arm-64bit-Mach-O",
+  "timing": "CLI process start through exit, including task reading and agent verification",
+  "rates": {
+    "model": "gpt-6-luna",
+    "uncached_input": "0.10",
+    "cached_input": "0.01",
+    "cache_write": "0.125",
+    "output": "0.50",
+    "long_context_threshold": 272000,
+    "long_context_input_multiplier": "2",
+    "long_context_output_multiplier": "1.5"
+  },
+  "results": {
+    "z": {
+      "completed": true,
+      "verified": false,
+      "correct": false,
+      "seconds": 33.45671941596083,
+      "usage": {
+        "input_tokens": 162121,
+        "cached_input_tokens": 148921,
+        "output_tokens": 1346
+      },
+      "source": "def main() -> i64:\n    values: mut slice[i64] = alloc_i64(2048)\n    for i in range(0, 2048):\n        values[i] = (i * i + 23 * i + 7) % 101\n    best_sum: i64 = 0\n    best_start: i64 = 0\n    for start in range(0, 2040):\n        total: i64 = 0\n        total = values[start] + values[start + 1] + values[start + 2] + values[start + 3] + values[start + 4] + values[start + 5] + values[start + 6] + values[start + 7] + values[start + 8]\n        if start == 0 or total > best_sum:\n            best_sum = total\n            best_start = start\n    print(best_sum)\n    print(best_start)\n    free_slice(values)\n    return 0\n",
+      "diagnostic": "{\"status\":\"rejected\",\"diagnostics\":[{\"code\":\"E_COMPOSED_FUNCTION\",\"phase\":1,\"line\":1,\"col\":1,\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check types and contracts. Add loop invariants or guard increments with a bound. Use // for integer division.\",\"counterexample\":null}]}\n",
+      "estimated_cost_usd": "0.00348221"
+    },
+    "C": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 20.14345174981281,
+      "usage": {
+        "input_tokens": 83703,
+        "cached_input_tokens": 75200,
+        "output_tokens": 678
+      },
+      "source": "#include <stdio.h>\n\nint main(void) {\n    int values[2048];\n    for (int i = 0; i < 2048; ++i) {\n        values[i] = (i * i + 23 * i + 7) % 101;\n    }\n\n    int best_sum = 0;\n    int best_start = 0;\n    for (int start = 0; start <= 2048 - 9; ++start) {\n        int sum = 0;\n        for (int j = 0; j < 9; ++j) {\n            sum += values[start + j];\n        }\n        if (sum > best_sum) {\n            best_sum = sum;\n            best_start = start;\n        }\n    }\n\n    printf(\"%d\\n%d\\n\", best_sum, best_start);\n    return 0;\n}\n",
+      "estimated_cost_usd": "0.0019413"
+    },
+    "Rust": {
+      "completed": true,
+      "verified": true,
+      "correct": true,
+      "seconds": 37.9818554171361,
+      "usage": {
+        "input_tokens": 138181,
+        "cached_input_tokens": 128690,
+        "output_tokens": 1535
+      },
+      "source": "fn main() {\n\tlet values: Vec<i64> = (0..2048)\n\t\t.map(|i| (i * i + 23 * i + 7) % 101)\n\t\t.collect();\n\n\tlet mut sum: i64 = values[..9].iter().sum();\n\tlet mut best_sum = sum;\n\tlet mut best_start = 0;\n\n\tfor start in 1..=values.len() - 9 {\n\t\tsum += values[start + 8] - values[start - 1];\n\t\tif sum > best_sum {\n\t\t\tbest_sum = sum;\n\t\t\tbest_start = start;\n\t\t}\n\t}\n\n\tprintln!(\"{best_sum}\\n{best_start}\");\n}\n",
+      "estimated_cost_usd": "0.0030035"
+    }
+  }
+}

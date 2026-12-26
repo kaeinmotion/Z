@@ -37,6 +37,36 @@ DEFAULT_TASK = "histogram"
 FILES = {"z": "run.z", "C": "run.c", "Rust": "run.rs"}
 
 
+def input_fingerprints(task):
+    """Identify the exact compiler, guidance and library used by a trial."""
+    arch = {"arm64": "arm64", "x86_64": "x64"}.get(platform.machine())
+    if not arch:
+        raise RuntimeError("Unsupported native architecture")
+
+    def digest(paths):
+        value = hashlib.sha256()
+        for path in sorted(paths):
+            name = path.relative_to(ROOT).as_posix().encode()
+            content = path.read_bytes()
+            value.update(len(name).to_bytes(8, "big"))
+            value.update(name)
+            value.update(len(content).to_bytes(8, "big"))
+            value.update(content)
+        return value.hexdigest()
+
+    return {
+        "guidance_sha256": hashlib.sha256((ROOT / "docs/agent-quickstart.md").read_bytes()).hexdigest(),
+        "compiler_sha256": hashlib.sha256((ROOT / ".z-native" / f"driver-{arch}").read_bytes()).hexdigest(),
+        "task_sha256": hashlib.sha256(TASKS[task].encode()).hexdigest(),
+        "environment_sha256": digest([
+            ROOT / ".z-native/zdiagnostic", ROOT / "docs/native-backend.md",
+            ROOT / "tools/z_native.sh", ROOT / "tools/link_native.sh",
+            ROOT / "benchmarks/run_agent_comparison.py",
+            *(path for path in (ROOT / "stdlib").rglob("*") if path.is_file()),
+        ]),
+    }
+
+
 def expected_output(task=DEFAULT_TASK):
     if task == "histogram":
         counts = [0] * 251
@@ -123,7 +153,7 @@ def run_trial(language, work, executable, model, timeout, task=DEFAULT_TASK):
         env["Z_NATIVE_HOME"] = str(work / ".z-native")
     start = time.perf_counter()
     try:
-        result = subprocess.run(command, cwd=work, env=env, capture_output=True,
+        result = subprocess.run(command, cwd=work, env=env, stdin=subprocess.DEVNULL, capture_output=True,
                                 text=True, timeout=timeout)
         elapsed = time.perf_counter() - start
     except subprocess.TimeoutExpired:
@@ -134,6 +164,8 @@ def run_trial(language, work, executable, model, timeout, task=DEFAULT_TASK):
     source = work / FILES[language]
     if result.returncode or not source.is_file():
         report["error"] = "agent failed or source missing"
+        report["exit_code"] = result.returncode
+        report["error_detail"] = (result.stderr or result.stdout)[-1000:]
         return report
     report["source"] = source.read_text()
     report.update(verify_program(language, work, env, timeout, task))
@@ -180,6 +212,7 @@ def main():
     rates = json.loads(args.rates.read_text()) if args.rates else None
     if rates and rates.get("model") != args.model:
         parser.error("Rate model must match --model")
+    fingerprints = input_fingerprints(args.task)
     with tempfile.TemporaryDirectory(prefix="z-agent-comparison-") as directory:
         root = Path(directory)
         with ThreadPoolExecutor(max_workers=3) as pool:
@@ -189,12 +222,8 @@ def main():
     for result in results.values():
         result["estimated_cost_usd"] = estimate_cost(result["usage"], rates, args.model)
     version = subprocess.run([executable, "--version"], capture_output=True, text=True, check=True).stdout.strip()
-    arch = {"arm64": "arm64", "x86_64": "x64"}.get(platform.machine())
-    fingerprints = {
-        "guidance_sha256": hashlib.sha256((ROOT / "docs/agent-quickstart.md").read_bytes()).hexdigest(),
-        "compiler_sha256": hashlib.sha256((ROOT / ".z-native" / f"driver-{arch}").read_bytes()).hexdigest(),
-        "task_sha256": hashlib.sha256(TASKS[args.task].encode()).hexdigest(),
-    }
+    if fingerprints != input_fingerprints(args.task):
+        raise RuntimeError("Benchmark inputs changed during the trial; discard this result")
     report = {"task": args.task, "fingerprints": fingerprints, "model": args.model, "codex_version": version, "platform": platform.platform(),
               "timing": "CLI process start through exit, including task reading and agent verification",
               "rates": rates, "results": results}
