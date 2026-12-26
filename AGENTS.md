@@ -133,3 +133,5 @@ make bench-native                     # Requires Python, Clang and Rust
 - Check accepted postconditions against an independent finite domain oracle.
   Compile and run examples shown to agents, and compare repeated trials only
   when compiler, guidance, library and task fingerprints agree.
+- Measure native instruction changes against paired workloads. A removed move
+  alone does not establish a runtime speedup.

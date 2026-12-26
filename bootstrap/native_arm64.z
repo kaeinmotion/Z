@@ -585,7 +585,13 @@ def arm64_slice_emit(output: i64, ir: slice[i64], pc: i64, consume: bool) -> boo
         return False
     if not arm64_operand(output, arm64_get(ir, pc * 2 + 2), arm64_get(ir, pc * 2 + 3), True):
         return False
-    if not file_write_str(output, "    cbz x9, Lz_mem_abort\n    ldr x11, [x9]\n    cmp x10, x11\n    b.hs Lz_mem_abort\n    add x9, x9, #8\n    ldr x9, [x9, x10, lsl #3]\n"):
+    if not file_write_str(output, "    cbz x9, Lz_mem_abort\n    ldr x11, [x9]\n    cmp x10, x11\n    b.hs Lz_mem_abort\n    add x9, x9, #8\n"):
+        return False
+    if consume:
+        destination: i64 = arm64_get(ir, pc * 2 + 7)
+        if destination >= 0 and destination < 8:
+            return file_write_str(output, "    ldr x") and arm64_decimal(output, destination + 19) and file_write_str(output, ", [x9, x10, lsl #3]\n")
+    if not file_write_str(output, "    ldr x9, [x9, x10, lsl #3]\n"):
         return False
     if not consume:
         return file_write_str(output, "    str x9, [sp, #-16]!\n")
