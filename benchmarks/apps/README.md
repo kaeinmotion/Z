@@ -189,3 +189,9 @@ above one favor z. Every run checks the output against the reference.
 
 The report includes the working tree state and compiler versions. The results
 cover these workloads on this machine. Histogram and grid path remain slower.
+
+The [immediate mask run](results-immediate-mask-macos-arm64.json) records the
+updated ARM64 emitter over 15 pairs. Paired speedups versus Rust were 8.51 for
+prime count, 0.67 for histogram and 0.37 for grid path. All outputs matched.
+A separate Java process consumed substantial CPU during this run, so absolute
+times are unsuitable for measuring the change against the earlier run.
