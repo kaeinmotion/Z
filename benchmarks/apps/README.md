@@ -174,3 +174,18 @@ matched the independent reference.
 A separate interleaved local comparison measured grid path at 34.73 ms before
 and 33.74 ms after the change. Timing varies between runs. The published
 comparison does not establish a general performance lead.
+
+## Paired measurements
+
+The [15-run ARM64 report](results-paired-macos-arm64.json) records the median
+of each paired Rust/z time ratio and the number of pairs won by z. Ratios
+above one favor z. Every run checks the output against the reference.
+
+| Application | z median (ms) | Rust median (ms) | Paired speedup | z wins |
+| --- | ---: | ---: | ---: | ---: |
+| Prime count | 13.21 | 77.13 | 5.82 | 15/15 |
+| Histogram | 8.01 | 5.62 | 0.69 | 0/15 |
+| Grid path | 32.30 | 13.25 | 0.41 | 0/15 |
+
+The report includes the working tree state and compiler versions. The results
+cover these workloads on this machine. Histogram and grid path remain slower.

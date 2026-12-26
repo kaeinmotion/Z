@@ -10,7 +10,23 @@ import statistics
 import tempfile
 import time
 
-from compare import APPS, ROOT, NAMES, CLANG_FLAGS, RUST_FLAGS, reference, run, first_version_line, repository_revision
+if __package__:
+    from .compare import APPS, ROOT, NAMES, CLANG_FLAGS, RUST_FLAGS, reference, run, first_version_line, repository_revision
+else:
+    from compare import APPS, ROOT, NAMES, CLANG_FLAGS, RUST_FLAGS, reference, run, first_version_line, repository_revision
+
+
+def paired_speedup(samples, baseline="Rust", candidate="z-native"):
+    """Report paired run ratios above one when z is faster."""
+    if not samples[baseline] or len(samples[baseline]) != len(samples[candidate]):
+        raise ValueError("Paired samples must have equal nonzero lengths")
+    if any(value <= 0 for value in (*samples[baseline], *samples[candidate])):
+        raise ValueError("Run times must be positive")
+    ratios = [base / candidate_time for base, candidate_time in
+              zip(samples[baseline], samples[candidate])]
+    return {"median": statistics.median(ratios),
+            "candidate_wins": sum(ratio > 1 for ratio in ratios),
+            "pairs": len(ratios)}
 
 
 def main():
@@ -58,6 +74,7 @@ def main():
                 "build_seconds": builds,
                 "median_run_seconds": {k: statistics.median(v) for k, v in samples.items()},
                 "samples_seconds": samples,
+                "paired_speedup_vs_rust": paired_speedup(samples),
             }
     report = {
         "metadata": {
