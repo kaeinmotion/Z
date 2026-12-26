@@ -82,6 +82,10 @@ For a window, use `sum_window_checked_i64(values, start, width)` with
 0 <= start <= len(values) and 0 <= width <= 1000. It also returns -1 if
 the window extends past the end of the slice.
 
+For signed inputs in [-1000, 1000], `sum_signed_bounded_i64(values)` accepts
+up to 100000 elements and returns 100000001 if an input is outside the range.
+The contract currently exposes a lower bound on the result.
+
 For a maximum over fixed-width windows, use the checked helper so slice values
 are validated before summation. This example prints the maximum and its first
 starting index. Import the library from a root-level program.
