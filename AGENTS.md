@@ -135,3 +135,5 @@ make bench-native                     # Requires Python, Clang and Rust
   when compiler, guidance, library and task fingerprints agree.
 - Measure native instruction changes against paired workloads. A removed move
   alone does not establish a runtime speedup.
+- Test proof comparison constants on both sides of the DBM limit. Its
+  infinity sentinel must never be treated as a finite bound.

@@ -157,7 +157,7 @@ def dbm_assign(matrix: mut slice[i64], size: i64, variable: i64, source: i64, of
 # Offsets are bounded so all intermediate arithmetic is representable.
 @pure
 def dbm_proves(matrix: slice[i64], size: i64, left: i64, left_offset: i64, op: i64, right: i64, right_offset: i64) -> bool:
-    if left_offset < -100000000 or left_offset > 100000000 or right_offset < -100000000 or right_offset > 100000000:
+    if left_offset < -999999999 or left_offset > 999999999 or right_offset < -999999999 or right_offset > 999999999:
         return False
     if op == 1:
         return dbm_entails(matrix, size, left, right, right_offset - left_offset)

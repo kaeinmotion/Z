@@ -84,7 +84,7 @@ the window extends past the end of the slice.
 
 For signed inputs in [-1000, 1000], `sum_signed_bounded_i64(values)` accepts
 up to 100000 elements and returns 100000001 if an input is outside the range.
-The contract currently exposes a lower bound on the result.
+Its result contract bounds the value between -100000000 and 100000001.
 
 For a maximum over fixed-width windows, use the checked helper so slice values
 are validated before summation. This example prints the maximum and its first

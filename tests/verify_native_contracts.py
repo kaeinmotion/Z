@@ -42,6 +42,18 @@ def main():
     executable_cases = []
     with tempfile.TemporaryDirectory(prefix="z-contract-oracle-") as directory:
         source = Path(directory) / "case.z"
+        # Exercise both sides of the DBM comparison limit, including false
+        # postconditions. The infinity sentinel is deliberately excluded.
+        for bound in (-999999998, -100000001, 100000001, 999999998):
+            for delta in (-1, 0, 1):
+                value = bound + delta
+                program = (f"def f() -> i64:\n    ensures result <= {bound}\n"
+                           f"    return {value}\n\ndef main() -> i64:\n    return 0\n")
+                source.write_text(program)
+                result = subprocess.run(["sh", "tools/z_native.sh", source, "--verify-only", "--json"],
+                                        cwd=ROOT, capture_output=True, text=True, timeout=30)
+                if (result.returncode == 0) != (value <= bound):
+                    raise AssertionError(f"Incorrect boundary proof: {program}\n{result.stdout}")
         for op, operand, comparison, bound, required in cases():
             valid = all(COMPARISONS[comparison](OPS[op](x, operand), bound)
                         for x in range(9))

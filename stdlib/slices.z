@@ -88,7 +88,7 @@ def count_i64(values: slice[i64], needle: i64) -> i64:
 @pure
 def sum_signed_bounded_i64(values: slice[i64]) -> i64:
     requires len(values) <= 100000
-    ensures result >= -100000000
+    ensures result >= -100000000 and result <= 100000001
     n: i64 = len(values)
     i: i64 = 0
     positive: i64 = 0
