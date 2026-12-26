@@ -227,7 +227,7 @@ def main() -> i64:
         print("}}]}")
         return 0
     if code == 2:
-        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check types and contracts. Add loop invariants or guard increments with a bound. Use // for integer division.\",\"counterexample\":null}]}")
+        print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check the reported function. Loop invariants must hold at entry and after each iteration, including the final index. Guard slice values before arithmetic. Use // for integer division. See docs/agent-quickstart.md.\",\"counterexample\":null}]}")
     elif code == 3:
         print(",\"message\":\"Verification failed or source is unsupported\",\"hint\":\"Check declaration syntax and explicit type annotations.\",\"counterexample\":null}]}")
     elif code == 4:
